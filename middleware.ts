@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isEventSuspended, updateSession } from "@/lib/supabase/middleware";
+import { getEventRouteStatus, updateSession } from "@/lib/supabase/middleware";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 
@@ -29,7 +29,15 @@ export async function middleware(request: NextRequest) {
       const sub = host.slice(0, host.length - ROOT_DOMAIN.length - 1);
 
       if (!RESERVED.has(sub)) {
-        if (await isEventSuspended(sub)) return eventUnavailable(request);
+        const status = await getEventRouteStatus(sub);
+        if (status.kind === "suspended") return eventUnavailable(request);
+        // Dawny adres wydarzenia: subdomeny już nie ma w Vercelu, więc kierujemy na adres główny,
+        // który działa zawsze.
+        if (status.kind === "redirect") {
+          const target = new URL(`https://${ROOT_DOMAIN}/e/${status.slug}${pathname === "/" ? "" : pathname}`);
+          target.search = request.nextUrl.search;
+          return NextResponse.redirect(target, 307);
+        }
 
         const rewriteUrl = request.nextUrl.clone();
         // "/" → "/e/{sub}", "/register" → "/e/{sub}/register", itd.
@@ -57,9 +65,18 @@ export async function middleware(request: NextRequest) {
   }
 
   // Zawieszony event (panel operatora) — publiczne ścieżki /e/{slug}/… zwracają 404.
-  const eventSlug = /^\/e\/([^/]+)/.exec(pathname)?.[1];
-  if (eventSlug && (await isEventSuspended(safeDecode(eventSlug)))) {
-    return eventUnavailable(request);
+  // Dawny adres (po zmianie sluga) — przekierowanie na bieżący, z resztą ścieżki i parametrami.
+  // 307, nie 308: organizator może wrócić do starego adresu, a stałe przekierowanie zostałoby
+  // w pamięci przeglądarki i zapętliło stronę.
+  const eventMatch = /^\/e\/([^/]+)(\/.*)?$/.exec(pathname);
+  if (eventMatch) {
+    const status = await getEventRouteStatus(safeDecode(eventMatch[1]));
+    if (status.kind === "suspended") return eventUnavailable(request);
+    if (status.kind === "redirect") {
+      const target = request.nextUrl.clone();
+      target.pathname = `/e/${status.slug}${eventMatch[2] ?? ""}`;
+      return NextResponse.redirect(target, 307);
+    }
   }
 
   // Domyślne: odświeżenie sesji Supabase + redirect /admin dla niezalogowanych.

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getOwnEvent, parseLines } from "@/lib/events";
 import { parseDateTimeLocal } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
-import { checkEventSlug, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
+import { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
 import { addDomain, removeDomain, getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { getPaidOrderCount } from "@/lib/orders";
 import { featureGate, hasFeature } from "@/lib/entitlements";
@@ -165,6 +165,14 @@ export async function updateEvent(
       status: "error",
       message: "Nie udało się zapisać zmian. Spróbuj ponownie.",
     };
+  }
+
+  // Dawny adres przekierowuje na nowy (linki z maili, kody QR, posty). Adres szkicu nie był
+  // nigdzie rozsyłany, więc go nie zapisujemy (i nie rezerwujemy).
+  if (currentEvent.slug !== slug && currentEvent.status !== "draft") {
+    await recordEventSlugChange(eventId, currentEvent.slug, slug).catch((err) =>
+      console.error("[event-slug] history save failed:", err instanceof Error ? err.message : "unknown"),
+    );
   }
 
   // Przy zmianie sluga opublikowanego eventu: zamień domeny (best-effort).

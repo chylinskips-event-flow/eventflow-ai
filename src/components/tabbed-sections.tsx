@@ -35,6 +35,13 @@ export function TabbedSections<K extends string>({
   hashAliases?: Partial<Record<string, K>>;
 }) {
   const [active, setActive] = useState<K>(initialTab);
+  // Link do innej zakładki tej samej strony (np. z okna publikacji) zmienia tylko ?tab=, a strona
+  // się nie przemontowuje — przełączamy zakładkę, gdy serwer poda nową.
+  const [prevInitialTab, setPrevInitialTab] = useState<K>(initialTab);
+  if (prevInitialTab !== initialTab) {
+    setPrevInitialTab(initialTab);
+    setActive(initialTab);
+  }
   const dirty = useRef(false);
   const keys = tabs.map((t) => t.key);
 

@@ -94,6 +94,29 @@ export function normalizeEventColorInput(value: unknown): string | null | undefi
   return NO_THEME_COLORS.has(hex) ? null : hex;
 }
 
+/** Minimalny kontrast tekstu z białym tłem (WCAG AA dla zwykłego tekstu). */
+export const MIN_TEXT_CONTRAST = 4.5;
+
+/** Kontrast koloru z białym tłem strony (1–21), zaokrąglony do 0,1. */
+export function contrastOnWhite(hex: string): number {
+  return Math.round(colord(hex).contrast("#ffffff") * 10) / 10;
+}
+
+/**
+ * Ten sam odcień, przyciemniany, aż tekst w tym kolorze będzie czytelny na białym tle.
+ * Zwraca null, gdy kolor już jest czytelny albo jest niepoprawny.
+ */
+export function suggestReadableColor(hex: string): string | null {
+  const value = typeof hex === "string" ? hex.trim().toLowerCase() : "";
+  if (!HEX_COLOR.test(value) || colord(value).contrast("#ffffff") >= MIN_TEXT_CONTRAST) return null;
+  const { h, s, l } = colord(value).toHsl();
+  for (let lightness = l - 2; lightness >= 0; lightness -= 2) {
+    const candidate = colord({ h, s, l: lightness }).toHex();
+    if (colord(candidate).contrast("#ffffff") >= MIN_TEXT_CONTRAST) return candidate;
+  }
+  return "#000000";
+}
+
 /** Czy wydarzenie ma własny kolor akcentu (inny niż domyślny). */
 export function hasCustomEventColor(primaryColor: string | null | undefined): boolean {
   return normalizeEventColorInput(primaryColor) != null;

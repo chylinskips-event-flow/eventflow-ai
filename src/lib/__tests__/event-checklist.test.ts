@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checklistStartsExpanded, computeChecklist, type ChecklistData } from "@/lib/event-checklist";
+import { checklistStartsExpanded, computeChecklist, missingBeforePublish, type ChecklistData } from "@/lib/event-checklist";
 
 const fresh: ChecklistData = {
   eventId: "e1",
@@ -101,5 +101,21 @@ describe("checklista startowa — postęp", () => {
     expect(computeChecklist(newEvent).done).toBe(2);
     expect(checklistStartsExpanded(computeChecklist(newEvent))).toBe(true);
     expect(checklistStartsExpanded(computeChecklist({ ...newEvent, sessions: 1 }))).toBe(false);
+  });
+});
+
+describe("ostrzeżenie przed publikacją", () => {
+  it("wymienia brakujące wymagane kroki, bez partnerów i samej publikacji", () => {
+    const missing = missingBeforePublish(computeChecklist(fresh)).map((s) => s.title);
+    expect(missing.length).toBeGreaterThan(0);
+    expect(missing).not.toContain("Partnerzy");
+    expect(missing).not.toContain("Opublikuj");
+    const steps = computeChecklist(fresh).steps;
+    expect(missing).toContain(steps.find((s) => s.key === "program")!.title);
+  });
+
+  it("gotowe wydarzenie nie ma braków", () => {
+    const ready = { ...fresh, logoUrl: "https://x/logo.png", registrationOpen: true, sessions: 2 };
+    expect(missingBeforePublish(computeChecklist(ready))).toEqual([]);
   });
 });
