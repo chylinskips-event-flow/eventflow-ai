@@ -254,8 +254,14 @@ test("fotograf wgrywa zdjęcia przez link; w bazie także ukryte, przetwarzane i
   const files = await Promise.all(
     Array.from({ length: UPLOADED }, async (_, i) => ({ name: `e2e-15-${i}.jpg`, mimeType: "image/jpeg", buffer: await makeJpeg() })),
   );
+  // Pole działa dopiero po hydratacji — wcześniej wybór pliku przepada.
+  await expect(p.locator('#photo-uploader-input[data-ready="true"]')).toBeEnabled();
   await p.locator("#photo-uploader-input").setInputFiles(files);
-  await expect(p.getByText(new RegExp(`Wgrane: ${UPLOADED}\\b`))).toBeVisible({ timeout: 90_000 });
+  // Najpierw: wybór plików dotarł do uploadera. Przy porażce toContainText pokaże cały status.
+  // Pierwszy akapit regionu aria-live to wiersz statusu (bez nazw plików z listy poniżej).
+  const uploadStatus = p.locator('[aria-live="polite"] > p').first();
+  await expect(uploadStatus, "wybór plików nie dotarł do uploadera").toContainText(/Wgrane: \d/);
+  await expect(uploadStatus).toContainText(new RegExp(`Wgrane: ${UPLOADED}\\b`), { timeout: 90_000 });
   await expect(p.getByText(/Błędy:/)).toHaveCount(0);
   await photographer.close();
 
