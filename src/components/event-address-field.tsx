@@ -150,8 +150,9 @@ export function EventAddressField({
       {published && originalSlug && !unchanged && finalSlug && (
         <p className="flex items-start gap-2 rounded-md border border-amber-400 bg-amber-50 p-2 text-xs dark:bg-amber-950/30">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
-          Zmiana adresu unieważni dotychczasowe linki i kody QR (np. na wydrukach i w udostępnionych
-          wiadomościach). Przed zapisem poprosimy o potwierdzenie.
+          Dotychczasowe linki i kody QR (np. na wydrukach i w wysłanych mailach) będą przekierowywać
+          na nowy adres. Subdomena ze starym adresem przestanie działać. Przed zapisem poprosimy
+          o potwierdzenie.
         </p>
       )}
     </div>

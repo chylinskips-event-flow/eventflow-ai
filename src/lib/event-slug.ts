@@ -14,11 +14,39 @@ export type EventSlugCheck =
 const SUGGESTION_BATCH = 20;
 
 async function takenSlugs(slugs: string[], excludeEventId: string | null): Promise<Set<string>> {
-  let q = createAdminClient().from("events").select("slug").in("slug", slugs);
+  const admin = createAdminClient();
+  let q = admin.from("events").select("slug").in("slug", slugs);
   if (excludeEventId) q = q.neq("id", excludeEventId);
-  const { data, error } = await q;
+  // Dawne adresy innych wydarzeń też są zajęte: przekierowują na tamte wydarzenia.
+  let h = admin.from("event_slug_history").select("old_slug").in("old_slug", slugs);
+  if (excludeEventId) h = h.neq("event_id", excludeEventId);
+  const [{ data, error }, history] = await Promise.all([q, h]);
   if (error) throw new Error(`[event-slug] check failed: ${error.code ?? ""} ${error.message}`);
-  return new Set((data ?? []).map((r) => r.slug as string));
+  // Brak tabeli historii (migracja jeszcze nie uruchomiona) nie blokuje zapisu.
+  const historyRows = history.error ? [] : (history.data ?? []);
+  return new Set([
+    ...(data ?? []).map((r) => r.slug as string),
+    ...historyRows.map((r) => r.old_slug as string),
+  ]);
+}
+
+/**
+ * Zapisuje dawny adres wydarzenia po zmianie sluga (przekierowanie /e/{stary} → /e/{nowy}).
+ * Powrót do dawnego adresu usuwa jego wpis, bo adres znów należy wprost do wydarzenia.
+ * Best-effort: błąd nie cofa zapisu wydarzenia, najwyżej stary link przestanie działać.
+ */
+export async function recordEventSlugChange(eventId: string, oldSlug: string, newSlug: string): Promise<void> {
+  if (oldSlug === newSlug) return;
+  const admin = createAdminClient();
+  const [removed, saved] = await Promise.all([
+    admin.from("event_slug_history").delete().eq("old_slug", newSlug).eq("event_id", eventId),
+    admin
+      .from("event_slug_history")
+      .upsert({ event_id: eventId, old_slug: oldSlug, created_at: new Date().toISOString() }, { onConflict: "old_slug" }),
+  ]);
+  if (removed.error || saved.error) {
+    console.error("[event-slug] history save failed:", removed.error?.code ?? saved.error?.code);
+  }
 }
 
 /** Pierwszy wolny wariant `base-2`, `base-3`… (pomijając zarezerwowane); null gdy brak w paczce. */

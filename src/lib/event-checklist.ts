@@ -42,8 +42,6 @@ export type Checklist = {
   complete: boolean;
 };
 
-/** Kolor z pola koloru, gdy organizator go nie zmieniał (input type=color zapisuje czarny). */
-
 /**
  * Ile ukończonych kroków, by checklista była domyślnie zwinięta. Nowe wydarzenie ma od razu
  * 2 kroki (Podstawy z formularza, otwarta rejestracja) — przy progu 3 nowy organizator widzi ją
@@ -119,6 +117,13 @@ export function computeChecklist(d: ChecklistData): Checklist {
   const required = steps.filter((s) => !s.optional);
   const done = required.filter((s) => s.done).length;
   return { steps, done, total: required.length, complete: done === required.length };
+}
+
+/** Wymagane kroki (bez samej publikacji), których brakuje — ostrzeżenie w oknie „Opublikować event?”. */
+export function missingBeforePublish(c: Checklist): { title: string; href: string }[] {
+  return c.steps
+    .filter((s) => !s.optional && !s.done && s.key !== "publikacja")
+    .map((s) => ({ title: s.title, href: s.href }));
 }
 
 /** Domyślnie rozwinięta, dopóki ukończono mniej niż 3 kroki. */

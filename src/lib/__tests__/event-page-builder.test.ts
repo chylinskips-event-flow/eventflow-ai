@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BRAND_PRIMARY,
+  contrastOnWhite,
+  suggestReadableColor,
   getEventThemeStyle,
   hasCustomEventColor,
   normalizeEventColorInput,
@@ -47,6 +49,21 @@ describe("kolor akcentu wydarzenia", () => {
   it("bez własnego koloru zostaje globalny branding", () => {
     expect(getEventThemeStyle(null)).toBeUndefined();
     expect(getEventThemeStyle("#000000")).toBeUndefined();
+  });
+});
+
+describe("czytelność koloru akcentu na białym tle", () => {
+  it("jasny kolor dostaje ciemniejszą propozycję tego samego odcienia, czytelną na białym", () => {
+    const suggestion = suggestReadableColor("#ffeb3b");
+    expect(suggestion).toMatch(/^#[0-9a-f]{6}$/);
+    expect(contrastOnWhite(suggestion!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastOnWhite("#ffeb3b")).toBeLessThan(2);
+  });
+
+  it("czytelny kolor nie dostaje propozycji", () => {
+    expect(suggestReadableColor("#0e766b")).toBeNull();
+    expect(suggestReadableColor(BRAND_PRIMARY)).toBeNull();
+    expect(suggestReadableColor("nie-kolor")).toBeNull();
   });
 });
 
