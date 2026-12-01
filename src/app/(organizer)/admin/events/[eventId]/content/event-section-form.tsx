@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { EventSection, FaqItem, NoclegItem, HighlightItem, HighlightIcon } from "@/lib/event-sections";
-import { HIGHLIGHT_ICONS } from "@/lib/event-sections";
+import { HIGHLIGHT_ICONS, HIGHLIGHT_ICON_LABELS } from "@/lib/event-sections";
 import {
   updateEventSectionContent,
   uploadGaleriaImage,
@@ -150,7 +150,7 @@ function FaqForm({ eventId, section, content, onClose }: { eventId: string; sect
               </Button>
             </div>
             <Input value={item.q} onChange={(e) => updateItem(i, "q", e.target.value)} placeholder="Pytanie" required />
-            <Textarea value={item.a} onChange={(e) => updateItem(i, "a", e.target.value)} rows={3} placeholder="Odpowiedź" required />
+            <Textarea value={item.a} onChange={(e) => updateItem(i, "a", e.target.value)} rows={3} placeholder="Odpowiedź (możesz użyć Markdown)" required />
           </div>
         ))}
         <Button type="button" variant="outline" size="sm" onClick={addItem} className="w-fit">
@@ -298,11 +298,15 @@ function NoclegForm({ eventId, section, content, onClose }: { eventId: string; s
 
 // ---- Galeria -----------------------------------------------------------
 
+type GalleryImage = { storage_path: string; alt?: string; _publicUrl?: string };
+
 function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; section: EventSection; content: Record<string, unknown>; onClose: () => void }) {
   const [heading, setHeading] = useState((content.heading as string) ?? "");
-  const images = Array.isArray(content.images)
-    ? (content.images as { storage_path: string; alt?: string; _publicUrl?: string }[])
-    : [];
+  // Lokalna lista: okno pracuje na migawce sekcji z chwili otwarcia, więc wgrane i usunięte
+  // zdjęcia odświeżamy tutaj na podstawie wyniku akcji.
+  const [images, setImages] = useState<GalleryImage[]>(
+    Array.isArray(content.images) ? (content.images as GalleryImage[]) : [],
+  );
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -313,6 +317,7 @@ function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; 
     e.preventDefault();
     setError(null);
     startTransition(async () => {
+      // Listę zdjęć serwer bierze z bazy (updateEventSectionContent), tu wysyłamy tylko nagłówek.
       const result = await updateEventSectionContent(eventId, section.id, {
         ...(content),
         heading: heading || undefined,
@@ -332,6 +337,10 @@ function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; 
     try {
       const result = await uploadGaleriaImage(eventId, section.id, fd);
       if (!result.ok) setUploadError(result.error ?? "Błąd uploadu.");
+      else if (result.storage_path) {
+        const added: GalleryImage = { storage_path: result.storage_path, alt: "", _publicUrl: result.public_url };
+        setImages((prev) => [...prev, added]);
+      }
     } catch {
       setUploadError("Nie udało się wgrać zdjęcia. Spróbuj ponownie lub wybierz inny plik.");
     } finally {
@@ -341,8 +350,11 @@ function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; 
   }
 
   function handleRemove(storagePath: string) {
+    setUploadError(null);
     startTransition(async () => {
-      await removeGaleriaImage(eventId, section.id, storagePath);
+      const result = await removeGaleriaImage(eventId, section.id, storagePath);
+      if (!result.ok) { setUploadError(result.error ?? "Nie udało się usunąć zdjęcia."); return; }
+      setImages((prev) => prev.filter((img) => img.storage_path !== storagePath));
     });
   }
 
@@ -369,7 +381,8 @@ function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; 
                   <button
                     type="button"
                     onClick={() => handleRemove(img.storage_path)}
-                    className="absolute top-1 right-1 rounded-full bg-background/80 p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    disabled={pending}
+                    className="absolute top-1 right-1 rounded-full bg-background/80 p-0.5 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label="Usuń zdjęcie"
                   >
                     <X className="size-3.5" />
@@ -441,7 +454,7 @@ function HighlightsForm({ eventId, section, content, onClose }: { eventId: strin
               >
                 <option value="">— bez ikony —</option>
                 {HIGHLIGHT_ICONS.map((icon) => (
-                  <option key={icon} value={icon}>{icon}</option>
+                  <option key={icon} value={icon}>{HIGHLIGHT_ICON_LABELS[icon]}</option>
                 ))}
               </select>
             </div>

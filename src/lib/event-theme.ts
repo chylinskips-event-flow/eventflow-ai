@@ -1,5 +1,6 @@
 import { colord, extend } from "colord";
 import a11yPlugin from "colord/plugins/a11y";
+import type { CSSProperties } from "react";
 
 extend([a11yPlugin]);
 
@@ -69,6 +70,53 @@ function deriveAccentForeground(accentHex: string) {
   return colord(candidate).contrast(accentHex) >= 4.5
     ? candidate
     : pickReadableText(accentHex);
+}
+
+/** Kolor marki Eventro (globals.css --primary). Zapisany w wydarzeniu = brak własnego motywu. */
+export const BRAND_PRIMARY = "#5146e5";
+
+/**
+ * Kolory, które NIE są wyborem organizatora: #000000 to dawna wartość domyślna pola
+ * type=color (zapisywała się przy każdym zapisie formularza), BRAND_PRIMARY to obecna.
+ */
+const NO_THEME_COLORS = new Set(["#000000", "#000", BRAND_PRIMARY]);
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Normalizuje kolor z formularza do zapisu: poprawny #rrggbb (małe litery) albo null,
+ * gdy pole puste lub równe kolorowi domyślnemu. `undefined` = wartość niepoprawna.
+ */
+export function normalizeEventColorInput(value: unknown): string | null | undefined {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const hex = value.trim().toLowerCase();
+  if (!HEX_COLOR.test(hex)) return undefined;
+  return NO_THEME_COLORS.has(hex) ? null : hex;
+}
+
+/** Czy wydarzenie ma własny kolor akcentu (inny niż domyślny). */
+export function hasCustomEventColor(primaryColor: string | null | undefined): boolean {
+  return normalizeEventColorInput(primaryColor) != null;
+}
+
+/**
+ * Styl z nadpisanymi tokenami koloru dla stron wydarzenia albo undefined (globalny branding).
+ * Wartość z bazy przechodzi przez walidację #rrggbb, więc do inline style nie trafi nic poza hex.
+ * Bez --border: obramowania zostają neutralne (ciemne obramowania z akcentu były zbyt ciężkie).
+ */
+export function getEventThemeStyle(
+  primaryColor: string | null | undefined,
+): CSSProperties | undefined {
+  const hex = normalizeEventColorInput(primaryColor);
+  if (!hex) return undefined;
+  const vars = getEventColorVars(hex);
+  return {
+    "--primary": vars["--primary"],
+    "--primary-foreground": vars["--primary-foreground"],
+    "--accent": vars["--accent"],
+    "--accent-foreground": vars["--accent-foreground"],
+    "--ring": vars["--ring"],
+  } as CSSProperties;
 }
 
 export function getEventColorVars(primaryColorHex: string): EventColorVars {

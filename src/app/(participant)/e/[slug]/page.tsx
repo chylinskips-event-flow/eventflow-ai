@@ -388,7 +388,12 @@ export default async function ParticipantEventPage({
     );
   }
 
-  const unavailableReason = previewMode
+  const isPublic = event.status === "published" || event.status === "live";
+  // Zamknięta rejestracja nie ukrywa strony: opis, agenda i partnerzy zostają widoczne,
+  // a sekcja rejestracji i przyciski mówią, że zapisy są zamknięte. Podgląd szkicu pokazuje
+  // stronę tak, jak zobaczą ją goście po publikacji.
+  const registrationClosed = !event.registration_open;
+  const unavailableReason = previewMode || isPublic
     ? null
     : getRegistrationUnavailableReason(event);
 
@@ -404,10 +409,6 @@ export default async function ParticipantEventPage({
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground">{unavailableReason}</p>
-              {/* Rejestracja zamknięta, ale wydarzenie publiczne — zarejestrowani muszą móc wrócić. */}
-              {(event.status === "published" || event.status === "live") && (
-                <ReturnAccessLink slug={slug} origin={origin} className="mt-2" />
-              )}
             </CardContent>
           </Card>
         </div>
@@ -471,6 +472,13 @@ export default async function ParticipantEventPage({
           (nieprzezroczysta, działa z każdym banerem), z.10 nad banerem. */}
       <div className="relative z-10 mx-auto -mt-10 w-full max-w-3xl px-4 md:-mt-20">
         <div className="flex flex-col gap-4 rounded-xl border bg-background p-5 shadow-lg md:p-8">
+          {event.logo_url && (
+            <img
+              src={event.logo_url}
+              alt={`Logo ${event.name}`}
+              className="h-12 w-auto max-w-[200px] object-contain object-left"
+            />
+          )}
           <Badge variant="secondary" className="w-fit">
             {event.event_type?.toUpperCase() ?? "WYDARZENIE"}
           </Badge>
@@ -500,9 +508,15 @@ export default async function ParticipantEventPage({
           )}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="flex gap-3">
-              <Button asChild size="lg" className="flex-1 sm:flex-none">
-                <Link href={registerHref}>{usesTickets ? "Bilety →" : "Zarejestruj się →"}</Link>
-              </Button>
+              {registrationClosed ? (
+                <Button size="lg" disabled className="flex-1 sm:flex-none">
+                  Rejestracja zamknięta
+                </Button>
+              ) : (
+                <Button asChild size="lg" className="flex-1 sm:flex-none">
+                  <Link href={registerHref}>{usesTickets ? "Bilety →" : "Zarejestruj się →"}</Link>
+                </Button>
+              )}
               {sessions.length > 0 && (
                 <Button asChild size="lg" variant="outline" className="flex-1 sm:flex-none">
                   <a href="#agenda">Zobacz agendę</a>
@@ -603,7 +617,17 @@ export default async function ParticipantEventPage({
 
       <EventSectionsRenderer sections={eventSections} />
 
-      {hasTickets ? (
+      {registrationClosed ? (
+        <div id="register" className="bg-secondary">
+          <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3 p-8 text-center">
+            <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
+            <p className="text-muted-foreground">
+              Rejestracja na to wydarzenie jest obecnie zamknięta.
+            </p>
+            {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
+          </div>
+        </div>
+      ) : hasTickets ? (
         <div id="register" className="bg-secondary">
           <div className="mx-auto w-full max-w-4xl p-8">
             <h2 className="mb-6 text-center text-2xl font-bold">Bilety</h2>

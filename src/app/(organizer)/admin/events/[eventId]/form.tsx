@@ -40,6 +40,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { TabbedSections } from "@/components/tabbed-sections";
+import { BRAND_PRIMARY, hasCustomEventColor } from "@/lib/event-theme";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TABS, type SettingsTabKey } from "@/lib/organizer-tabs";
 import {
   Select,
@@ -156,6 +157,9 @@ export function EventEditForm({
   );
   const [requiresApproval, setRequiresApproval] = useState(
     event.requires_approval,
+  );
+  const [registrationOpen, setRegistrationOpen] = useState(
+    event.registration_open,
   );
   const [gamificationEnabled, setGamificationEnabled] = useState(
     event.gamification_enabled,
@@ -538,11 +542,30 @@ export function EventEditForm({
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <Checkbox
+              <FormCheckbox
+                id="registration_open"
+                name="registration_open"
+                checked={registrationOpen}
+                onCheckedChange={setRegistrationOpen}
+                className="mt-1"
+              />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="registration_open" className="font-normal">
+                  Rejestracja otwarta
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Po wyłączeniu strona wydarzenia dalej jest widoczna, ale nowe
+                  osoby nie mogą się zapisać ani kupić biletu. Zarejestrowani
+                  uczestnicy zachowują dostęp.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <FormCheckbox
                 id="requires_approval"
                 name="requires_approval"
                 checked={requiresApproval}
-                onCheckedChange={(checked) => setRequiresApproval(checked === true)}
+                onCheckedChange={setRequiresApproval}
                 className="mt-1"
               />
               <div className="flex flex-col gap-1">
@@ -558,13 +581,11 @@ export function EventEditForm({
             </div>
             <div className="flex flex-col gap-4 border-t pt-4">
               <div className="flex items-start gap-3">
-                <Checkbox
+                <FormCheckbox
                   id="gamification_enabled"
                   name="gamification_enabled"
                   checked={gamificationEnabled}
-                  onCheckedChange={(checked) =>
-                    setGamificationEnabled(checked === true)
-                  }
+                  onCheckedChange={setGamificationEnabled}
                   className="mt-1"
                 />
                 <div className="flex flex-col gap-1">
@@ -655,11 +676,17 @@ export function EventEditForm({
                 name="primary_color"
                 form={GENERAL_FORM_ID}
                 type="color"
-                defaultValue={event.primary_color ?? "#000000"}
+                defaultValue={
+                  hasCustomEventColor(event.primary_color)
+                    ? event.primary_color!
+                    : BRAND_PRIMARY
+                }
                 className="h-10 w-20 p-1"
               />
               <p className="text-xs text-muted-foreground">
-                Zapis koloru zapisuje też niezapisane zmiany z sekcji Ogólne.
+                Kolor przycisków i wyróżnień na stronie wydarzenia. Domyślny
+                fioletowy oznacza kolory Eventro. Zapis koloru zapisuje też
+                niezapisane zmiany z sekcji Ogólne.
               </p>
             </div>
             {lastSubmit === "branding" && <FormStateMessage state={state} />}
@@ -843,6 +870,38 @@ export function EventEditForm({
         }}
       />
     </PageShell>
+  );
+}
+
+/**
+ * Checkbox formularza „Ogólne”. React 19 po akcji formularza woła form.reset(), a Radix
+ * Checkbox na reset przywraca stan z chwili montowania (i woła onCheckedChange). Kolejny zapis,
+ * np. „Zapisz kolor”, wysłałby wtedy starą wartość. Dlatego stan zmienia tylko kliknięcie
+ * (spacja i klik w etykietę też wywołują click), a wartość wysyła ukryte pole sterowane stanem.
+ */
+function FormCheckbox({
+  id,
+  name,
+  checked,
+  onCheckedChange,
+  className,
+}: {
+  id: string;
+  name: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  className?: string;
+}) {
+  return (
+    <>
+      <Checkbox
+        id={id}
+        checked={checked}
+        onClick={() => onCheckedChange(!checked)}
+        className={className}
+      />
+      <input type="hidden" name={name} value={checked ? "on" : ""} />
+    </>
   );
 }
 

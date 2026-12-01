@@ -18,6 +18,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { toast } from "sonner";
 import {
   GripVertical,
   Pencil,
@@ -80,7 +81,8 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
 
     startTransition(async () => {
       setOptimisticSections(reordered);
-      await reorderEventSections(eventId, reordered.map((s) => s.id));
+      const result = await reorderEventSections(eventId, reordered.map((s) => s.id));
+      if (!result.ok) toast.error(result.error ?? "Nie udało się zapisać kolejności.");
     });
   }
 
@@ -89,21 +91,24 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
       setOptimisticSections(
         sections.map((s) => s.id === sectionId ? { ...s, enabled } : s),
       );
-      await toggleEventSection(eventId, sectionId, enabled);
+      const result = await toggleEventSection(eventId, sectionId, enabled);
+      if (!result.ok) toast.error(result.error ?? "Nie udało się zmienić widoczności.");
     });
   }
 
   function handleDelete(sectionId: string) {
     startTransition(async () => {
       setOptimisticSections(sections.filter((s) => s.id !== sectionId));
-      await deleteEventSection(eventId, sectionId);
+      const result = await deleteEventSection(eventId, sectionId);
+      if (!result.ok) toast.error(result.error ?? "Nie udało się usunąć sekcji.");
     });
   }
 
   function handleAdd(type: SectionType) {
     setShowTypeMenu(false);
     startTransition(async () => {
-      await createEventSection(eventId, type);
+      const result = await createEventSection(eventId, type);
+      if (!result.ok) toast.error(result.error ?? "Nie udało się dodać sekcji.");
     });
   }
 
@@ -112,7 +117,7 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
       {sections.length === 0 ? (
         <Card className="flex flex-col items-center gap-2 py-12 text-center">
           <p className="text-muted-foreground text-sm">
-            Brak dodanych sekcji. Kliknij „Dodaj sekcję", aby dodać pierwszą.
+            Brak dodanych sekcji. Kliknij „Dodaj sekcję”, aby dodać pierwszą.
           </p>
         </Card>
       ) : (
