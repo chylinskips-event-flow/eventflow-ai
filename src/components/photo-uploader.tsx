@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PHOTO_ACCEPT, rateLimitRetryDelayMs, rateLimitWaitMessage, validatePhotoFile } from "@/lib/gallery-core";
@@ -21,6 +21,16 @@ type ItemStatus = "queued" | "hashing" | "waiting" | "uploading" | "processing" 
 type Item = { key: string; file: File; status: ItemStatus; progress: number; message?: string };
 
 const CONCURRENCY = 3;
+
+const noopSubscribe = () => () => {};
+
+/**
+ * false w HTML z serwera i podczas hydratacji, true po podpięciu React. Wybór pliku przed
+ * hydratacją ginie (zdarzenie change bez obsługi), więc do tego czasu pole jest wyłączone.
+ */
+function useHydrated(): boolean {
+  return useSyncExternalStore(noopSubscribe, () => true, () => false);
+}
 
 async function sha256Hex(file: File): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -68,6 +78,8 @@ export function PhotoUploader({
   // Wspólna pauza kolejki po odrzuceniu limitem linku (wszystkie wątki czekają do tej chwili).
   const pausedUntil = useRef(0);
   const [resumeAt, setResumeAt] = useState<number | null>(null);
+  const hydrated = useHydrated();
+  const inputDisabled = disabled || !hydrated;
 
   const waitForPause = async () => {
     for (;;) {
@@ -176,15 +188,20 @@ export function PhotoUploader({
           accept={PHOTO_ACCEPT}
           className="sr-only"
           id="photo-uploader-input"
-          disabled={disabled}
+          disabled={inputDisabled}
+          data-ready={hydrated ? "true" : undefined}
           onChange={(e) => addFiles(e.target.files)}
         />
-        <Button type="button" disabled={disabled} onClick={() => inputRef.current?.click()}>
+        <Button type="button" disabled={inputDisabled} onClick={() => inputRef.current?.click()}>
           {running ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
           Wybierz zdjęcia
         </Button>
         <span className="text-xs text-muted-foreground">
-          {disabled && disabledReason ? disabledReason : "JPEG, PNG, WebP lub HEIC, do 15 MB na plik."}
+          {disabled && disabledReason
+            ? disabledReason
+            : hydrated
+              ? "JPEG, PNG, WebP lub HEIC, do 15 MB na plik."
+              : "Ładowanie…"}
         </span>
       </div>
 
