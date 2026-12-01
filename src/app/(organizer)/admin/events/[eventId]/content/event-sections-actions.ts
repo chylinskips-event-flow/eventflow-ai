@@ -62,12 +62,19 @@ export async function updateEventSectionContent(
   const supabase = createAdminClient();
   const { data: section } = await supabase
     .from("event_sections")
-    .select("type")
+    .select("type, content")
     .eq("id", sectionId)
     .eq("event_id", eventId)
     .maybeSingle();
 
   if (!section) return { ok: false, error: "Sekcja nie istnieje." };
+
+  // Zdjęcia galerii zmieniają tylko uploadGaleriaImage/removeGaleriaImage. Formularz nagłówka
+  // może wysłać migawkę sprzed wgrania zdjęć, więc listę bierzemy z bazy, żeby jej nie nadpisać.
+  if (section.type === "galeria") {
+    const stored = section.content as Record<string, unknown> | null;
+    content = { ...content, images: Array.isArray(stored?.images) ? stored.images : [] };
+  }
 
   const validationError = validateSectionContent(section.type as SectionType, content);
   if (validationError) return { ok: false, error: validationError };
@@ -88,43 +95,62 @@ export async function toggleEventSection(
   eventId: string,
   sectionId: string,
   enabled: boolean,
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
-  if (!event) return;
+  if (!event) return { ok: false, error: "Brak dostępu." };
 
   const supabase = createAdminClient();
-  await supabase
+  const { data, error } = await supabase
     .from("event_sections")
     .update({ enabled, updated_at: new Date().toISOString() })
     .eq("id", sectionId)
-    .eq("event_id", eventId);
+    .eq("event_id", eventId)
+    .select("id");
 
   revalidatePath(`/admin/events/${eventId}/content`);
+  if (error || !data?.length) return { ok: false, error: "Nie udało się zmienić widoczności sekcji." };
+  return { ok: true };
 }
 
 export async function deleteEventSection(
   eventId: string,
   sectionId: string,
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
-  if (!event) return;
+  if (!event) return { ok: false, error: "Brak dostępu." };
 
   const supabase = createAdminClient();
-  await supabase
+  const { data, error } = await supabase
     .from("event_sections")
     .delete()
     .eq("id", sectionId)
-    .eq("event_id", eventId);
+    .eq("event_id", eventId)
+    .select("id, type");
 
   revalidatePath(`/admin/events/${eventId}/content`);
+  if (error || !data?.length) return { ok: false, error: "Nie udało się usunąć sekcji." };
+
+  // Pliki galerii leżą pod {eventId}/{sectionId}/ — sprzątamy je po usunięciu sekcji (best-effort).
+  if (data[0].type === "galeria") {
+    await removeSectionFiles(eventId, sectionId).catch(() => {});
+  }
+  return { ok: true };
+}
+
+async function removeSectionFiles(eventId: string, sectionId: string): Promise<void> {
+  const supabase = createAdminClient();
+  const prefix = `${eventId}/${sectionId}`;
+  const { data: files } = await supabase.storage.from(STORAGE_BUCKET).list(prefix, { limit: 1000 });
+  const paths = (files ?? []).map((f) => `${prefix}/${f.name}`);
+  if (paths.length > 0) await supabase.storage.from(STORAGE_BUCKET).remove(paths);
 }
 
 export async function reorderEventSections(
   eventId: string,
   orderedIds: string[],
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
-  if (!event) return;
+  if (!event) return { ok: false, error: "Brak dostępu." };
 
   const supabase = createAdminClient();
   // Verify all sections belong to this event before updating
@@ -135,7 +161,7 @@ export async function reorderEventSections(
   const ownedIds = new Set((existing ?? []).map((s: { id: string }) => s.id));
   const safeIds = orderedIds.filter((id) => ownedIds.has(id));
 
-  await Promise.all(
+  const results = await Promise.all(
     safeIds.map((id, index) =>
       supabase
         .from("event_sections")
@@ -146,6 +172,8 @@ export async function reorderEventSections(
   );
 
   revalidatePath(`/admin/events/${eventId}/content`);
+  if (results.some((r) => r.error)) return { ok: false, error: "Nie udało się zapisać kolejności sekcji." };
+  return { ok: true };
 }
 
 export async function uploadGaleriaImage(
@@ -230,9 +258,9 @@ export async function removeGaleriaImage(
   eventId: string,
   sectionId: string,
   storagePath: string,
-): Promise<void> {
+): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
-  if (!event) return;
+  if (!event) return { ok: false, error: "Brak dostępu." };
 
   const supabase = createAdminClient();
   const { data: section } = await supabase
@@ -242,18 +270,18 @@ export async function removeGaleriaImage(
     .eq("event_id", eventId)
     .maybeSingle();
 
-  if (!section) return;
+  if (!section) return { ok: false, error: "Sekcja nie istnieje." };
 
   const images = Array.isArray((section.content as Record<string, unknown>).images)
     ? ((section.content as Record<string, unknown>).images as { storage_path: string }[])
     : [];
 
   // storagePath przychodzi od klienta: kasujemy tylko plik zapisany w tej sekcji tego wydarzenia.
-  if (!images.some((img) => img.storage_path === storagePath)) return;
-  if (!storagePath.startsWith(`${eventId}/${sectionId}/`)) return;
+  if (!images.some((img) => img.storage_path === storagePath)) return { ok: false, error: "Zdjęcie nie istnieje." };
+  if (!storagePath.startsWith(`${eventId}/${sectionId}/`)) return { ok: false, error: "Zdjęcie nie istnieje." };
   const filtered = images.filter((img) => img.storage_path !== storagePath);
 
-  await supabase
+  const { error } = await supabase
     .from("event_sections")
     .update({
       content: { ...(section.content as Record<string, unknown>), images: filtered },
@@ -262,8 +290,11 @@ export async function removeGaleriaImage(
     .eq("id", sectionId)
     .eq("event_id", eventId);
 
-  // Remove from Storage (best-effort)
-  supabase.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
+  if (error) return { ok: false, error: "Nie udało się usunąć zdjęcia." };
+
+  // Plik usuwamy po zapisie sekcji (best-effort), żeby strona nie wskazywała brakującego pliku.
+  await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
 
   revalidatePath(`/admin/events/${eventId}/content`);
+  return { ok: true };
 }

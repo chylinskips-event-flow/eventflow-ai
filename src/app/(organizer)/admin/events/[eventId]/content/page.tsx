@@ -86,7 +86,7 @@ export default async function EventContentPage({
           opis: descriptionPanel,
           strona: (
             <>
-              <p className="text-sm text-muted-foreground">Widoczne po agendzie, przed rejestracją.</p>
+              <p className="text-sm text-muted-foreground">Na stronie wydarzenia te sekcje stoją po partnerach (albo po agendzie, gdy nie ma partnerów), przed rejestracją. Kolejność zmienisz, przeciągając wiersze.</p>
               <EventSectionsBuilder eventId={eventId} initialSections={eventSections} />
             </>
           ),

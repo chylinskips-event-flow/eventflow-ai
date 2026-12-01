@@ -31,6 +31,8 @@ describe("checklista startowa — kroki", () => {
     expect(done(fresh, "wyglad")).toBe(false);
     expect(done({ ...fresh, primaryColor: "#000000" }, "wyglad")).toBe(false);
     expect(done({ ...fresh, primaryColor: "#4F46E5" }, "wyglad")).toBe(true);
+    // Kolor Eventro (domyślna wartość pola) nie jest własnym wyglądem.
+    expect(done({ ...fresh, primaryColor: "#5146E5" }, "wyglad")).toBe(false);
     expect(done({ ...fresh, logoUrl: "https://x/logo.png" }, "wyglad")).toBe(true);
   });
 

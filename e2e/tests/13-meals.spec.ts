@@ -396,8 +396,8 @@ test.describe("zalogowany organizator", () => {
     const body = lines.slice(1).filter(Boolean);
     expect(body).toHaveLength(2);
     // Kolejność według godziny wydania: Agata (organizator), potem Celina (obsługa).
-    expect(body[0]).toMatch(/^1;Agata Obiadowa;Firma Lunch;"\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
-    expect(body[1]).toMatch(/^2;Celina Obiadowa;;"\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
+    expect(body[0]).toMatch(/^1;Agata Obiadowa;Firma Lunch;"\d{1,2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
+    expect(body[1]).toMatch(/^2;Celina Obiadowa;;"\d{1,2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
 
     // Pusty posiłek: tylko nagłówek.
     await addMealViaUi(page, EMPTY_MEAL);
@@ -465,7 +465,7 @@ test.describe("zalogowany organizator", () => {
     const body = lines.slice(1).filter(Boolean);
     expect(body).toHaveLength(2);
     expect(body[0]).toMatch(/^1;Agata Obiadowa;Firma Lunch;/);
-    expect(body[1]).toMatch(/^2;Dane usunięte;;"\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
+    expect(body[1]).toMatch(/^2;Dane usunięte;;"\d{1,2}\.\d{2}\.\d{4}, \d{2}:\d{2}"$/);
     expect(lines.join("\n")).not.toContain("Celina");
 
     // Panel wydawania: Celiny nie ma już na liście (2 zatwierdzone osoby).

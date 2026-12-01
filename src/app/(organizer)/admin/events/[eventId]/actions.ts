@@ -12,6 +12,7 @@ import { getPaidOrderCount } from "@/lib/orders";
 import { featureGate, hasFeature } from "@/lib/entitlements";
 import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
+import { normalizeEventColorInput } from "@/lib/event-theme";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 const hasVercelConfig = () => vercelDomainsConfigured();
@@ -46,6 +47,11 @@ export async function updateEvent(
   const roomNames = parseLines(formData.get("room_names"));
   const interestOptions = parseLines(formData.get("interest_options"));
   const requiresApproval = formData.get("requires_approval") === "on";
+  const registrationOpen = formData.get("registration_open") === "on";
+  const normalizedColor = normalizeEventColorInput(primaryColor);
+  if (normalizedColor === undefined) {
+    return { status: "error", message: "Kolor akcentu musi mieć format #rrggbb." };
+  }
   const gamificationEnabled = formData.get("gamification_enabled") === "on";
 
   const lotteryRaw = formData.get("lottery_points_per_ticket");
@@ -140,13 +146,11 @@ export async function updateEvent(
         typeof eventType === "string" && eventType.trim()
           ? eventType.trim()
           : null,
-      primary_color:
-        typeof primaryColor === "string" && primaryColor.trim()
-          ? primaryColor.trim()
-          : null,
+      primary_color: normalizedColor,
       room_names: roomNames,
       interest_options: interestOptions.length > 0 ? interestOptions : null,
       requires_approval: requiresApproval,
+      registration_open: registrationOpen,
       gamification_enabled: gamificationEnabled,
       lottery_points_per_ticket: lotteryPointsPerTicket,
     })
