@@ -110,7 +110,7 @@ test.describe("panel organizatora", () => {
 
   test("przełącznik „Rejestracja otwarta” i kolor akcentu zapisują się w Ustawieniach", async ({ page }) => {
     const ev = await createEvent("ustawienia");
-    await page.goto(`/admin/events/${ev.id}`);
+    await page.goto(`/admin/events/${ev.id}/settings`);
     const toggle = page.getByRole("checkbox", { name: "Rejestracja otwarta" });
     await expect(toggle).toBeChecked();
     await toggle.click();

@@ -65,12 +65,12 @@ describe("checklista startowa — kroki", () => {
 
   it("linki prowadzą do istniejących ekranów (zakładki Ustawień, Bilety, Agenda, Partnerzy)", () => {
     expect(computeChecklist(fresh).steps.map((s) => s.href)).toEqual([
-      "/admin/events/e1?tab=ogolne",
-      "/admin/events/e1?tab=branding",
+      "/admin/events/e1/settings?tab=ogolne",
+      "/admin/events/e1/settings?tab=branding",
       "/admin/events/e1/tickets",
       "/admin/events/e1/sessions",
       "/admin/events/e1/partners",
-      "/admin/events/e1?tab=ogolne",
+      "/admin/events/e1/settings?tab=ogolne",
     ]);
   });
 });

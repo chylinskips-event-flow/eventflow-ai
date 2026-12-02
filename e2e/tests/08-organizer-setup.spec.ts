@@ -139,7 +139,7 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
     });
 
     test("edycja ustawień: zapis zmian i ich trwałość po odświeżeniu", async ({ page }) => {
-      await page.goto(`/admin/events/${eventId}`);
+      await page.goto(`/admin/events/${eventId}/settings`);
       await expect(page.locator("#name")).toHaveValue(EVENT.name);
       await page.locator("#name").fill(EVENT.editedName);
       await page.locator("#location").fill(EVENT.editedLocation);
@@ -237,7 +237,7 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
     });
 
     test("publikacja: status opublikowany i strona publiczna z agendą, prelegentem i biletem", async ({ page, browser }) => {
-      await page.goto(`/admin/events/${eventId}`);
+      await page.goto(`/admin/events/${eventId}/settings`);
       await page.getByRole("button", { name: "Opublikuj event" }).click();
       const confirm = page.getByRole("alertdialog");
       await expect(confirm.getByRole("heading", { name: "Opublikować event?" })).toBeVisible();
@@ -263,7 +263,7 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
     });
 
     test("cofnięcie publikacji: znowu szkic, strona publiczna bez nazwy wydarzenia", async ({ page, browser }) => {
-      await page.goto(`/admin/events/${eventId}?tab=strefa-niebezpieczna`);
+      await page.goto(`/admin/events/${eventId}/settings?tab=strefa-niebezpieczna`);
       await page.getByRole("button", { name: "Cofnij publikację" }).click();
       const confirm = page.getByRole("alertdialog");
       await expect(confirm.getByRole("heading", { name: "Cofnąć publikację?" })).toBeVisible();

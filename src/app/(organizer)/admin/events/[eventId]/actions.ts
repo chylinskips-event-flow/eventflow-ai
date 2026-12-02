@@ -194,6 +194,7 @@ export async function updateEvent(
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Zapisano zmiany." };
 }
 
@@ -230,6 +231,7 @@ export async function publishEvent(eventId: string) {
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
 }
 
@@ -254,6 +256,7 @@ export async function startEvent(eventId: string) {
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
 }
 
@@ -278,6 +281,7 @@ export async function completeEvent(eventId: string) {
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
 }
 
@@ -315,6 +319,7 @@ export async function unpublishEvent(eventId: string): Promise<EventDangerState>
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
   return { status: "success" };
 }
@@ -460,6 +465,7 @@ export async function uploadEventLogo(
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Logo zapisane." };
 }
 
@@ -531,5 +537,6 @@ export async function uploadEventBadgeBg(
   }
 
   revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Tło identyfikatora zapisane." };
 }

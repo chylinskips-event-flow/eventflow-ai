@@ -86,7 +86,7 @@ export default async function QuestsPage({
             Grywalizacja jest wyłączona dla tego wydarzenia. Włącz ją w Ustawieniach, aby questy były widoczne dla uczestników.
           </p>
           <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
-            <Link href={`/admin/events/${eventId}`}>Ustawienia</Link>
+            <Link href={`/admin/events/${eventId}/settings`}>Ustawienia</Link>
           </Button>
         </div>
       )}

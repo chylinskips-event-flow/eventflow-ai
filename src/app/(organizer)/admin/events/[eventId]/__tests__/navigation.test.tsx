@@ -42,7 +42,8 @@ describe("menu wydarzenia w sekcjach", () => {
   it("sekcje i kolejność pozycji jak w briefie; Loteria i Nagrody w Zaangażowaniu", () => {
     const sections = buildNavSections(base, { gamificationEnabled: true, hasLottery: true });
     expect(sections.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([
-      ["Przygotowanie", ["Ustawienia", "Treść", "Prelegenci", "Agenda", "Bilety"]],
+      ["Wydarzenie", ["Pulpit", "Ustawienia"]],
+      ["Przygotowanie", ["Treść", "Prelegenci", "Agenda", "Bilety"]],
       ["Ludzie i partnerzy", ["Uczestnicy", "Partnerzy"]],
       ["Dzień eventu", ["Recepcja", "Wejścia", "Posiłki", "Prowadzący", "Q&A i ankiety", "Komunikaty", "Galeria"]],
       ["Zaangażowanie", ["Questy", "Nagrody", "Loteria", "Business Mixer"]],
@@ -71,6 +72,7 @@ describe("menu wydarzenia w sekcjach", () => {
         `${base}/quests`,
         `${base}/reception`,
         `${base}/sessions`,
+        `${base}/settings`,
         `${base}/speakers`,
         `${base}/tickets`,
       ].sort(),
@@ -89,13 +91,21 @@ describe("menu wydarzenia w sekcjach", () => {
     expect(current[0]).toContain(`href="${base}/engagement"`);
   });
 
-  it("Ustawienia aktywne tylko na stronie głównej wydarzenia", () => {
+  it("Pulpit aktywny tylko na stronie głównej wydarzenia, Ustawienia pod /settings", () => {
     nav.pathname = base;
     const html = renderToStaticMarkup(
       <EventSidebar eventId="ev1" gamificationEnabled={false} hasLottery={false} userEmail={null} signOut={async () => {}} />,
     );
     const current = html.match(/<a[^>]*aria-current="page"[^>]*>/g) ?? [];
     expect(current).toEqual([expect.stringContaining(`href="${base}"`)]);
+
+    nav.pathname = `${base}/settings`;
+    const settingsHtml = renderToStaticMarkup(
+      <EventSidebar eventId="ev1" gamificationEnabled={false} hasLottery={false} userEmail={null} signOut={async () => {}} />,
+    );
+    expect(settingsHtml.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([
+      expect.stringContaining(`href="${base}/settings"`),
+    ]);
   });
 });
 

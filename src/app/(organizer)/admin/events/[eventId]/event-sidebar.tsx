@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  LayoutDashboard,
   Settings,
   Mic,
   CalendarDays,
@@ -34,17 +35,24 @@ import { Logo } from "@/components/logo";
 type NavItem = { href: string; icon: LucideIcon; label: string };
 export type NavSection = { id: string; label: string; items: NavItem[] };
 
-/** Menu wydarzenia w sekcjach. Etykiety pozycji i adresy bez zmian — zmienia się tylko układ. */
+/** Menu wydarzenia w sekcjach: Pulpit (strona główna wydarzenia) i Ustawienia na górze. */
 export function buildNavSections(
   base: string,
   { gamificationEnabled, hasLottery }: { gamificationEnabled: boolean; hasLottery: boolean },
 ): NavSection[] {
   return [
     {
+      id: "home",
+      label: "Wydarzenie",
+      items: [
+        { href: base,               icon: LayoutDashboard, label: "Pulpit"     },
+        { href: `${base}/settings`, icon: Settings,        label: "Ustawienia" },
+      ],
+    },
+    {
       id: "prep",
       label: "Przygotowanie",
       items: [
-        { href: base,               icon: Settings,     label: "Ustawienia" },
         { href: `${base}/content`,  icon: FileText,     label: "Treść"      },
         { href: `${base}/speakers`, icon: Mic,          label: "Prelegenci" },
         { href: `${base}/sessions`, icon: CalendarDays, label: "Agenda"     },

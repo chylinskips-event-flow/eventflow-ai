@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, ChevronDown, ExternalLink, RotateCcw } from "lucide-react";
 import { checklistHiddenKey, checklistStartsExpanded, type Checklist } from "@/lib/event-checklist";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-/** Zdarzenie okna: przywrócenie checklisty z Ustawień (ta sama strona). */
+/** Zdarzenie okna: przywrócenie checklisty (gdy checklista i przycisk są na jednej stronie). */
 const RESTORE_EVENT = "eventro:checklist-restore";
 
 function readHidden(eventId: string): boolean {
@@ -31,7 +32,7 @@ function writeHidden(eventId: string, hidden: boolean) {
 /**
  * Checklista startowa wydarzenia (tylko panel organizatora). Zwinięta: pasek „Przygotuj
  * wydarzenie · X z Y kroków” z postępem; rozwinięta: kroki z opisem, ✓ i „Przejdź”.
- * Ukrycie zapamiętywane w localStorage (bez zmian w bazie), przywracane w Ustawieniach.
+ * Ukrycie zapamiętywane w localStorage (bez zmian w bazie), przywracane w Ustawieniach (→ Pulpit).
  */
 export function EventChecklist({ eventId, checklist }: { eventId: string; checklist: Checklist }) {
   // null = jeszcze nie wiemy (localStorage dostępny dopiero w przeglądarce) — bez mignięcia.
@@ -152,8 +153,9 @@ export function EventChecklist({ eventId, checklist }: { eventId: string; checkl
   );
 }
 
-/** Ustawienia → Ogólne: przywrócenie ukrytej checklisty (widoczne tylko, gdy jest ukryta). */
+/** Ustawienia → Ogólne: przywrócenie ukrytej checklisty i przejście na Pulpit (widoczne tylko, gdy jest ukryta). */
 export function ChecklistRestoreButton({ eventId }: { eventId: string }) {
+  const router = useRouter();
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
@@ -172,10 +174,10 @@ export function ChecklistRestoreButton({ eventId }: { eventId: string }) {
         writeHidden(eventId, false);
         setHidden(false);
         window.dispatchEvent(new Event(RESTORE_EVENT));
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        router.push(`/admin/events/${eventId}`);
       }}
     >
-      <RotateCcw /> Pokaż checklistę startową
+      <RotateCcw /> Pokaż checklistę na Pulpicie
     </Button>
   );
 }

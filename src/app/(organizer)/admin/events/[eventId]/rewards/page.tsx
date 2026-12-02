@@ -116,7 +116,7 @@ export default async function RewardsPage({
             Grywalizacja wyłączona — nagrody nie są widoczne dla uczestników. Włącz ją w Ustawieniach wydarzenia.
           </p>
           <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
-            <Link href={`/admin/events/${eventId}`}>Ustawienia</Link>
+            <Link href={`/admin/events/${eventId}/settings`}>Ustawienia</Link>
           </Button>
         </div>
       )}
