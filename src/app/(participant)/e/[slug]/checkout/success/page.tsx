@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { CheckCircle2, Mail } from "lucide-react";
+import { CheckCircle2, Mail, QrCode } from "lucide-react";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
+import { getEventBySlugForRegistration } from "@/lib/events";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
+import { CheckoutResultCard } from "../result-card";
 
 export default async function CheckoutSuccessPage({
   params,
@@ -16,40 +18,45 @@ export default async function CheckoutSuccessPage({
   const { slug } = await params;
   const { name } = await searchParams;
   const origin = getOrigin(await headers());
+  const event = await getEventBySlugForRegistration(slug);
   const firstName = name ? decodeURIComponent(name) : null;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <CheckCircle2 className="size-16 text-green-500" />
-        <h1 className="text-2xl font-bold">
-          {firstName ? `Gotowe, ${firstName}!` : "Rejestracja zakończona!"}
-        </h1>
-        <p className="max-w-sm text-muted-foreground">
+    <EventFormShell event={event} eyebrow="Bilet" title={event?.name ?? "Wydarzenie"} width="sm">
+      <CheckoutResultCard
+        icon={CheckCircle2}
+        tone="success"
+        title={firstName ? `Gotowe, ${firstName}!` : "Rejestracja zakończona!"}
+        actions={
+          <Button asChild size="lg">
+            <Link href={buildEventInternalPath(slug, "", origin) || "/"}>Przejdź do strony wydarzenia</Link>
+          </Button>
+        }
+      >
+        <p className="text-muted-foreground">
           Twój bilet jest gotowy. Wyślemy potwierdzenie na podany adres email.
         </p>
-      </div>
+      </CheckoutResultCard>
 
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Co dalej?</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-muted-foreground">
-          <div className="flex items-start gap-2">
-            <Mail className="mt-0.5 size-4 shrink-0" />
-            <p>
-              Sprawdź skrzynkę e-mail — znajdziesz tam bilet z kodem QR, który
-              będzie potrzebny przy wejściu.
+      <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 text-sm">
+        <h3 className="font-semibold">Co dalej?</h3>
+        <ol className="flex flex-col gap-3">
+          <li className="flex items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Mail className="size-4" aria-hidden="true" />
+            </span>
+            <p className="pt-1.5 text-muted-foreground">
+              Sprawdź skrzynkę e-mail — znajdziesz tam bilet z kodem QR.
             </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button asChild>
-          <Link href={buildEventInternalPath(slug, "", origin) || "/"}>Przejdź do strony wydarzenia</Link>
-        </Button>
-      </div>
-    </main>
+          </li>
+          <li className="flex items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <QrCode className="size-4" aria-hidden="true" />
+            </span>
+            <p className="pt-1.5 text-muted-foreground">Kod QR będzie potrzebny przy wejściu na wydarzenie.</p>
+          </li>
+        </ol>
+      </section>
+    </EventFormShell>
   );
 }

@@ -1,12 +1,14 @@
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, LinkIcon, XCircle } from "lucide-react";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
+import { getEventBySlugForRegistration } from "@/lib/events";
 import { CHECKOUT_SESSION_COOKIE, isOwnCheckoutSession } from "@/lib/checkout-return";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
+import { CheckoutResultCard } from "../result-card";
 
 export default async function CheckoutReturnPage({
   params,
@@ -19,23 +21,35 @@ export default async function CheckoutReturnPage({
   const { sessionId } = await searchParams;
   const origin = getOrigin(await headers());
   const eventRoot = buildEventInternalPath(slug, "", origin) || "/";
+  const event = await getEventBySlugForRegistration(slug);
+  const shell = (children: React.ReactNode) => (
+    <EventFormShell event={event} eyebrow="Płatność" title={event?.name ?? "Wydarzenie"} width="sm">
+      {children}
+    </EventFormShell>
+  );
+  const backButton = (
+    <Button asChild size="lg" variant="outline">
+      <Link href={eventRoot}>Przejdź do strony wydarzenia</Link>
+    </Button>
+  );
 
   if (!sessionId) {
-    return (
-      <main className="flex min-h-screen items-center justify-center px-4 sm:px-8">
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle>Nieprawidłowe zamówienie</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button asChild className="w-full">
-              <Link href={eventRoot}>Wróć do strony wydarzenia</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </main>
+    return shell(
+      <CheckoutResultCard
+        icon={LinkIcon}
+        tone="neutral"
+        title="Nieprawidłowe zamówienie"
+        actions={
+          <Button asChild size="lg">
+            <Link href={eventRoot}>Wróć do strony wydarzenia</Link>
+          </Button>
+        }
+      >
+        <p className="text-muted-foreground">Ten link nie wskazuje żadnego zamówienia.</p>
+      </CheckoutResultCard>,
     );
   }
+
 
   const supabase = createAdminClient();
   const { data: order } = await supabase
@@ -55,33 +69,36 @@ export default async function CheckoutReturnPage({
       (await cookies()).get(CHECKOUT_SESSION_COOKIE)?.value,
       sessionId,
     );
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <CheckCircle2 className="size-16 text-green-500" />
-          <h1 className="text-2xl font-bold">Płatność potwierdzona!</h1>
-          <p className="max-w-sm text-muted-foreground">
-            Dzięki, {firstName}! Bilet wysłaliśmy na adres <strong>{email}</strong>. W wiadomości
-            znajdziesz kod QR i link do panelu uczestnika.
-          </p>
-        </div>
-        <Button asChild>
-          {ownSession ? (
-            <Link
-              href={buildEventInternalPath(
-                slug,
-                `/checkout/return/panel?sessionId=${encodeURIComponent(sessionId)}`,
-                origin,
-              )}
-              prefetch={false}
-            >
-              Przejdź do panelu uczestnika
-            </Link>
-          ) : (
-            <Link href={eventRoot}>Przejdź do strony wydarzenia</Link>
-          )}
-        </Button>
-      </main>
+    return shell(
+      <CheckoutResultCard
+        icon={CheckCircle2}
+        tone="success"
+        title="Płatność potwierdzona!"
+        actions={
+          <Button asChild size="lg">
+            {ownSession ? (
+              <Link
+                href={buildEventInternalPath(
+                  slug,
+                  `/checkout/return/panel?sessionId=${encodeURIComponent(sessionId)}`,
+                  origin,
+                )}
+                prefetch={false}
+              >
+                Przejdź do panelu uczestnika
+              </Link>
+            ) : (
+              <Link href={eventRoot}>Przejdź do strony wydarzenia</Link>
+            )}
+          </Button>
+        }
+      >
+        <p className="text-muted-foreground">
+          Dzięki, {firstName}! Bilet wysłaliśmy na adres{" "}
+          <strong className="break-words text-foreground">{email}</strong>. W wiadomości znajdziesz kod QR
+          i link do panelu uczestnika.
+        </p>
+      </CheckoutResultCard>,
     );
   }
 
@@ -89,60 +106,48 @@ export default async function CheckoutReturnPage({
     // Płatność potwierdzona, ale bez wolnego miejsca (pula wyczerpana po wygaśnięciu rezerwacji
     // albo limit uczestników wydarzenia): bez biletu, organizator dostał powiadomienie
     // i skontaktuje się w sprawie zwrotu.
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Clock className="size-16 text-amber-500" />
-          <h1 className="text-2xl font-bold">Płatność przyjęta, brak wolnych miejsc</h1>
-          <p className="max-w-sm text-muted-foreground">
-            W chwili potwierdzenia płatności na wydarzeniu nie było już wolnych miejsc.
-            Bilet nie został wystawiony. Organizator otrzymał powiadomienie i skontaktuje się
-            z Tobą w sprawie zwrotu płatności.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href={eventRoot}>Przejdź do strony wydarzenia</Link>
-        </Button>
-      </main>
+    return shell(
+      <CheckoutResultCard icon={Clock} tone="pending" title="Płatność przyjęta, brak wolnych miejsc" actions={backButton}>
+        <p className="text-muted-foreground">
+          W chwili potwierdzenia płatności na wydarzeniu nie było już wolnych miejsc. Bilet nie został
+          wystawiony. Organizator otrzymał powiadomienie i skontaktuje się z Tobą w sprawie zwrotu
+          płatności.
+        </p>
+      </CheckoutResultCard>,
     );
   }
 
   if (status === "failed" || status === "cancelled") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <XCircle className="size-16 text-destructive" />
-          <h1 className="text-2xl font-bold">Płatność nieudana</h1>
-          <p className="max-w-sm text-muted-foreground">
-            Płatność nie została zrealizowana. Żadne środki nie zostały pobrane.
-            Możesz spróbować ponownie.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href={`${eventRoot}#register`}>Spróbuj ponownie</Link>
-        </Button>
-      </main>
+    return shell(
+      <CheckoutResultCard
+        icon={XCircle}
+        tone="error"
+        title="Płatność nieudana"
+        actions={
+          <Button asChild size="lg">
+            <Link href={`${eventRoot}#register`}>Spróbuj ponownie</Link>
+          </Button>
+        }
+      >
+        <p className="text-muted-foreground">
+          Płatność nie została zrealizowana. Żadne środki nie zostały pobrane. Możesz spróbować
+          ponownie.
+        </p>
+      </CheckoutResultCard>,
     );
   }
 
   // pending or unknown — webhook not yet received
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Clock className="size-16 text-amber-500" />
-        <h1 className="text-2xl font-bold">Przetwarzamy płatność</h1>
-        <p className="max-w-sm text-muted-foreground">
-          Potwierdzenie płatności jest w drodze. Wyślemy Ci bilet mailem, gdy
-          tylko otrzymamy potwierdzenie od Przelewy24 (zwykle kilka sekund).
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Jeśli nie dostaniesz e-maila w ciągu kilku minut, sprawdź folder spam
-          lub skontaktuj się z organizatorem.
-        </p>
-      </div>
-      <Button asChild>
-        <Link href={eventRoot}>Przejdź do strony wydarzenia</Link>
-      </Button>
-    </main>
+  return shell(
+    <CheckoutResultCard icon={Clock} tone="pending" title="Przetwarzamy płatność" actions={backButton}>
+      <p className="text-muted-foreground">
+        Potwierdzenie płatności jest w drodze. Wyślemy Ci bilet mailem, gdy tylko otrzymamy
+        potwierdzenie od Przelewy24 (zwykle kilka sekund).
+      </p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Jeśli nie dostaniesz e-maila w ciągu kilku minut, sprawdź folder spam lub skontaktuj się
+        z organizatorem.
+      </p>
+    </CheckoutResultCard>,
   );
 }

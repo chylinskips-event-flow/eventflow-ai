@@ -1,3 +1,5 @@
+import { DoorOpen } from "lucide-react";
+import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getAccessAttendees, getAccessLevelByToken } from "@/lib/access-levels";
 import { ACCESS_PANEL_LABELS } from "@/lib/access-levels-shared";
 import { MealPanel } from "@/components/meal-panel";
@@ -12,16 +14,7 @@ export default async function StaffAccessPage({
 
   const found = await getAccessLevelByToken(token);
   if (!found) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center">
-          <p className="text-sm font-semibold">Link nieaktywny</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ten link obsługi wejścia został wyłączony przez organizatora.
-          </p>
-        </div>
-      </main>
-    );
+    return <StaffLinkInactive message="Ten link obsługi wejścia został wyłączony przez organizatora." />;
   }
 
   const { level, event } = found;
@@ -29,20 +22,18 @@ export default async function StaffAccessPage({
 
   return (
     <main>
-      <div className="px-4 pt-4 pb-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{event.name}</p>
-        <h1 className="text-lg font-semibold leading-tight">{level.name}</h1>
+      <StaffHeader icon={DoorOpen} kind="Obsługa wejścia" eventName={event.name} title={level.name} />
+      <div className="mx-auto w-full max-w-2xl">
+        <MealPanel
+          mealName={level.name}
+          attendees={attendees}
+          redeemByQrAction={staffCheckInByQr.bind(null, token)}
+          redeemByIdAction={staffCheckInById.bind(null, token)}
+          undoAction={staffUndoCheckIn.bind(null, token)}
+          labels={ACCESS_PANEL_LABELS}
+          stickyTopClass="top-0"
+        />
       </div>
-
-      <MealPanel
-        mealName={level.name}
-        attendees={attendees}
-        redeemByQrAction={staffCheckInByQr.bind(null, token)}
-        redeemByIdAction={staffCheckInById.bind(null, token)}
-        undoAction={staffUndoCheckIn.bind(null, token)}
-        labels={ACCESS_PANEL_LABELS}
-        stickyTopClass="top-0"
-      />
     </main>
   );
 }
