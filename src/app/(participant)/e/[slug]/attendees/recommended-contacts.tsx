@@ -112,7 +112,7 @@ export function RecommendedContacts({
         <h2 className="text-lg font-semibold">Polecane kontakty</h2>
         {refreshButton}
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {matches.map((match) => {
           const fullName = [match.first_name, match.last_name]
             .filter(Boolean)
