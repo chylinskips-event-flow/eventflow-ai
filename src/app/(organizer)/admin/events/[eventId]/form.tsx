@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Info, Settings } from "lucide-react";
+import { CheckCircle2, Info, PencilLine, Radio, Rocket, Archive, Settings, ImageIcon } from "lucide-react";
+import { FormCard, SectionIntro } from "@/components/admin-section";
 import { toast } from "sonner";
 import {
   updateEvent,
@@ -31,12 +32,6 @@ import { DateTimePicker } from "@/components/ui/datetime-picker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { TabbedSections } from "@/components/tabbed-sections";
@@ -81,6 +76,22 @@ const STATUS_LABELS: Record<Event["status"], string> = {
   live: "Na żywo",
   completed: "Zakończony",
   archived: "Zarchiwizowany",
+};
+
+const STATUS_HINTS: Record<Event["status"], string> = {
+  draft: "Strona jest jeszcze niewidoczna dla uczestników. Opublikuj ją, gdy będzie gotowa.",
+  published: "Strona jest publiczna. W dniu wydarzenia rozpocznij je — uczestnicy zobaczą sekcję na żywo.",
+  live: "Wydarzenie trwa — uczestnicy widzą sekcję na żywo.",
+  completed: "Wydarzenie zakończone. Uczestnicy zachowują dostęp do swoich danych.",
+  archived: "Wydarzenie jest zarchiwizowane.",
+};
+
+const STATUS_LOOK: Record<Event["status"], { icon: typeof Rocket; tile: string; dot: string }> = {
+  draft: { icon: PencilLine, tile: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
+  published: { icon: Rocket, tile: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300", dot: "bg-emerald-500" },
+  live: { icon: Radio, tile: "bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-300", dot: "bg-rose-500 animate-pulse" },
+  completed: { icon: CheckCircle2, tile: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
+  archived: { icon: Archive, tile: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
 };
 
 const initialState: EventFormState = { status: "idle" };
@@ -329,12 +340,19 @@ export function EventEditForm({
           title="Ogólne"
           description="Podstawowe informacje o wydarzeniu, status publikacji i adres strony."
         >
-          <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm">
-                <span className="text-muted-foreground">Status:</span>{" "}
-                <span className="font-medium">{STATUS_LABELS[event.status]}</span>
-              </p>
+          <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusTile status={event.status} />
+              <div className="min-w-0 flex-1 basis-56">
+                <p className="flex items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Status:</span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className={cn("size-2 rounded-full", STATUS_LOOK[event.status].dot)} aria-hidden="true" />
+                    {STATUS_LABELS[event.status]}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{STATUS_HINTS[event.status]}</p>
+              </div>
               {event.status === "draft" ? (
                 <AlertDialog
                   open={isPublishOpen}
@@ -463,8 +481,10 @@ export function EventEditForm({
                 </AlertDialog>
               ) : null}
             </div>
-            {subdomainStatus}
-            {generalExtra}
+            <div className="flex flex-col gap-2 border-t pt-3 empty:hidden">
+              {subdomainStatus}
+              {generalExtra}
+            </div>
           </div>
 
           <form
@@ -473,157 +493,166 @@ export function EventEditForm({
             onSubmit={confirmAddressChange}
             className="flex flex-col gap-4"
           >
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="name">Nazwa wydarzenia</Label>
-              <Input
-                id="name"
-                name="name"
-                value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                required
-              />
-            </div>
-            <EventAddressField
-              value={slug}
-              onChange={handleSlugChange}
-              eventId={event.id}
-              originalSlug={event.slug}
-              published={addressPublished}
-            />
-            <div className="grid grid-cols-2 gap-4">
+            <FormCard title="Podstawowe informacje">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="starts_at">Początek</Label>
-                <DateTimePicker
-                  id="starts_at"
-                  name="starts_at"
-                  value={startsAt}
-                  onChange={setStartsAt}
+                <Label htmlFor="name">Nazwa wydarzenia</Label>
+                <Input
+                  id="name"
+                  name="name"
+                  value={name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  required
+                />
+              </div>
+              <EventAddressField
+                value={slug}
+                onChange={handleSlugChange}
+                eventId={event.id}
+                originalSlug={event.slug}
+                published={addressPublished}
+              />
+            </FormCard>
+
+            <FormCard title="Termin i miejsce">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="starts_at">Początek</Label>
+                  <DateTimePicker
+                    id="starts_at"
+                    name="starts_at"
+                    value={startsAt}
+                    onChange={setStartsAt}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="ends_at">Koniec</Label>
+                  <DateTimePicker
+                    id="ends_at"
+                    name="ends_at"
+                    value={endsAt}
+                    onChange={setEndsAt}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="timezone">Strefa czasowa</Label>
+                <input type="hidden" name="timezone" value={timezone} />
+                <Select value={timezone} onValueChange={setTimezone}>
+                  <SelectTrigger id="timezone" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TIMEZONES.map((tz) => (
+                      <SelectItem key={tz} value={tz}>
+                        {tz}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="location">Lokalizacja (opcjonalnie)</Label>
+                <Input
+                  id="location"
+                  name="location"
+                  defaultValue={event.location ?? ""}
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="ends_at">Koniec</Label>
-                <DateTimePicker
-                  id="ends_at"
-                  name="ends_at"
-                  value={endsAt}
-                  onChange={setEndsAt}
+                <Label htmlFor="event_type">Typ wydarzenia (opcjonalnie)</Label>
+                <input
+                  type="hidden"
+                  name="event_type"
+                  value={eventType === NO_EVENT_TYPE_VALUE ? "" : eventType}
                 />
+                <Select value={eventType} onValueChange={setEventType}>
+                  <SelectTrigger id="event_type" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_EVENT_TYPE_VALUE}>Nie wybrano</SelectItem>
+                    {EVENT_TYPE_OPTIONS.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {type}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="timezone">Strefa czasowa</Label>
-              <input type="hidden" name="timezone" value={timezone} />
-              <Select value={timezone} onValueChange={setTimezone}>
-                <SelectTrigger id="timezone" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIMEZONES.map((tz) => (
-                    <SelectItem key={tz} value={tz}>
-                      {tz}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="location">Lokalizacja (opcjonalnie)</Label>
-              <Input
-                id="location"
-                name="location"
-                defaultValue={event.location ?? ""}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="event_type">Typ wydarzenia (opcjonalnie)</Label>
-              <input
-                type="hidden"
-                name="event_type"
-                value={eventType === NO_EVENT_TYPE_VALUE ? "" : eventType}
-              />
-              <Select value={eventType} onValueChange={setEventType}>
-                <SelectTrigger id="event_type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_EVENT_TYPE_VALUE}>Nie wybrano</SelectItem>
-                  {EVENT_TYPE_OPTIONS.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="room_names">Sale (opcjonalnie)</Label>
-              <Textarea
-                id="room_names"
-                name="room_names"
-                value={roomNamesText}
-                onChange={(e) => setRoomNamesText(e.target.value)}
-                placeholder={"Sala A\nSala B\nSala konferencyjna"}
-              />
-              <p className="text-xs text-muted-foreground">
-                Jedna nazwa sali w linii – przyda się przy planowaniu agendy.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="interest_options">
-                Zainteresowania uczestników (opcjonalnie)
-              </Label>
-              <Textarea
-                id="interest_options"
-                name="interest_options"
-                value={interestOptionsText}
-                onChange={(e) => setInterestOptionsText(e.target.value)}
-                placeholder={"AI\nSaaS\nMarketing"}
-              />
-              <p className="text-xs text-muted-foreground">
-                Lista zainteresowań, które uczestnicy mogą wybrać przy
-                rejestracji. Pozostaw pustą, aby użyć domyślnej listy.
-              </p>
-            </div>
-            <div className="flex items-start gap-3">
-              <FormCheckbox
-                id="registration_open"
-                name="registration_open"
-                checked={registrationOpen}
-                onCheckedChange={setRegistrationOpen}
-                className="mt-1"
-              />
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="registration_open" className="font-normal">
-                  Rejestracja otwarta
-                </Label>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="room_names">Sale (opcjonalnie)</Label>
+                <Textarea
+                  id="room_names"
+                  name="room_names"
+                  value={roomNamesText}
+                  onChange={(e) => setRoomNamesText(e.target.value)}
+                  placeholder={"Sala A\nSala B\nSala konferencyjna"}
+                />
                 <p className="text-xs text-muted-foreground">
-                  Po wyłączeniu strona wydarzenia dalej jest widoczna, ale nowe
-                  osoby nie mogą się zapisać ani kupić biletu. Zarejestrowani
-                  uczestnicy zachowują dostęp.
+                  Jedna nazwa sali w linii – przyda się przy planowaniu agendy.
                 </p>
               </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <FormCheckbox
-                id="requires_approval"
-                name="requires_approval"
-                checked={requiresApproval}
-                onCheckedChange={setRequiresApproval}
-                className="mt-1"
-              />
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="requires_approval" className="font-normal">
-                  Wymagaj zatwierdzenia rejestracji
+            </FormCard>
+
+            <FormCard title="Rejestracja">
+              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+                <FormCheckbox
+                  id="registration_open"
+                  name="registration_open"
+                  checked={registrationOpen}
+                  onCheckedChange={setRegistrationOpen}
+                  className="mt-1"
+                />
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="registration_open" className="font-normal">
+                    Rejestracja otwarta
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Po wyłączeniu strona wydarzenia dalej jest widoczna, ale nowe
+                    osoby nie mogą się zapisać ani kupić biletu. Zarejestrowani
+                    uczestnicy zachowują dostęp.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+                <FormCheckbox
+                  id="requires_approval"
+                  name="requires_approval"
+                  checked={requiresApproval}
+                  onCheckedChange={setRequiresApproval}
+                  className="mt-1"
+                />
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="requires_approval" className="font-normal">
+                    Wymagaj zatwierdzenia rejestracji
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    Każda rejestracja będzie wymagać Twojej akceptacji, zanim
+                    uczestnik otrzyma dostęp i QR kod. Przydatne np. dla eventów
+                    z ograniczeniem dostępu dla konkurencji.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="interest_options">
+                  Zainteresowania uczestników (opcjonalnie)
                 </Label>
+                <Textarea
+                  id="interest_options"
+                  name="interest_options"
+                  value={interestOptionsText}
+                  onChange={(e) => setInterestOptionsText(e.target.value)}
+                  placeholder={"AI\nSaaS\nMarketing"}
+                />
                 <p className="text-xs text-muted-foreground">
-                  Każda rejestracja będzie wymagać Twojej akceptacji, zanim
-                  uczestnik otrzyma dostęp i QR kod. Przydatne np. dla eventów
-                  z ograniczeniem dostępu dla konkurencji.
+                  Lista zainteresowań, które uczestnicy mogą wybrać przy
+                  rejestracji. Pozostaw pustą, aby użyć domyślnej listy.
                 </p>
               </div>
-            </div>
-            <div className="flex flex-col gap-4 border-t pt-4">
-              <div className="flex items-start gap-3">
+            </FormCard>
+
+            <FormCard title="Grywalizacja">
+              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
                 <FormCheckbox
                   id="gamification_enabled"
                   name="gamification_enabled"
@@ -659,17 +688,23 @@ export function EventEditForm({
                   wyłączyć loterię.
                 </p>
               </div>
+            </FormCard>
+
+            <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-3 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
+              <div className="mr-auto min-w-0 text-sm">
+                {lastSubmit === "general" && <FormStateMessage state={state} />}
+              </div>
+              <Button
+                type="submit"
+                disabled={isPending}
+                onClick={() => setLastSubmit("general")}
+                className="max-sm:w-full"
+              >
+                {isPending && lastSubmit === "general"
+                  ? "Zapisywanie..."
+                  : "Zapisz zmiany"}
+              </Button>
             </div>
-            {lastSubmit === "general" && <FormStateMessage state={state} />}
-            <Button
-              type="submit"
-              disabled={isPending}
-              onClick={() => setLastSubmit("general")}
-            >
-              {isPending && lastSubmit === "general"
-                ? "Zapisywanie..."
-                : "Zapisz zmiany"}
-            </Button>
           </form>
         </SettingsSection>
           ),
@@ -679,54 +714,54 @@ export function EventEditForm({
           title="Branding"
           description="Logo i kolor akcentu widoczne na stronie wydarzenia i identyfikatorach."
         >
-          <form
-            action={logoFormAction}
-            onSubmit={handleLogoSubmit}
-            className="flex flex-col gap-4"
-            encType="multipart/form-data"
-          >
-            <h3 className="text-sm font-semibold">Logo wydarzenia</h3>
-            {event.logo_url && (
-              <img
-                src={event.logo_url}
-                alt={`Logo ${event.name}`}
-                className="h-16 w-fit max-w-full rounded border object-contain"
-              />
-            )}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="logo">Plik logo</Label>
-              <FileInput
-                id="logo"
-                name="logo"
-                accept="image/jpeg,image/png,image/webp"
-              />
-            </div>
-            {logoClientError && (
-              <p className="text-sm text-destructive">{logoClientError}</p>
-            )}
-            <FormStateMessage state={logoState} />
-            <Button type="submit" disabled={isLogoPending} variant="outline">
-              {isLogoPending ? "Wgrywanie..." : "Wgraj logo"}
-            </Button>
-          </form>
+          <FormCard title="Logo wydarzenia">
+            <form
+              action={logoFormAction}
+              onSubmit={handleLogoSubmit}
+              className="flex flex-col gap-4 sm:flex-row sm:items-start"
+            >
+              <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-[repeating-conic-gradient(var(--muted)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px]">
+                {event.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- logo z publicznego bucketu
+                  <img src={event.logo_url} alt={`Logo ${event.name}`} className="size-full object-contain p-2" />
+                ) : (
+                  <ImageIcon className="size-8 text-muted-foreground/60" aria-hidden="true" />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="logo">Plik logo</Label>
+                  <FileInput id="logo" name="logo" accept="image/jpeg,image/png,image/webp" />
+                  <p className="text-xs text-muted-foreground">
+                    Najlepiej PNG z przezroczystym tłem, w poziomie lub kwadrat. Widoczne w nagłówku strony i na identyfikatorach.
+                  </p>
+                </div>
+                {logoClientError && <p className="text-sm text-destructive">{logoClientError}</p>}
+                <FormStateMessage state={logoState} />
+                <Button type="submit" disabled={isLogoPending} variant="outline" className="self-start">
+                  {isLogoPending ? "Wgrywanie..." : event.logo_url ? "Wgraj nowe logo" : "Wgraj logo"}
+                </Button>
+              </div>
+            </form>
+          </FormCard>
 
           {/* Pole koloru należy do formularza „Ogólne" (atrybut form) — zapis tą samą akcją co dotąd. */}
-          <div className="flex flex-col gap-4 border-t pt-6">
+          <FormCard title="Kolor akcentu">
+            <p className="-mt-1 text-xs text-muted-foreground">
+              Kolor przycisków i wyróżnień na stronie wydarzenia. Domyślny fioletowy oznacza kolory Eventro.
+              Zapis koloru zapisuje też niezapisane zmiany z zakładki Ogólne.
+            </p>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="primary_color">Kolor akcentu</Label>
+              <Label htmlFor="primary_color" className="sr-only">Kolor akcentu</Label>
               <AccentColorField
                 formId={GENERAL_FORM_ID}
+                eventName={event.name}
                 savedColor={
                   hasCustomEventColor(event.primary_color)
                     ? event.primary_color!
                     : BRAND_PRIMARY
                 }
               />
-              <p className="text-xs text-muted-foreground">
-                Kolor przycisków i wyróżnień na stronie wydarzenia. Domyślny
-                fioletowy oznacza kolory Eventro. Zapis koloru zapisuje też
-                niezapisane zmiany z sekcji Ogólne.
-              </p>
             </div>
             {lastSubmit === "branding" && <FormStateMessage state={state} />}
             <Button
@@ -735,12 +770,13 @@ export function EventEditForm({
               variant="outline"
               disabled={isPending}
               onClick={() => setLastSubmit("branding")}
+              className="self-start"
             >
               {isPending && lastSubmit === "branding"
                 ? "Zapisywanie..."
                 : "Zapisz kolor"}
             </Button>
-          </div>
+          </FormCard>
         </SettingsSection>
           ),
           "identyfikatory": (
@@ -754,8 +790,8 @@ export function EventEditForm({
           ) : (
             <BadgeBgUpload eventId={event.id} badgeBgUrl={event.badge_bg_url ?? null} />
           )}
-          <p className="flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0" />
+          <p className="flex items-start gap-3 rounded-2xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>
               Generowanie identyfikatorów (PDF) znajdziesz w zakładce{" "}
               <Link
@@ -777,8 +813,8 @@ export function EventEditForm({
           danger
         >
           {(event.status === "published" || event.status === "live") && (
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-6">
-              <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-4 shadow-xs">
+              <div className="min-w-0 flex-1 basis-56">
                 <p className="font-medium text-sm">Cofnij publikację</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Ukryje stronę publiczną i zdejmie subdomenę. Dane zostaną.
@@ -825,9 +861,9 @@ export function EventEditForm({
               </AlertDialog>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="font-medium text-sm">Usuń wydarzenie</p>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="font-medium text-sm text-destructive">Usuń wydarzenie</p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {paidOrderCount > 0
                   ? `Zablokowane — event ma ${paidOrderCount} opłacone zamówienie(a).`
@@ -949,7 +985,7 @@ function FormCheckbox({
  * Pole jest niekontrolowane (należy do formularza „Ogólne” przez atrybut form, który React po
  * zapisie resetuje do zapisanej wartości), a stan służy tylko do podpowiedzi.
  */
-function AccentColorField({ formId, savedColor }: { formId: string; savedColor: string }) {
+function AccentColorField({ formId, savedColor, eventName }: { formId: string; savedColor: string; eventName: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [color, setColor] = useState(savedColor.toLowerCase());
   const [prevSaved, setPrevSaved] = useState(savedColor);
@@ -985,16 +1021,31 @@ function AccentColorField({ formId, savedColor }: { formId: string; savedColor: 
 
   return (
     <>
-      <Input
-        ref={inputRef}
-        id="primary_color"
-        name="primary_color"
-        form={formId}
-        type="color"
-        defaultValue={savedColor}
-        onChange={(e) => setColor(e.target.value.toLowerCase())}
-        className="h-10 w-20 p-1"
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <Input
+            ref={inputRef}
+            id="primary_color"
+            name="primary_color"
+            form={formId}
+            type="color"
+            defaultValue={savedColor}
+            onChange={(e) => setColor(e.target.value.toLowerCase())}
+            className="h-11 w-16 cursor-pointer p-1"
+          />
+          <span className="font-mono text-sm uppercase text-muted-foreground">{color}</span>
+        </div>
+        {/* Podgląd: jak kolor wygląda na przycisku i w tekście. */}
+        <div aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border bg-background p-3 sm:ml-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-muted-foreground">Podgląd</p>
+            <p className="truncate text-sm font-semibold" style={{ color }}>{eventName}</p>
+          </div>
+          <span className="shrink-0 rounded-md px-3 py-1.5 text-xs font-medium text-white" style={{ backgroundColor: color }}>
+            Zarejestruj się
+          </span>
+        </div>
+      </div>
       {suggestion && (
         <div
           role="note"
@@ -1036,27 +1087,22 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      className="scroll-mt-24"
-    >
-      <Card className={danger ? "border-destructive/40" : undefined}>
-        <CardHeader className="border-b">
-          <h2
-            id={`${id}-title`}
-            className={cn(
-              "text-lg font-semibold leading-tight",
-              danger && "text-destructive",
-            )}
-          >
-            {title}
-          </h2>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">{children}</CardContent>
-      </Card>
+    <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-24 flex-col gap-4">
+      <h2 id={`${id}-title`} className="sr-only">
+        {title}
+      </h2>
+      <SectionIntro className={cn(danger && "text-destructive")}>{description}</SectionIntro>
+      {children}
     </section>
+  );
+}
+
+function StatusTile({ status }: { status: Event["status"] }) {
+  const { icon: Icon, tile } = STATUS_LOOK[status];
+  return (
+    <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", tile)} aria-hidden="true">
+      <Icon className="size-5" />
+    </span>
   );
 }
 
@@ -1065,7 +1111,12 @@ function FormStateMessage({ state }: { state: EventFormState }) {
     return <p className="text-sm text-destructive">{state.message}</p>;
   }
   if (state.status === "success") {
-    return <p className="text-sm text-muted-foreground">{state.message}</p>;
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
+        <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+        {state.message}
+      </p>
+    );
   }
   return null;
 }

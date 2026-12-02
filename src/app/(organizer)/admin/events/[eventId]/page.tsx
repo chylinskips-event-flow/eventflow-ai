@@ -10,7 +10,7 @@ import { computeChecklist, missingBeforePublish } from "@/lib/event-checklist";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
-import { Card, CardContent } from "@/components/ui/card";
+import { StatTile } from "@/components/admin-section";
 import { SubdomainStatus } from "./subdomain-status";
 import { EventOverview } from "./event-overview";
 import { eventTimingLabel } from "@/lib/event-timing";
@@ -162,34 +162,16 @@ export default async function EventDetailPage({
       }
       summary={
         stats ? (
-          <div>
-            <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          <section aria-labelledby="gamification-summary" className="flex flex-col gap-2">
+            <h2 id="gamification-summary" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Grywalizacja
             </h2>
-            <div className="grid grid-cols-3 gap-3">
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Handshake className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.totalCheckins}</span>
-                  <span className="text-xs text-muted-foreground">Wizyty u partnerów</span>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Users className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.activePlayers}</span>
-                  <span className="text-xs text-muted-foreground">Aktywnych graczy</span>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Target className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.completedQuests}</span>
-                  <span className="text-xs text-muted-foreground">Ukończonych questów</span>
-                </CardContent>
-              </Card>
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <StatTile icon={Handshake} label="Wizyty u partnerów" value={stats.totalCheckins} />
+              <StatTile icon={Users} label="Aktywni gracze" value={stats.activePlayers} />
+              <StatTile icon={Target} label="Ukończone questy" value={stats.completedQuests} />
             </div>
-          </div>
+          </section>
         ) : null
       }
     />
