@@ -1,8 +1,20 @@
-import { CalendarClock, Percent, ShoppingBag, Ticket, type LucideIcon } from "lucide-react";
-import { formatLastSeats, pluralizePl } from "@/lib/format";
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Percent, ShoppingBag, Ticket, Wallet, type LucideIcon } from "lucide-react";
+import { formatLastSeats, getCurrentTimestamp, pluralizePl } from "@/lib/format";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
-import { getTicketTypes, getDiscountCodes, formatPrice, type TicketType, availableQuantity, isTicketTypeSoldOut } from "@/lib/tickets";
+import {
+  getTicketTypes,
+  getDiscountCodes,
+  getEventOrdersWithItems,
+  formatPrice,
+  type OrderWithItems,
+  type TicketType,
+  availableQuantity,
+  isTicketTypeSoldOut,
+} from "@/lib/tickets";
+import { orderReservationHeld } from "@/lib/checkout-core";
+import { StatTile } from "@/components/admin-section";
+import { OrdersPanel, type OrderView } from "./orders-panel";
 import { Badge } from "@/components/ui/badge";
 import { CreateTicketTypeButton, EditTicketTypeButton } from "./ticket-type-form";
 import { CreateDiscountCodeButton } from "./discount-code-form";
@@ -45,9 +57,10 @@ export default async function TicketsPage({
 
   const paidTicketsGate = await featureGate(event.organization_id, "tickets_paid");
 
-  const [ticketTypes, discountCodes] = await Promise.all([
+  const [ticketTypes, discountCodes, orders] = await Promise.all([
     getTicketTypes(eventId),
     getDiscountCodes(eventId),
+    getEventOrdersWithItems(eventId),
   ]);
 
   const totalPaid = ticketTypes.reduce((sum, tt) => sum + (tt.paid_quantity ?? tt.quantity_sold), 0);
@@ -160,6 +173,10 @@ export default async function TicketsPage({
     );
   };
 
+  const ticketNames = new Map(ticketTypes.map((tt) => [tt.id, tt.name]));
+  const codeScope = (ticketTypeId: string | null) =>
+    ticketTypeId ? `tylko: ${ticketNames.get(ticketTypeId) ?? "usunięty typ"}` : "wszystkie bilety";
+
   const codesPanel = (
     <section className="flex flex-col gap-4" aria-label="Kody rabatowe">
       <PanelToolbar
@@ -187,7 +204,7 @@ export default async function TicketsPage({
                     {codeBadges(dc)}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Użycia: {dc.uses_count}
+                    {codeScope(dc.ticket_type_id)} · Użycia: {dc.uses_count}
                     {dc.max_uses !== null && ` / ${dc.max_uses}`} ·{" "}
                     {formatDateRange(dc.valid_from, dc.valid_until, event.timezone)}
                   </p>
@@ -203,7 +220,7 @@ export default async function TicketsPage({
                 <tr>
                   <th className="px-4 py-2.5 text-left font-medium">Kod</th>
                   <th className="px-4 py-2.5 text-left font-medium">Rabat</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Użycia</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Użycia</th>
                   <th className="px-4 py-2.5 text-left font-medium">Ważność</th>
                   <th className="px-4 py-2.5"><span className="sr-only">Akcje</span></th>
                 </tr>
@@ -219,10 +236,12 @@ export default async function TicketsPage({
                         {codeBadges(dc)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-semibold">{discountLabel(dc)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {dc.uses_count}
-                      {dc.max_uses !== null && ` / ${dc.max_uses}`}
+                    <td className="px-4 py-3">
+                      <span className="font-semibold text-primary">−{discountLabel(dc)}</span>
+                      <p className="text-xs text-muted-foreground">{codeScope(dc.ticket_type_id)}</p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <UsageMeter used={dc.uses_count} max={dc.max_uses} />
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
                       {formatDateRange(dc.valid_from, dc.valid_until, event.timezone)}
@@ -240,8 +259,16 @@ export default async function TicketsPage({
     </section>
   );
 
+  // ---- Orders ----
+  const ordersPanel = buildOrdersPanel(orders, ticketNames, new Map(discountCodes.map((dc) => [dc.id, dc.code])), event.timezone);
+
   return (
-    <PageShell icon={ShoppingBag} wide title="Bilety" description="Typy biletów, ceny i pule oraz kody rabatowe.">
+    <PageShell
+      icon={ShoppingBag}
+      wide
+      title="Bilety"
+      description="Typy biletów, ceny i pule, kody rabatowe oraz zamówienia."
+    >
       {!paidTicketsGate.ok && <UpgradeNotice message={paidTicketsGate.message} />}
 
       <TabbedSections
@@ -250,9 +277,81 @@ export default async function TicketsPage({
         defaultTab={TICKETS_DEFAULT_TAB}
         idPrefix="tickets"
         ariaLabel="Sekcje biletów"
-        panels={{ typy: typesPanel, kody: codesPanel }}
+        panels={{ typy: typesPanel, kody: codesPanel, zamowienia: ordersPanel }}
       />
     </PageShell>
+  );
+}
+
+function buildOrdersPanel(
+  orders: OrderWithItems[],
+  ticketNames: Map<string, string>,
+  codeNames: Map<string, string>,
+  timeZone: string | null,
+) {
+  const now = getCurrentTimestamp();
+  const fmt = new Intl.DateTimeFormat("pl-PL", {
+    timeZone: timeZone || DEFAULT_TIMEZONE,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const views: OrderView[] = orders.map((o) => ({
+    id: o.id,
+    buyerName: o.buyer_name || [o.buyer_first_name, o.buyer_last_name].filter(Boolean).join(" ") || o.buyer_email,
+    buyerEmail: o.buyer_email,
+    status: o.status === "pending" && !orderReservationHeld(o, now) ? "expired" : o.status,
+    total: formatPrice(o.total_amount, o.currency),
+    free: o.total_amount === 0,
+    createdAt: fmt.format(new Date(o.created_at)),
+    paidAt: o.paid_at ? fmt.format(new Date(o.paid_at)) : null,
+    items: o.order_items.map((i) => ({ name: ticketNames.get(i.ticket_type_id) ?? "Usunięty typ", quantity: i.quantity })),
+    code: o.discount_code_id ? (codeNames.get(o.discount_code_id) ?? "kod usunięty") : null,
+    reference: o.p24_session_id ?? o.id,
+  }));
+
+  const paid = orders.filter((o) => o.status === "paid" || o.status === "paid_overbooked");
+  const revenue = paid.reduce((sum, o) => sum + o.total_amount, 0);
+  const paidTickets = paid.reduce((sum, o) => sum + o.order_items.reduce((n, i) => n + i.quantity, 0), 0);
+  const held = views.filter((v) => v.status === "pending").length;
+  const expired = views.filter((v) => v.status === "expired").length;
+  const overbooked = orders.filter((o) => o.status === "paid_overbooked").length;
+  const refunded = orders.filter((o) => o.status === "refunded").length;
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="Zamówienia">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <StatTile icon={Wallet} label="Przychód" value={revenue === 0 ? "0,00 PLN" : formatPrice(revenue)} hint="opłacone zamówienia" />
+        <StatTile
+          icon={CheckCircle2}
+          label="Opłacone"
+          value={paid.length}
+          hint={`${paidTickets} ${pluralizePl(paidTickets, ["bilet", "bilety", "biletów"])}`}
+        />
+        <StatTile icon={Clock} label="W toku" value={held} hint={`porzucone: ${expired}`} />
+        <StatTile icon={AlertTriangle} label="Do wyjaśnienia" value={overbooked} hint={`zwroty: ${refunded}`} />
+      </div>
+      <OrdersPanel orders={views} />
+    </section>
+  );
+}
+
+/** Użycia kodu z paskiem, gdy jest limit. */
+function UsageMeter({ used, max }: { used: number; max: number | null }) {
+  const pct = max ? Math.min(100, Math.round((used / max) * 100)) : null;
+  return (
+    <div className="flex min-w-24 flex-col gap-1.5 tabular-nums">
+      <span>
+        <span className="font-medium">{used}</span>
+        <span className="text-muted-foreground"> / {max ?? "∞"}</span>
+      </span>
+      {pct !== null && (
+        <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div className={`h-full rounded-full ${pct >= 100 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </div>
   );
 }
 

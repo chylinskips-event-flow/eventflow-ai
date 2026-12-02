@@ -18,6 +18,7 @@ vi.mock("@/lib/tickets", async (orig) => ({
   ...(await orig<typeof import("@/lib/tickets")>()),
   getTicketTypes: async () => [],
   getDiscountCodes: async () => [],
+  getEventOrdersWithItems: async () => [],
 }));
 vi.mock("../tickets/ticket-type-form", () => ({
   CreateTicketTypeButton: () => <button>Dodaj typ</button>,
@@ -73,12 +74,20 @@ describe("Bilety — wspólna rama", () => {
     );
   }
 
-  it("tytuł, szeroka rama i dwie zakładki; domyślnie Typy biletów", async () => {
+  it("tytuł, szeroka rama i trzy zakładki; domyślnie Typy biletów", async () => {
     const html = await render();
     expect(html).toMatch(/<h1[^>]*>Bilety<\/h1>/);
     expect(html).toContain("max-w-5xl");
     expect(html).toMatch(/id="tickets-tab-typy"[^>]*aria-selected="true"/);
     expect(html).toMatch(/id="tickets-tab-kody"[^>]*aria-selected="false"/);
+    expect(html).toMatch(/id="tickets-tab-zamowienia"[^>]*aria-selected="false"/);
+  });
+
+  it("?tab=zamowienia otwiera Zamówienia; bez zamówień pusty stan", async () => {
+    const html = await render("zamowienia");
+    expect(html).toMatch(/id="tickets-tab-zamowienia"[^>]*aria-selected="true"/);
+    expect(html).toContain("Brak zamówień.");
+    expect(html).toContain("Przychód");
   });
 
   it("?tab=kody otwiera Kody rabatowe, a panel typów zostaje zamontowany (ukryty)", async () => {
