@@ -26,7 +26,7 @@ export function ConnectButton({ slug, code }: { slug: string; code: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Button size="lg" onClick={handleClick} disabled={isPending}>
+      <Button size="lg" onClick={handleClick} disabled={isPending} className="w-full">
         {isPending ? "Nawiązywanie..." : "Nawiąż kontakt"}
       </Button>
       {error && <p className="text-sm text-destructive">{error}</p>}

@@ -27,12 +27,15 @@ export default async function WelcomePage({
 
   const templateType = isPending ? "welcome_pending" : "welcome_approved";
   const template = await getTemplate(event?.id ?? "", templateType);
-  const body = templateToPlainText(
+  const rawBody = templateToPlainText(
     applyVariables(template.body, {
       imię: name ?? "",
       nazwa_eventu: eventName,
     }),
   );
+  // Bez imienia szablon „{imię}, cieszymy się…” zaczynałby się od przecinka.
+  const trimmed = name ? rawBody : rawBody.replace(/^[\s,!.]+/, "");
+  const body = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 
   return (
     <EventFormShell

@@ -6,6 +6,7 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getPartnerByTokenAndEventSlug } from "@/lib/partners";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getActiveConsent, getPartnerQuestions, isPartnerLeadsEnabled } from "@/lib/partner-leads";
@@ -13,6 +14,7 @@ import { leadCardState } from "@/lib/partner-leads-core";
 import { alreadyVisitedPointsLabel } from "@/lib/booth-visit";
 import { getCurrentBoothQuest } from "@/lib/booth-quest";
 import { BoothClient, type BoothQuestForClient } from "./booth-client";
+import { BoothResult } from "./booth-result";
 import { PartnerLeadCard } from "./partner-lead-card";
 import { ReturnAccessLink } from "../../return-access-link";
 
@@ -22,8 +24,11 @@ function Notice({ href, message, footer }: { href: string; message: string; foot
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
       <Card>
-        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-          <p className="text-muted-foreground">{message}</p>
+        <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <ScanLine className="size-7" aria-hidden="true" />
+          </span>
+          <p className="max-w-sm text-muted-foreground">{message}</p>
           <Button asChild>
             <Link href={href}>Wróć do wydarzenia</Link>
           </Button>
@@ -106,6 +111,9 @@ export default async function BoothPage({
           quest={null}
           initialAttemptsUsed={0}
           legacyLeadConsent={!leadsV2}
+          eventName={event.name}
+          bannerSrc={event.banner_url}
+          backHref={eventRoot}
         />
         {leadCard}
       </>
@@ -161,29 +169,20 @@ export default async function BoothPage({
   if (alreadyCompleted) {
     return (
       <>
-        <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-          <Card>
-            <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl dark:bg-green-900/40">
-                ✓
-              </div>
-              <div className="flex flex-col gap-1">
-                <p className="text-xl font-semibold">Stoisko już odwiedzone</p>
-                {/* Punkty z wcześniejszej wizyty — bez plusa, żeby nie sugerować nowych. */}
-                {alreadyVisitedPointsLabel(completedPoints) && (
-                  <p className="text-lg font-semibold text-primary">{alreadyVisitedPointsLabel(completedPoints)}</p>
-                )}
-                {completedLevel && (
-                  <p className="text-sm text-muted-foreground">
-                    Twój poziom: {completedLevel}
-                  </p>
-                )}
-              </div>
-              <Button asChild variant="outline">
-                <Link href={eventRoot}>Wróć do wydarzenia</Link>
-              </Button>
-            </CardContent>
-          </Card>
+        <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4">
+          <BoothResult
+            muted
+            title="Stoisko już odwiedzone"
+            /* Punkty z wcześniejszej wizyty — bez plusa, żeby nie sugerować nowych. */
+            points={
+              alreadyVisitedPointsLabel(completedPoints) ? (
+                <p className="text-lg font-semibold text-primary">{alreadyVisitedPointsLabel(completedPoints)}</p>
+              ) : null
+            }
+            extra={completedLevel ? <p className="text-sm text-muted-foreground">Twój poziom: {completedLevel}</p> : null}
+            note={`${partner.name}${partner.booth_location ? ` · stoisko ${partner.booth_location}` : ""}`}
+            backHref={eventRoot}
+          />
         </main>
         {leadCard}
       </>
@@ -229,6 +228,9 @@ export default async function BoothPage({
         quest={questForClient}
         initialAttemptsUsed={attemptsUsed}
         legacyLeadConsent={!leadsV2}
+        eventName={event.name}
+        bannerSrc={event.banner_url}
+        backHref={eventRoot}
       />
       {leadCard}
     </>

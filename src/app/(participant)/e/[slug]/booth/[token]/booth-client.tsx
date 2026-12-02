@@ -9,6 +9,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { HelpCircle, KeyRound, MapPin, ScanLine } from "lucide-react";
+import { SectionHero } from "@/components/participant/section-hero";
+import { BoothResult } from "./booth-result";
 
 // Typ questa przekazywany do klienta — correct_id i password NIGDY nie wychodzą z serwera.
 export type BoothQuestForClient =
@@ -33,6 +36,9 @@ export function BoothClient({
   quest,
   initialAttemptsUsed,
   legacyLeadConsent,
+  eventName,
+  bannerSrc,
+  backHref,
 }: {
   slug: string;
   partnerToken: string;
@@ -41,6 +47,9 @@ export function BoothClient({
   initialAttemptsUsed: number;
   /** Stary checkbox zgody leadowej — tylko przy wyłączonej Fazie B (PARTNER_LEADS_ENABLED). */
   legacyLeadConsent: boolean;
+  eventName: string;
+  bannerSrc: string | null;
+  backHref: string;
 }) {
   const boundAction = submitBoothVisit.bind(null, slug, partnerToken);
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
@@ -53,79 +62,77 @@ export function BoothClient({
   if (state.status === "success") {
     const view = visitResultView({ hasQuest: !!quest, pointsAwarded: state.pointsAwarded, levelUp: state.levelUp });
     return (
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-        <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl dark:bg-green-900/40">
-              ✓
-            </div>
-            <div className="flex flex-col gap-1">
-              <p className="text-xl font-semibold">{view.title}</p>
-              {view.points !== null && (
-                <p className="text-3xl font-bold text-primary">
-                  +{view.points} pkt
-                </p>
-              )}
-              {view.showLevelUp && (
-                <p className="text-sm font-medium text-green-600 dark:text-green-400">
-                  Nowy poziom: {LEVEL_LABELS[state.newLevel] ?? state.newLevel}!
-                </p>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Dziękujemy za odwiedziny stoiska {partner.name}.
-            </p>
-          </CardContent>
-        </Card>
+      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4">
+        <BoothResult
+          title={view.title}
+          points={view.points !== null ? <p className="text-3xl font-bold text-primary">+{view.points} pkt</p> : null}
+          extra={
+            view.showLevelUp ? (
+              <p className="text-sm font-medium text-green-600 dark:text-green-400">
+                Nowy poziom: {LEVEL_LABELS[state.newLevel] ?? state.newLevel}!
+              </p>
+            ) : null
+          }
+          note={`Dziękujemy za odwiedziny stoiska ${partner.name}.`}
+          backHref={backHref}
+        />
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-      {/* Karta partnera */}
-      <Card>
-        <CardContent className="flex items-center gap-4 py-4">
-          {partner.logo_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={partner.logo_url}
-              alt={partner.name}
-              className="h-16 w-16 shrink-0 rounded-md object-contain"
-            />
-          )}
-          <div className="flex flex-col gap-0.5">
-            <span className="text-lg font-semibold">{partner.name}</span>
-            {partner.tier && (
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {partner.tier}
-              </span>
-            )}
-            {partner.booth_location && (
-              <span className="text-sm text-muted-foreground">
-                Stoisko: {partner.booth_location}
-              </span>
-            )}
-            {partner.description && (
-              <p className="mt-1 text-sm text-muted-foreground line-clamp-2">
-                {partner.description}
-              </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4">
+      <SectionHero
+        eyebrow={eventName}
+        backgroundSrc={bannerSrc}
+        callout={partner.tier ? `Partner ${partner.tier.charAt(0).toUpperCase()}${partner.tier.slice(1)}` : undefined}
+        headline={partner.name}
+        subtitle={partner.description ?? undefined}
+        backHref={backHref}
+        backLabel="Wydarzenie"
+      />
+      {partner.booth_location && (
+        <p className="-mt-1 flex items-center gap-2 px-1 text-sm text-muted-foreground">
+          <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          Stoisko: <span className="font-medium text-foreground">{partner.booth_location}</span>
+        </p>
+      )}
 
       <form action={formAction} className="flex flex-col gap-4">
         {/* Quest, dla którego wyrenderowano formularz — akcja odrzuca wysyłkę, gdy bieżący jest inny */}
         <input type="hidden" name="quest_id" value={quest?.id ?? ""} />
+        {!quest && (
+          <Card>
+            <CardContent className="flex items-center gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <ScanLine className="size-5" aria-hidden="true" />
+              </span>
+              <p className="text-sm">
+                Jesteś przy stoisku <strong>{partner.name}</strong>? Potwierdź wizytę jednym kliknięciem.
+              </p>
+            </CardContent>
+          </Card>
+        )}
         {/* Quest UI */}
         {quest && (
           <Card>
-            <CardContent className="flex flex-col gap-4 py-4">
-              <div className="flex items-center justify-between">
-                <p className="font-medium">{quest.title}</p>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  {quest.type === "booth_quiz" ? (
+                    <HelpCircle className="size-5" aria-hidden="true" />
+                  ) : quest.type === "booth_password" ? (
+                    <KeyRound className="size-5" aria-hidden="true" />
+                  ) : (
+                    <ScanLine className="size-5" aria-hidden="true" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs text-muted-foreground">Zadanie przy stoisku</p>
+                  <p className="font-medium">{quest.title}</p>
+                </div>
                 {quest.points_value > 0 && (
-                  <span className="text-sm font-semibold text-primary">
+                  <span className="shrink-0 rounded-full bg-primary px-2.5 py-1 text-sm font-bold text-primary-foreground">
                     +{quest.points_value} pkt
                   </span>
                 )}
@@ -133,12 +140,12 @@ export function BoothClient({
 
               {quest.type === "booth_quiz" && (
                 <div className="flex flex-col gap-3">
-                  <p className="text-sm">{quest.question}</p>
+                  <p className="text-sm font-medium">{quest.question}</p>
                   <div className="flex flex-col gap-2">
                     {quest.options.map((opt) => (
                       <label
                         key={opt.id}
-                        className="flex cursor-pointer items-center gap-3 rounded-md border p-3 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary/5"
+                        className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition-colors hover:bg-muted has-[:checked]:border-primary has-[:checked]:bg-primary/5"
                       >
                         <input
                           type="radio"
@@ -186,7 +193,7 @@ export function BoothClient({
         {/* Zgoda leadowa (stary mechanizm) — przy Fazie B zastępuje ją osobna zgoda
             w karcie „Pytania od {partner}”, a odwiedziny nie przekazują danych partnerowi. */}
         {legacyLeadConsent && (
-          <div className="flex items-start gap-3 rounded-md border p-3">
+          <div className="flex items-start gap-3 rounded-xl border bg-card p-3">
             <Checkbox id="lead_consent" name="lead_consent" disabled={isPending} />
             {/* block (nie flex z Label): nazwa partnera zostaje w tym samym akapicie co zdanie. */}
             <Label htmlFor="lead_consent" className="block cursor-pointer text-sm font-normal leading-relaxed">
@@ -217,6 +224,7 @@ export function BoothClient({
           type="submit"
           disabled={isPending || attemptsExhausted}
           className="w-full"
+          size="lg"
         >
           {isPending
             ? "Zapisywanie..."
