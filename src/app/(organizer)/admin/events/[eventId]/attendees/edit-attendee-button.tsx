@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -112,7 +112,7 @@ export function EditAttendeeButton({
             />
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
+          <DialogActions showCancel={false}>
             <Button
               type="button"
               variant="outline"
@@ -124,7 +124,7 @@ export function EditAttendeeButton({
             <Button type="submit" disabled={isPending}>
               {isPending ? "Zapisywanie..." : "Zapisz"}
             </Button>
-          </DialogFooter>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

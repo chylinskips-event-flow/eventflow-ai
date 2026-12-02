@@ -260,7 +260,7 @@ function SwapDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !isPending) onClose(); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Zamień {sourceName}</DialogTitle>
           <DialogDescription>

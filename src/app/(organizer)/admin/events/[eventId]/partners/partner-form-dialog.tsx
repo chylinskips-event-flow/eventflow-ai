@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -169,13 +170,15 @@ export function PartnerFormDialog({
           {state.status === "success" && partner && !state.warning && (
             <p className="text-sm text-muted-foreground">{state.message}</p>
           )}
-          <Button type="submit" disabled={isPending}>
-            {isPending
-              ? "Zapisywanie..."
-              : partner
-                ? "Zapisz zmiany"
-                : "Dodaj partnera"}
-          </Button>
+          <DialogActions>
+            <Button type="submit" disabled={isPending}>
+              {isPending
+                ? "Zapisywanie..."
+                : partner
+                  ? "Zapisz zmiany"
+                  : "Dodaj partnera"}
+            </Button>
+          </DialogActions>
         </form>
 
         {partner && (

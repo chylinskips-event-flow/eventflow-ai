@@ -7,7 +7,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
+  DialogActions,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +31,7 @@ interface Props {
 export function EventSectionForm({ eventId, section, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Edytuj sekcję</DialogTitle>
         </DialogHeader>
@@ -63,11 +63,11 @@ function SectionFormBody({ eventId, section, onClose }: Omit<Props, "open">) {
 
 function SaveFooter({ onClose, pending, error }: { onClose: () => void; pending: boolean; error: string | null }) {
   return (
-    <DialogFooter className="flex-col gap-2 sm:flex-row">
-      {error && <p className="text-sm text-destructive flex-1">{error}</p>}
+    <DialogActions showCancel={false}>
+      {error && <p role="alert" className="text-sm text-destructive sm:mr-auto sm:self-center">{error}</p>}
       <Button variant="outline" type="button" onClick={onClose} disabled={pending}>Anuluj</Button>
       <Button type="submit" disabled={pending}>{pending ? "Zapisuję…" : "Zapisz"}</Button>
-    </DialogFooter>
+    </DialogActions>
   );
 }
 

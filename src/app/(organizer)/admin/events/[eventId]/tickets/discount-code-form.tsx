@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -116,9 +117,11 @@ export function CreateDiscountCodeButton({ eventId }: { eventId: string }) {
             </p>
           )}
 
-          <Button type="submit" className="w-full">
-            Dodaj kod
-          </Button>
+          <DialogActions>
+            <Button type="submit">
+              Dodaj kod
+            </Button>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

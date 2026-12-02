@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -79,8 +80,8 @@ export function QuestFormDialog({
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-lg">
-        <DialogHeader className="shrink-0 px-6 pb-4 pt-6">
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
           <DialogTitle>{quest ? "Edytuj quest" : "Dodaj quest"}</DialogTitle>
         </DialogHeader>
         <QuestFormContent
@@ -157,7 +158,7 @@ function QuestFormContent({
   return (
     <form
       action={formAction}
-      className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6"
+      className="flex flex-col gap-4"
     >
       {/* Typ */}
       <div className="flex flex-col gap-2">
@@ -370,14 +371,14 @@ function QuestFormContent({
         <p className="text-sm text-destructive">{state.message}</p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <DialogActions showCancel={false}>
         <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
           Anuluj
         </Button>
         <Button type="submit" disabled={isPending}>
           {isPending ? "Zapisywanie..." : quest ? "Zapisz zmiany" : "Dodaj quest"}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   );
 }

@@ -61,7 +61,7 @@ export function BadgeLabelDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent showCloseButton={false}>
         <DialogTitle>Drukuj identyfikator</DialogTitle>
         <DialogDescription>Etykieta 50 × 30 mm na drukarkę Niimbot B1 (Bluetooth).</DialogDescription>
 

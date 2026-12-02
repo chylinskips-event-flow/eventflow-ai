@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -73,8 +74,8 @@ export function TemplateFormDialog(props: TemplateFormDialogProps) {
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-xl">
-        <DialogHeader className="shrink-0 px-6 pb-4 pt-6">
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
           <DialogTitle>Edytuj szablon – {label}</DialogTitle>
         </DialogHeader>
         <TemplateFormContent
@@ -175,7 +176,7 @@ function TemplateFormContent({
   return (
     <form
       action={formAction}
-      className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6"
+      className="flex flex-col gap-4"
     >
       {hasSubject && (
         <div className="flex flex-col gap-2">
@@ -356,7 +357,7 @@ function TemplateFormContent({
         <p className="text-sm text-destructive">{state.message}</p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <DialogActions showCancel={false}>
         <Button
           type="button"
           variant="outline"
@@ -368,7 +369,7 @@ function TemplateFormContent({
         <Button type="submit" disabled={isPending}>
           {isPending ? "Zapisywanie..." : "Zapisz"}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   );
 }

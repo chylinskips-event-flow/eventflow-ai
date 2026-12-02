@@ -112,7 +112,7 @@ export function PhotoViewer({
     <Dialog open={!!photoId} onOpenChange={(o) => !o && onIndexChange(null)}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 rounded-none border-0 bg-black p-0 text-white sm:max-w-none"
+        className="inset-0 flex h-[100dvh] max-h-none w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-black p-0 text-white max-sm:max-h-none max-sm:rounded-none max-sm:pb-0 sm:top-0 sm:left-0 sm:max-h-none sm:max-w-none sm:translate-x-0 sm:translate-y-0 sm:rounded-none sm:p-0"
         onKeyDown={(e) => {
           if (e.key === "ArrowRight") go(1);
           if (e.key === "ArrowLeft") go(-1);

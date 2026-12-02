@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -88,9 +89,11 @@ function CreateForm({ eventId }: { eventId: string }) {
         </p>
       )}
 
-      <Button type="submit" className="w-full">
-        Dodaj typ biletu
-      </Button>
+      <DialogActions>
+        <Button type="submit">
+          Dodaj typ biletu
+        </Button>
+      </DialogActions>
     </form>
   );
 }
@@ -211,9 +214,11 @@ function EditForm({
         </p>
       )}
 
-      <Button type="submit" className="w-full">
-        Zapisz zmiany
-      </Button>
+      <DialogActions>
+        <Button type="submit">
+          Zapisz zmiany
+        </Button>
+      </DialogActions>
     </form>
   );
 }

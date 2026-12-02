@@ -5,9 +5,11 @@ import { createSection, updateSection, type ContentFormState } from "./actions";
 import type { EventContentSection } from "@/lib/event-content";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FileInput } from "@/components/ui/file-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -85,12 +87,7 @@ export function SectionFormDialog({
           {!section && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="image">Zdjęcie (opcjonalnie)</Label>
-              <Input
-                id="image"
-                name="image"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-              />
+              <FileInput id="image" name="image" accept="image/jpeg,image/png,image/webp" />
             </div>
           )}
           {state.status === "error" && (
@@ -104,9 +101,11 @@ export function SectionFormDialog({
           {state.status === "success" && section && !state.warning && (
             <p className="text-sm text-muted-foreground">{state.message}</p>
           )}
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Zapisywanie..." : section ? "Zapisz zmiany" : "Dodaj sekcję"}
-          </Button>
+          <DialogActions className={section ? "static mx-0 mb-0 border-t-0 bg-transparent px-0 sm:mx-0 sm:mb-0 sm:px-0" : undefined}>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Zapisywanie..." : section ? "Zapisz zmiany" : "Dodaj sekcję"}
+            </Button>
+          </DialogActions>
         </form>
 
         {section && (
