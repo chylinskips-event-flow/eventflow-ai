@@ -21,12 +21,14 @@ export function BadgePreview({
   primaryColor,
   badgeBgUrl,
   className,
+  caption = "Przykład · A6, 105 × 148 mm",
 }: {
   eventName: string;
   logoUrl: string | null;
   primaryColor: string | null;
   badgeBgUrl: string | null;
   className?: string;
+  caption?: string;
 }) {
   const accent = primaryColor ?? DEFAULT_ACCENT;
   const hasBg = Boolean(badgeBgUrl);
@@ -93,7 +95,7 @@ export function BadgePreview({
           {!hasBg && <div className="h-1.5" style={{ backgroundColor: accent }} />}
         </div>
       </div>
-      <figcaption className="text-xs text-muted-foreground">Przykład · A6, 105 × 148 mm</figcaption>
+      <figcaption className="text-xs text-muted-foreground">{caption}</figcaption>
     </figure>
   );
 }

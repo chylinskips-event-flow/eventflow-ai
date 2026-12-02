@@ -17,12 +17,14 @@ import {
   type EventDangerState,
 } from "./actions";
 import type { Event } from "@/lib/events";
-import { toDateTimeLocalValue } from "@/lib/format";
+import { formatDateTimeRange, toDateTimeLocalValue } from "@/lib/format";
 import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { EVENT_TYPE_OPTIONS, NO_EVENT_TYPE_VALUE } from "@/lib/event-options";
 import { slugify } from "@/lib/slug";
 import { EventAddressField } from "@/components/event-address-field";
 import { BadgesSettings } from "./badges/badges-settings";
+import { BadgePreview } from "./badges/badge-preview";
+import { BrandPagePreview } from "./brand-preview";
 import { TIMEZONES } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +41,7 @@ import {
   MIN_TEXT_CONTRAST,
   contrastOnWhite,
   hasCustomEventColor,
+  normalizeEventColorInput,
   suggestReadableColor,
 } from "@/lib/event-theme";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TABS, type SettingsTabKey } from "@/lib/organizer-tabs";
@@ -156,6 +159,15 @@ export function EventEditForm({
     } else {
       setLogoClientError(null);
     }
+  }
+
+  const savedAccent = hasCustomEventColor(event.primary_color) ? event.primary_color! : BRAND_PRIMARY;
+  // Kolor z pola (jeszcze niezapisany) — dla podglądu strony i identyfikatora obok.
+  const [accent, setAccent] = useState(savedAccent.toLowerCase());
+  const [prevSavedAccent, setPrevSavedAccent] = useState(savedAccent);
+  if (prevSavedAccent !== savedAccent) {
+    setPrevSavedAccent(savedAccent);
+    setAccent(savedAccent.toLowerCase());
   }
 
   const [name, setName] = useState(event.name);
@@ -711,71 +723,90 @@ export function EventEditForm({
         <SettingsSection
           id="branding"
           title="Branding"
-          description="Logo i kolor akcentu widoczne na stronie wydarzenia i identyfikatorach."
+          description="Logo i kolor akcentu — podgląd obok pokazuje stronę wydarzenia i identyfikator przed zapisem."
         >
-          <FormCard title="Logo wydarzenia">
-            <form
-              action={logoFormAction}
-              onSubmit={handleLogoSubmit}
-              className="flex flex-col gap-4 sm:flex-row sm:items-start"
-            >
-              <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-[repeating-conic-gradient(var(--muted)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px]">
-                {event.logo_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- logo z publicznego bucketu
-                  <img src={event.logo_url} alt={`Logo ${event.name}`} className="size-full object-contain p-2" />
-                ) : (
-                  <ImageIcon className="size-8 text-muted-foreground/60" aria-hidden="true" />
-                )}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="logo">Plik logo</Label>
-                  <FileInput id="logo" name="logo" accept="image/jpeg,image/png,image/webp" />
-                  <p className="text-xs text-muted-foreground">
-                    Najlepiej PNG z przezroczystym tłem, w poziomie lub kwadrat. Widoczne w nagłówku strony i na identyfikatorach.
-                  </p>
-                </div>
-                {logoClientError && <p className="text-sm text-destructive">{logoClientError}</p>}
-                <FormStateMessage state={logoState} />
-                <Button type="submit" disabled={isLogoPending} variant="outline" className="self-start">
-                  {isLogoPending ? "Wgrywanie..." : event.logo_url ? "Wgraj nowe logo" : "Wgraj logo"}
-                </Button>
-              </div>
-            </form>
-          </FormCard>
+          <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_13rem]">
+            <div className="flex min-w-0 flex-col gap-4">
+              <FormCard title="Logo wydarzenia">
+                <form
+                  action={logoFormAction}
+                  onSubmit={handleLogoSubmit}
+                  className="flex flex-col gap-4 sm:flex-row sm:items-start"
+                >
+                  <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-[repeating-conic-gradient(var(--muted)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px]">
+                    {event.logo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- logo z publicznego bucketu
+                      <img src={event.logo_url} alt={`Logo ${event.name}`} className="size-full object-contain p-2" />
+                    ) : (
+                      <ImageIcon className="size-8 text-muted-foreground/60" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="logo">Plik logo</Label>
+                      <FileInput id="logo" name="logo" accept="image/jpeg,image/png,image/webp" />
+                      <p className="text-xs text-muted-foreground">
+                        Najlepiej PNG z przezroczystym tłem, w poziomie lub kwadrat. Widoczne w nagłówku strony i na identyfikatorach.
+                      </p>
+                    </div>
+                    {logoClientError && <p className="text-sm text-destructive">{logoClientError}</p>}
+                    <FormStateMessage state={logoState} />
+                    <Button type="submit" disabled={isLogoPending} variant="outline" className="self-start">
+                      {isLogoPending ? "Wgrywanie..." : event.logo_url ? "Wgraj nowe logo" : "Wgraj logo"}
+                    </Button>
+                  </div>
+                </form>
+              </FormCard>
 
-          {/* Pole koloru należy do formularza „Ogólne" (atrybut form) — zapis tą samą akcją co dotąd. */}
-          <FormCard title="Kolor akcentu">
-            <p className="-mt-1 text-xs text-muted-foreground">
-              Kolor przycisków i wyróżnień na stronie wydarzenia. Domyślny fioletowy oznacza kolory Eventro.
-              Zapis koloru zapisuje też niezapisane zmiany z zakładki Ogólne.
-            </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="primary_color" className="sr-only">Kolor akcentu</Label>
-              <AccentColorField
-                formId={GENERAL_FORM_ID}
-                eventName={event.name}
-                savedColor={
-                  hasCustomEventColor(event.primary_color)
-                    ? event.primary_color!
-                    : BRAND_PRIMARY
-                }
+              {/* Pole koloru należy do formularza „Ogólne" (atrybut form) — zapis tą samą akcją co dotąd. */}
+              <FormCard title="Kolor akcentu">
+                <p className="-mt-1 text-xs text-muted-foreground">
+                  Przyciski, wyróżnienia i ikony na stronie wydarzenia oraz nagłówek identyfikatora. „Eventro” to
+                  kolory domyślne. Zapis koloru zapisuje też niezapisane zmiany z zakładki Ogólne.
+                </p>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="primary_color" className="sr-only">Kolor akcentu</Label>
+                  <AccentColorField
+                    formId={GENERAL_FORM_ID}
+                    savedColor={savedAccent}
+                    color={accent}
+                    onColorChange={setAccent}
+                  />
+                </div>
+                {lastSubmit === "branding" && <FormStateMessage state={state} />}
+                <Button
+                  type="submit"
+                  form={GENERAL_FORM_ID}
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => setLastSubmit("branding")}
+                  className="self-start"
+                >
+                  {isPending && lastSubmit === "branding"
+                    ? "Zapisywanie..."
+                    : "Zapisz kolor"}
+                </Button>
+              </FormCard>
+            </div>
+            <div className="flex flex-col items-center gap-4 rounded-2xl border bg-muted/40 p-4 sm:sticky sm:top-20">
+              <p className="self-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">Podgląd</p>
+              <BrandPagePreview
+                eventName={name || event.name}
+                logoUrl={event.logo_url ?? null}
+                color={accent}
+                when={formatDateTimeRange(event.starts_at, event.ends_at, event.timezone)}
+                location={event.location}
+              />
+              <BadgePreview
+                eventName={name || event.name}
+                logoUrl={event.logo_url ?? null}
+                primaryColor={normalizeEventColorInput(accent) ?? null}
+                badgeBgUrl={event.badge_bg_url ?? null}
+                className="w-44"
+                caption="Identyfikator"
               />
             </div>
-            {lastSubmit === "branding" && <FormStateMessage state={state} />}
-            <Button
-              type="submit"
-              form={GENERAL_FORM_ID}
-              variant="outline"
-              disabled={isPending}
-              onClick={() => setLastSubmit("branding")}
-              className="self-start"
-            >
-              {isPending && lastSubmit === "branding"
-                ? "Zapisywanie..."
-                : "Zapisz kolor"}
-            </Button>
-          </FormCard>
+          </div>
         </SettingsSection>
           ),
           "identyfikatory": (
@@ -969,21 +1000,37 @@ function FormCheckbox({
   );
 }
 
-/**
- * Pole koloru akcentu z ostrzeżeniem, gdy tekst w tym kolorze byłby słabo czytelny na białym tle.
- * Pole jest niekontrolowane (należy do formularza „Ogólne” przez atrybut form, który React po
- * zapisie resetuje do zapisanej wartości), a stan służy tylko do podpowiedzi.
- */
-function AccentColorField({ formId, savedColor, eventName }: { formId: string; savedColor: string; eventName: string }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [color, setColor] = useState(savedColor.toLowerCase());
-  const [prevSaved, setPrevSaved] = useState(savedColor);
-  if (prevSaved !== savedColor) {
-    // Zapis z serwera (lub reset formularza) — podpowiedź liczymy od zapisanej wartości.
-    setPrevSaved(savedColor);
-    setColor(savedColor.toLowerCase());
-  }
+/** Szybkie kolory — wszystkie czytelne jako tekst na białym tle (kontrast ≥ 4,5:1). */
+const ACCENT_PRESETS: { hex: string; label: string }[] = [
+  { hex: BRAND_PRIMARY, label: "Eventro (domyślny)" },
+  { hex: "#1e3a8a", label: "Granat" },
+  { hex: "#0369a1", label: "Błękit" },
+  { hex: "#0f766e", label: "Morski" },
+  { hex: "#15803d", label: "Zieleń" },
+  { hex: "#c2410c", label: "Pomarańcz" },
+  { hex: "#b91c1c", label: "Czerwień" },
+  { hex: "#be185d", label: "Róż" },
+  { hex: "#334155", label: "Grafit" },
+];
 
+/**
+ * Pole koloru akcentu z szybkimi kolorami i ostrzeżeniem, gdy tekst w tym kolorze byłby słabo
+ * czytelny na białym tle. Pole jest niekontrolowane (należy do formularza „Ogólne” przez atrybut
+ * form, który React po zapisie resetuje do zapisanej wartości); `color` to bieżąca wartość dla
+ * podpowiedzi i podglądu (stan u rodzica).
+ */
+function AccentColorField({
+  formId,
+  savedColor,
+  color,
+  onColorChange,
+}: {
+  formId: string;
+  savedColor: string;
+  color: string;
+  onColorChange: (hex: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const suggestion = suggestReadableColor(color);
   const ratio = contrastOnWhite(color);
 
@@ -994,51 +1041,68 @@ function AccentColorField({ formId, savedColor, eventName }: { formId: string; s
     if (!form) return;
     const onReset = () =>
       window.setTimeout(() => {
-        if (inputRef.current) setColor(inputRef.current.value.toLowerCase());
+        if (inputRef.current) onColorChange(inputRef.current.value.toLowerCase());
       }, 0);
     form.addEventListener("reset", onReset);
     return () => form.removeEventListener("reset", onReset);
-  }, [formId]);
+  }, [formId, onColorChange]);
 
-  function applySuggestion() {
-    if (!suggestion || !inputRef.current) return;
-    inputRef.current.value = suggestion;
+  function setFieldColor(hex: string) {
+    if (!inputRef.current) return;
+    inputRef.current.value = hex;
     // Zdarzenie input oznacza formularz jako zmieniony (ostrzeżenie przy zamknięciu karty).
     inputRef.current.dispatchEvent(new Event("input", { bubbles: true }));
-    setColor(suggestion);
+    onColorChange(hex.toLowerCase());
   }
+
+  const unsaved = color !== savedColor.toLowerCase();
 
   return (
     <>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <Input
-            ref={inputRef}
-            id="primary_color"
-            name="primary_color"
-            form={formId}
-            type="color"
-            defaultValue={savedColor}
-            onChange={(e) => setColor(e.target.value.toLowerCase())}
-            className="h-11 w-16 cursor-pointer p-1"
-          />
-          <span className="font-mono text-sm uppercase text-muted-foreground">{color}</span>
-        </div>
-        {/* Podgląd: jak kolor wygląda na przycisku i w tekście. */}
-        <div aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border bg-background p-3 sm:ml-2">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs text-muted-foreground">Podgląd</p>
-            <p className="truncate text-sm font-semibold" style={{ color }}>{eventName}</p>
-          </div>
-          <span className="shrink-0 rounded-md px-3 py-1.5 text-xs font-medium text-white" style={{ backgroundColor: color }}>
-            Zarejestruj się
+      <div className="flex flex-wrap items-center gap-3">
+        <Input
+          ref={inputRef}
+          id="primary_color"
+          name="primary_color"
+          form={formId}
+          type="color"
+          defaultValue={savedColor}
+          onChange={(e) => onColorChange(e.target.value.toLowerCase())}
+          className="h-11 w-16 cursor-pointer p-1"
+        />
+        <div className="flex flex-col">
+          <span className="font-mono text-sm uppercase">{color}</span>
+          <span className="text-xs text-muted-foreground">
+            {unsaved ? "Niezapisany — zapisz kolor" : "Zapisany"}
           </span>
         </div>
       </div>
-      {suggestion && (
+
+      <div role="group" aria-label="Szybkie kolory" className="flex flex-wrap gap-2">
+        {ACCENT_PRESETS.map((p) => {
+          const selected = color === p.hex.toLowerCase();
+          return (
+            <button
+              key={p.hex}
+              type="button"
+              title={p.label}
+              aria-label={`Kolor: ${p.label}`}
+              aria-pressed={selected}
+              onClick={() => setFieldColor(p.hex)}
+              className={cn(
+                "size-8 rounded-full border-2 border-background shadow-xs ring-1 ring-border transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring",
+                selected && "ring-2 ring-foreground",
+              )}
+              style={{ backgroundColor: p.hex }}
+            />
+          );
+        })}
+      </div>
+
+      {suggestion ? (
         <div
           role="note"
-          className="flex flex-col gap-2 rounded-md border border-amber-400 bg-amber-50 p-2 text-xs dark:bg-amber-950/30"
+          className="flex flex-col gap-2 rounded-xl border border-amber-400 bg-amber-50 p-3 text-xs dark:bg-amber-950/30"
         >
           <p>
             Ten kolor jest słabo widoczny jako tekst na białym tle (kontrast{" "}
@@ -1052,11 +1116,16 @@ function AccentColorField({ formId, savedColor, eventName }: { formId: string; s
               className="size-5 shrink-0 rounded border"
               style={{ backgroundColor: suggestion }}
             />
-            <Button type="button" variant="outline" size="sm" onClick={applySuggestion}>
+            <Button type="button" variant="outline" size="sm" onClick={() => setFieldColor(suggestion)}>
               Użyj ciemniejszego odcienia ({suggestion})
             </Button>
           </div>
         </div>
+      ) : (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+          Czytelny na białym tle (kontrast {ratio.toString().replace(".", ",")}:1)
+        </p>
       )}
     </>
   );
