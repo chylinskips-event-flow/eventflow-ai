@@ -1,13 +1,14 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getEventSessionsForParticipant } from "@/lib/sessions";
 import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
+import { SectionHero, SectionHeroAction } from "@/components/participant/section-hero";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AgendaSessionList } from "../agenda/agenda-session-list";
@@ -42,17 +43,23 @@ export default async function MyAgendaPage({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-      <Button asChild variant="outline" size="sm" className="w-fit">
-        <Link href={eventRoot}>
-          <ArrowLeft className="size-4" /> Powrót
-        </Link>
-      </Button>
-      <h1 className="text-2xl font-semibold">Moja agenda – {event.name}</h1>
+      <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
+        headline="Moja agenda"
+        subtitle="Sesje, które zapisałeś do swojego planu."
+        backHref={eventRoot}
+        actions={
+          <SectionHeroAction href={buildEventInternalPath(slug, "/agenda", origin)}>
+            <CalendarDays className="size-4" aria-hidden="true" /> Pełna agenda
+          </SectionHeroAction>
+        }
+      />
 
       {sessions.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <p className="text-muted-foreground">
+          <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
+            <p className="text-sm text-muted-foreground">
               Nie masz jeszcze żadnych sesji w swojej agendzie. Przejdź do
               pełnej agendy i dodaj te, które Cię interesują.
             </p>

@@ -32,15 +32,16 @@ export function AgendaToggleButton({
   }
 
   return (
-    <div className="flex flex-col items-stretch gap-1 sm:items-end">
+    <div className="flex flex-col items-start gap-1 sm:items-end">
       <Button
         size="sm"
-        variant={inAgenda ? "outline" : "default"}
+        variant={inAgenda ? "secondary" : "outline"}
         onClick={handleClick}
         disabled={isPending}
-        className="w-full justify-center sm:w-auto"
+        aria-pressed={inAgenda}
+        className={inAgenda ? "rounded-full text-primary" : "rounded-full"}
       >
-        {inAgenda ? "✓ W mojej agendzie" : "Dodaj do mojej agendy"}
+        {inAgenda ? "✓ W mojej agendzie" : "+ Dodaj do mojej agendy"}
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

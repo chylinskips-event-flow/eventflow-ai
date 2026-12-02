@@ -146,7 +146,7 @@ test("lista uczestników: widoczne profile bez ukrytych i bez adresów e-mail", 
 
   const page = await participantPage(browser, slug, viewer);
   await page.goto(`/e/${slug}/attendees`);
-  await expect(page.getByRole("heading", { name: new RegExp(`Uczestnicy – ${events.open.name}`) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Uczestnicy", exact: true })).toBeVisible();
 
   // Własna karta z oznaczeniem, widoczny uczestnik z rolą i przyciskiem kontaktu.
   await expect(attendeeCard(page, viewer).getByText("Mój profil")).toBeVisible();

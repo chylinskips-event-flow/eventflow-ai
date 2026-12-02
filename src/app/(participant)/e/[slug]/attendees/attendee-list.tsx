@@ -115,7 +115,7 @@ export function AttendeeList({
   if (isAlone) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+        <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
           <p className="text-muted-foreground">
             Jesteś tu pierwszy – gdy dołączą kolejni uczestnicy, zobaczysz ich
             na tej liście.
@@ -195,7 +195,7 @@ export function AttendeeList({
 
       {filtered.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
             <p className="text-muted-foreground">
               Brak uczestników spełniających wybrane filtry.
             </p>

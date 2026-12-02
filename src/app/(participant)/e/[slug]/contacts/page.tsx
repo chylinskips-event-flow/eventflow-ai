@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getContactSections } from "@/lib/contact-requests";
+import { SectionHero } from "@/components/participant/section-hero";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { IncomingRequestCard } from "./incoming-request-card";
@@ -44,17 +44,18 @@ export default async function ContactsPage({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-      <Button asChild variant="outline" size="sm" className="w-fit">
-        <Link href={eventRoot}>
-          <ArrowLeft className="size-4" /> Powrót
-        </Link>
-      </Button>
-      <h1 className="text-2xl font-semibold">Kontakty – {event.name}</h1>
+      <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
+        headline="Kontakty"
+        subtitle="Prośby o kontakt i osoby, z którymi wymieniłeś się danymi."
+        backHref={eventRoot}
+      />
 
       {isEmpty ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <p className="text-muted-foreground">
+          <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
+            <p className="text-sm text-muted-foreground">
               Nie masz jeszcze żadnych kontaktów. Przejrzyj listę uczestników
               i poproś kogoś o kontakt.
             </p>

@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ListTodo } from "lucide-react";
+import { ListTodo, Trophy } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
@@ -10,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { computeLevel, LEVEL_LABELS } from "@/lib/gamification";
 import type { GamificationLevel } from "@/lib/gamification";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { SectionHero, SectionHeroAction, SectionHeroMedia } from "@/components/participant/section-hero";
 import { Card, CardContent } from "@/components/ui/card";
 
 const LEVEL_BADGE: Record<GamificationLevel, string> = {
@@ -83,30 +82,24 @@ export default async function RankingPage({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 pb-8">
-      <div className="flex items-center gap-3">
-        <Button asChild variant="outline" size="sm">
-          <Link href={eventRoot}>
-            <ArrowLeft className="size-4" /> Powrót
-          </Link>
-        </Button>
-      </div>
-
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">Ranking</h1>
-          <p className="text-sm text-muted-foreground">{event.name}</p>
-        </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href={buildEventInternalPath(slug, "/quests", origin)}>
-            <ListTodo className="size-4" /> Twoje zadania
-          </Link>
-        </Button>
-      </div>
+      <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
+        headline="Ranking"
+        subtitle="Najaktywniejsi uczestnicy wydarzenia."
+        backHref={eventRoot}
+        media={<SectionHeroMedia icon={Trophy} />}
+        actions={
+          <SectionHeroAction href={buildEventInternalPath(slug, "/quests", origin)}>
+            <ListTodo className="size-4" aria-hidden="true" /> Twoje zadania
+          </SectionHeroAction>
+        }
+      />
 
       {/* TOP 10 */}
       {top10.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
+          <CardContent className="py-8 text-center text-muted-foreground">
             Ranking pojawi się, gdy uczestnicy zdobędą pierwsze punkty.
           </CardContent>
         </Card>

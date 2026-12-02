@@ -1,7 +1,6 @@
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { UserRound, Users } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
@@ -10,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCachedMatches } from "@/lib/matchmaking";
 import { getContactStatesForEvent } from "@/lib/contact-requests";
 import type { Attendee } from "@/lib/attendees";
-import { Button } from "@/components/ui/button";
+import { SectionHero, SectionHeroAction, SectionHeroMedia } from "@/components/participant/section-hero";
 import { AttendeeList, type AttendeeListItem } from "./attendee-list";
 import {
   RecommendedContacts,
@@ -117,13 +116,20 @@ export default async function AttendeesPage({
   // przeglądowa — siatka kart do skanowania (lg:grid-cols-3), której 2xl by
   // nie pomieściło. Pozostałe podstrony uczestnika trzymają max-w-2xl.
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4">
-      <Button asChild variant="outline" size="sm" className="w-fit">
-        <Link href={eventRoot}>
-          <ArrowLeft className="size-4" /> Powrót
-        </Link>
-      </Button>
-      <h1 className="text-2xl font-semibold">Uczestnicy – {event.name}</h1>
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 pb-8">
+      <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
+        headline="Uczestnicy"
+        subtitle="Poznaj osoby z wydarzenia i poproś o kontakt."
+        backHref={eventRoot}
+        media={<SectionHeroMedia icon={Users} />}
+        actions={
+          <SectionHeroAction href={buildEventInternalPath(slug, "/profile", origin)}>
+            <UserRound className="size-4" aria-hidden="true" /> Twój profil
+          </SectionHeroAction>
+        }
+      />
       <RecommendedContacts
         slug={slug}
         matches={recommended}

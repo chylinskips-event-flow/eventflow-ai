@@ -92,6 +92,8 @@ export default async function QuestsPage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
       <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
         headline="Zdobywaj"
         headlineAccent="punkty"
         subtitle="Realizuj questy, zbieraj punkty i wymieniaj je na nagrody."
@@ -115,7 +117,7 @@ export default async function QuestsPage({
 
       {quests.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <Trophy className="size-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
               Organizator nie dodał jeszcze questów dla tego wydarzenia.
