@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Check, ChevronDown, Copy, ExternalLink, KeyRound, Link2Off, Megaphone, NotebookPen, Trash2, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Copy, ExternalLink, KeyRound, Link2Off, Megaphone, NotebookPen, Trash2 } from "lucide-react";
 import { ALERT_MAX_LENGTH, MODERATOR_NOTE_MAX_LENGTH } from "@/lib/moderator-core";
 import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { EmptyList, FormCard, SectionIntro } from "@/components/admin-section";
 import {
   createAlert,
   createModeratorLink,
@@ -104,33 +105,6 @@ function RoomSelect({ id, rooms }: { id: string; rooms: string[] }) {
       </Select>
       <input type="hidden" name="room" value={value === ALL_ROOMS ? "" : value} />
     </>
-  );
-}
-
-/** Wstęp zakładki: krótki opis zamiast powtórzonego tytułu karty. */
-function SectionIntro({ children }: { children: React.ReactNode }) {
-  return <p className="max-w-prose text-sm text-muted-foreground">{children}</p>;
-}
-
-/** Karta formularza dodawania (jedna warstwa obramowania). */
-function FormCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-function EmptyList({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center">
-      <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <Icon className="size-5" aria-hidden="true" />
-      </span>
-      <p className="text-sm font-medium">{title}</p>
-      <p className="max-w-sm text-xs text-muted-foreground">{text}</p>
-    </div>
   );
 }
 

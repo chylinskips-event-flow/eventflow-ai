@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { MonitorPlay } from "lucide-react";
+import { MessageCircleQuestion, MonitorPlay } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
 import { getEventSessionById } from "@/lib/sessions";
@@ -42,6 +42,7 @@ export default async function SessionEngagementPage({
   return (
     <PageShell
       back={{ href: `/admin/events/${eventId}/engagement`, label: "Wszystkie sesje" }}
+      icon={MessageCircleQuestion}
       title={session.title}
       description={
         <>
