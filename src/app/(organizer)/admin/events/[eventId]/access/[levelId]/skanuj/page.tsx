@@ -1,3 +1,4 @@
+import { DoorOpen } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getAccessAttendees, getEventAccessLevel } from "@/lib/access-levels";
@@ -22,8 +23,8 @@ export default async function AccessScanPage({
   const attendees = await getAccessAttendees(level);
 
   return (
-    <PageShell back={{ href: `/admin/events/${eventId}/access`, label: "Wejścia" }} title={level.name}>
-      <div className="sm:-mx-6">
+    <PageShell back={{ href: `/admin/events/${eventId}/access`, label: "Wejścia" }} icon={DoorOpen} title={level.name}>
+      <div className="-mx-4">
         <MealPanel
           mealName={level.name}
           attendees={attendees}
@@ -32,6 +33,7 @@ export default async function AccessScanPage({
           undoAction={organizerUndoCheckIn.bind(null, eventId, levelId)}
           labels={ACCESS_PANEL_LABELS}
           stickyTopClass="top-14"
+          stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
         />
       </div>
     </PageShell>

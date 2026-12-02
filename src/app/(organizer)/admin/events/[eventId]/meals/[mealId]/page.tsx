@@ -1,3 +1,4 @@
+import { UtensilsCrossed } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getEventMeal, getMealAttendees } from "@/lib/meals";
@@ -21,8 +22,8 @@ export default async function MealPage({
   const attendees = await getMealAttendees(meal);
 
   return (
-    <PageShell back={{ href: `/admin/events/${eventId}/meals`, label: "Posiłki" }} title={meal.name}>
-      <div className="sm:-mx-6">
+    <PageShell back={{ href: `/admin/events/${eventId}/meals`, label: "Posiłki" }} icon={UtensilsCrossed} title={meal.name}>
+      <div className="-mx-4">
         <MealPanel
           mealName={meal.name}
           attendees={attendees}
@@ -30,6 +31,7 @@ export default async function MealPage({
           redeemByIdAction={organizerRedeemById.bind(null, eventId, mealId)}
           undoAction={organizerUndoRedemption.bind(null, eventId, mealId)}
           stickyTopClass="top-14"
+          stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
         />
       </div>
     </PageShell>

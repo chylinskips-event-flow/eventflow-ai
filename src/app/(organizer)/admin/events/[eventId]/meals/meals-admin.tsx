@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, Copy, Download, Link2, QrCode, RefreshCw, ShieldOff, Trash2 } from "lucide-react";
+import { Download, QrCode, Trash2, UtensilsCrossed } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { StaffLinkStrip } from "@/components/staff-link-strip";
 import { MEAL_NAME_MAX, type MealSummary } from "@/lib/meals-shared";
 import { addMeal, disableMealLink, removeMeal, renewMealLink } from "./actions";
 
@@ -34,26 +35,49 @@ export function MealsAdmin({
 
   return (
     <div className="flex flex-col gap-4">
-      <form onSubmit={handleAdd} className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          placeholder="Np. Lunch, 12 listopada"
-          value={name}
-          maxLength={MEAL_NAME_MAX}
-          onChange={(e) => setName(e.target.value)}
-          aria-label="Nazwa posiłku"
-        />
+      <form
+        onSubmit={handleAdd}
+        className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs sm:flex-row sm:items-end sm:p-5"
+      >
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label htmlFor="meal-name">Nazwa posiłku</Label>
+          <Input
+            id="meal-name"
+            placeholder="Np. Lunch, 12 listopada"
+            value={name}
+            maxLength={MEAL_NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
         <Button type="submit" disabled={pending || !name.trim()} className="shrink-0">
           Dodaj posiłek
         </Button>
       </form>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       {meals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nie ma jeszcze żadnego posiłku.</p>
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <UtensilsCrossed className="size-6" aria-hidden="true" />
+          </span>
+          <p className="text-sm font-medium">Nie ma jeszcze żadnego posiłku.</p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            Dodaj np. lunch albo kolację — obsługa bufetu skanuje kod QR z biletu, a system pilnuje, by każdy odebrał
+            posiłek tylko raz.
+          </p>
+        </div>
       ) : (
-        meals.map((meal) => (
-          <MealCard key={meal.id} eventId={eventId} meal={meal} staffBaseUrl={staffBaseUrl} />
-        ))
+        <ul className="flex flex-col gap-3">
+          {meals.map((meal) => (
+            <li key={meal.id}>
+              <MealCard eventId={eventId} meal={meal} staffBaseUrl={staffBaseUrl} />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -68,22 +92,10 @@ function MealCard({
   meal: MealSummary;
   staffBaseUrl: string;
 }) {
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const base = `/admin/events/${eventId}/meals/${meal.id}`;
   const staffUrl = meal.access_token ? `${staffBaseUrl}/${meal.access_token}` : null;
-
-  async function handleCopy() {
-    if (!staffUrl) return;
-    try {
-      await navigator.clipboard.writeText(staffUrl);
-    } catch {
-      /* ignore */
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
 
   function handleDelete() {
     setError(null);
@@ -94,73 +106,52 @@ function MealCard({
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="min-w-0 break-words font-medium">{meal.name}</p>
-          <p className="text-sm text-muted-foreground">Wydano: {meal.redeemed}</p>
+    <div data-slot="card" className="overflow-hidden rounded-2xl border bg-card shadow-xs">
+      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <UtensilsCrossed className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="break-words font-semibold">{meal.name}</p>
+            <p className="text-sm text-muted-foreground tabular-nums">Wydano: {meal.redeemed}</p>
+          </div>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link href={base} className={buttonVariants({ size: "sm" })}>
-            <QrCode className="mr-1.5 size-4" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={base} className={buttonVariants({ className: "max-sm:flex-1" })}>
+            <QrCode className="size-4" />
             Wydawaj
           </Link>
-          <a href={`${base}/rozliczenie.csv`} className={buttonVariants({ size: "sm", variant: "outline" })}>
-            <Download className="mr-1.5 size-4" />
+          <a href={`${base}/rozliczenie.csv`} className={buttonVariants({ variant: "outline", className: "max-sm:flex-1" })}>
+            <Download className="size-4" />
             Rozliczenie CSV
           </a>
-          {staffUrl ? (
-            <>
-              <Button size="sm" variant="outline" onClick={handleCopy}>
-                {copied ? <Check className="mr-1.5 size-4" /> : <Copy className="mr-1.5 size-4" />}
-                {copied ? "Skopiowano" : "Kopiuj link obsługi"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => startTransition(() => renewMealLink(eventId, meal.id))}
-              >
-                <RefreshCw className="mr-1.5 size-4" />
-                Nowy link
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={pending}
-                onClick={() => startTransition(() => disableMealLink(eventId, meal.id))}
-              >
-                <ShieldOff className="mr-1.5 size-4" />
-                Wyłącz link
-              </Button>
-            </>
-          ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={() => startTransition(() => renewMealLink(eventId, meal.id))}
-            >
-              <Link2 className="mr-1.5 size-4" />
-              Utwórz link obsługi
-            </Button>
-          )}
           {meal.redeemed === 0 && (
             <Button
-              size="sm"
+              size="icon"
               variant="ghost"
               disabled={pending}
               onClick={handleDelete}
-              className="text-destructive"
+              aria-label="Usuń"
+              title="Usuń posiłek"
+              className="text-muted-foreground hover:text-destructive"
             >
-              <Trash2 className="mr-1.5 size-4" />
-              Usuń
+              <Trash2 className="size-4" />
             </Button>
           )}
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-      </CardContent>
-    </Card>
+      </div>
+      {error && (
+        <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:px-5">
+          {error}
+        </p>
+      )}
+      <StaffLinkStrip
+        staffUrl={staffUrl}
+        pending={pending}
+        onRenew={() => startTransition(() => renewMealLink(eventId, meal.id))}
+        onDisable={() => startTransition(() => disableMealLink(eventId, meal.id))}
+      />
+    </div>
   );
 }

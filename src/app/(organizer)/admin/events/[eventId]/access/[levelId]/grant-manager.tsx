@@ -91,56 +91,69 @@ export function GrantManager({
 
   if (candidates.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center text-muted-foreground">
         <Users className="size-8 opacity-40" />
-        <p className="text-sm">
+        <p className="max-w-sm text-sm">
           Nie ma jeszcze zatwierdzonych uczestników. Dostęp można nadać tylko osobom zatwierdzonym.
         </p>
       </div>
     );
   }
 
+  const fillPct = capacity !== null && capacity > 0 ? Math.min(100, Math.round((granted / capacity) * 100)) : null;
+
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-lg font-semibold tabular-nums">{capacityLabel(granted, capacity)}</span>
-        {remaining !== null && (
-          <span className="text-sm text-muted-foreground">
-            {remaining === 0 ? "Brak wolnych miejsc" : `Wolne miejsca: ${remaining}`}
-          </span>
+      <div className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-xs">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-lg font-semibold tabular-nums">{capacityLabel(granted, capacity)}</span>
+          {remaining !== null && (
+            <span className={`text-sm ${remaining === 0 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
+              {remaining === 0 ? "Brak wolnych miejsc" : `Wolne miejsca: ${remaining}`}
+            </span>
+          )}
+        </div>
+        {fillPct !== null && (
+          <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div
+              className={`h-full rounded-full transition-all ${remaining === 0 ? "bg-amber-500" : "bg-primary"}`}
+              style={{ width: `${fillPct}%` }}
+            />
+          </div>
         )}
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Szukaj po nazwisku, firmie lub e-mailu…"
-          aria-label="Szukaj uczestnika"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9"
-        />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Szukaj po nazwisku, firmie lub e-mailu…"
+            aria-label="Szukaj uczestnika"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-10 rounded-xl bg-card pl-9"
+          />
+        </div>
+        <div className="inline-flex shrink-0 rounded-xl border bg-card p-1" role="group" aria-label="Filtr listy">
+          {FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={filter === f.value}
+              onClick={() => setFilter(f.value)}
+              className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                filter === f.value
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Filtr listy">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            type="button"
-            aria-pressed={filter === f.value}
-            onClick={() => setFilter(f.value)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-              filter === f.value
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted text-muted-foreground hover:bg-muted/80"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b bg-background py-2">
+      <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={allVisibleSelected}
@@ -181,18 +194,18 @@ export function GrantManager({
         )}
       </div>
 
-      <ul className="flex flex-col gap-1">
-        {filtered.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">Brak wyników</li>}
+      <ul className="flex flex-col divide-y overflow-hidden rounded-2xl border bg-card shadow-xs">
+        {filtered.length === 0 && <li className="py-8 text-center text-sm text-muted-foreground">Brak wyników</li>}
         {filtered.map((c) => {
           const name = [c.first_name, c.last_name].filter(Boolean).join(" ") || "Uczestnik";
           const inputId = `grant-${c.id}`;
+          const isSelected = selected.has(c.id);
           return (
-            <li key={c.id} className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
-              <Checkbox
-                id={inputId}
-                checked={selected.has(c.id)}
-                onCheckedChange={(v) => toggle(c.id, v === true)}
-              />
+            <li
+              key={c.id}
+              className={`flex items-center gap-3 px-4 py-2.5 transition-colors ${isSelected ? "bg-primary/5" : "hover:bg-muted/30"}`}
+            >
+              <Checkbox id={inputId} checked={isSelected} onCheckedChange={(v) => toggle(c.id, v === true)} />
               <label htmlFor={inputId} className="min-w-0 flex-1 cursor-pointer">
                 <span className="block truncate text-sm font-medium">{name}</span>
                 <span className="block truncate text-xs text-muted-foreground">
@@ -200,12 +213,12 @@ export function GrantManager({
                 </span>
               </label>
               {c.granted ? (
-                <span className="shrink-0 text-xs font-medium text-green-700 dark:text-green-400">
-                  <Check className="mr-0.5 inline size-3" />
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                  <Check className="size-3" aria-hidden="true" />
                   {c.checked_in_at ? `Wszedł ${timeLabel(c.checked_in_at)}` : "Ma dostęp"}
                 </span>
               ) : (
-                <span className="shrink-0 text-xs text-muted-foreground">Bez dostępu</span>
+                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Bez dostępu</span>
               )}
             </li>
           );

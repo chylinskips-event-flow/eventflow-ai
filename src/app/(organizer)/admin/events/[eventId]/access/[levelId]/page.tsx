@@ -1,4 +1,7 @@
+import Link from "next/link";
+import { DoorOpen, Download, QrCode } from "lucide-react";
 import { notFound } from "next/navigation";
+import { buttonVariants } from "@/components/ui/button";
 import { getOwnEvent } from "@/lib/events";
 import { getEventAccessLevel, getGrantCandidates } from "@/lib/access-levels";
 import { PageShell } from "@/components/page-shell";
@@ -22,7 +25,20 @@ export default async function AccessLevelPage({
   return (
     <PageShell
       back={{ href: `/admin/events/${eventId}/access`, label: "Wejścia" }}
+      icon={DoorOpen}
       title={level.name}
+      actions={
+        <>
+          <Link href={`/admin/events/${eventId}/access/${level.id}/skanuj`} className={buttonVariants()}>
+            <QrCode className="size-4" />
+            Wpuszczaj
+          </Link>
+          <a href={`/admin/events/${eventId}/access/${level.id}/lista.csv`} className={buttonVariants({ variant: "outline" })}>
+            <Download className="size-4" />
+            Lista CSV
+          </a>
+        </>
+      }
       description="Zaznacz zatwierdzonych uczestników, którzy mogą wejść. Odebranie dostępu zwalnia miejsce."
     >
       <GrantManager eventId={eventId} levelId={level.id} capacity={level.capacity} candidates={candidates} />
