@@ -64,11 +64,11 @@ export function StatTile({
 }) {
   return (
     <div className="flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:p-4">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <span className="hidden size-10 shrink-0 sm:flex items-center justify-center rounded-xl bg-primary/10 text-primary">
         <Icon className="size-5" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
+        <p className="text-xs leading-tight text-muted-foreground sm:truncate">{label}</p>
         <p className="text-lg leading-tight font-semibold tabular-nums">{value}</p>
         {hint && <p className="truncate text-xs text-muted-foreground">{hint}</p>}
       </div>

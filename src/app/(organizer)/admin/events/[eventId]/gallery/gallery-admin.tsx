@@ -3,10 +3,10 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, Flag, Loader2, Maximize2, Trash2 } from "lucide-react";
+import { Camera, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, Flag, HardDrive, ImageIcon, Images, Link2Off, Loader2, Maximize2, Settings2, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyList, FormCard, SectionIntro } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -130,73 +130,101 @@ export function GalleryPhotosPanel({
         <ReportsCard eventId={eventId} reports={reports} busy={isPending} onPreview={openPreview} run={run} />
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Wgraj zdjęcia</CardTitle>
-          <CardDescription>
-            Zdjęcia są zmniejszane do 2560 px i zapisywane jako JPEG (z logo organizatora, jeśli znak wodny jest
-            włączony). Oryginały nie są przechowywane.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <PhotoUploader
-            start={(meta) => startGalleryUpload(eventId, meta)}
-            finalize={(id) => finalizeGalleryUpload(eventId, id)}
-            onUploaded={() => router.refresh()}
-            disabled={limitReached || usage.blocked}
-            disabledReason={limitReached ? `Osiągnięto limit ${MAX_PHOTOS_PER_EVENT} zdjęć.` : BUDGET_BLOCKED_MESSAGE}
-          />
-          <div className="flex flex-col gap-1.5 text-sm">
-            <p>
-              <span className="font-medium tabular-nums">
-                {usage.count} / {MAX_PHOTOS_PER_EVENT}
-              </span>{" "}
-              zdjęć · {formatBytes(usage.eventBytes)}
-            </p>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <div
-                className="h-1.5 w-32 overflow-hidden rounded-full bg-muted"
-                role="progressbar"
-                aria-label="Miejsce na galerie"
-                aria-valuenow={budgetPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className={cn("h-full", usage.warn ? "bg-amber-500" : "bg-primary")} style={{ width: `${budgetPct}%` }} />
-              </div>
-              Miejsce na galerie (wszystkie wydarzenia): {formatBytes(usage.budgetUsedBytes)} z {formatBytes(usage.budgetBytes)}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Images className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Zdjęcia w galerii</p>
+              <p className="text-sm">
+                <span className="text-lg font-semibold tabular-nums">
+                  {usage.count} / {MAX_PHOTOS_PER_EVENT}
+                </span>{" "}
+                zdjęć · {formatBytes(usage.eventBytes)}
+              </p>
             </div>
-            {usage.warn && !usage.blocked && (
-              <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                Zajęte ponad 80% miejsca na galerie. Usuń zbędne zdjęcia (np. z zakończonych wydarzeń), zanim miejsce się skończy.
-              </p>
-            )}
-            {usage.blocked && (
-              <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                {BUDGET_BLOCKED_MESSAGE}
-              </p>
-            )}
           </div>
-        </CardContent>
-      </Card>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div className={cn("h-full rounded-full", limitReached ? "bg-destructive" : "bg-primary")} style={{ width: `${Math.min(100, Math.round((usage.count / MAX_PHOTOS_PER_EVENT) * 100))}%` }} />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 rounded-2xl border bg-card p-4 shadow-xs">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <HardDrive className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Miejsce na galerie (wszystkie wydarzenia)</p>
+              <p className="text-sm">
+                <span className="text-lg font-semibold tabular-nums">{formatBytes(usage.budgetUsedBytes)}</span> z{" "}
+                {formatBytes(usage.budgetBytes)}
+              </p>
+            </div>
+          </div>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label="Miejsce na galerie"
+            aria-valuenow={budgetPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className={cn("h-full rounded-full", usage.blocked ? "bg-destructive" : usage.warn ? "bg-amber-500" : "bg-primary")}
+              style={{ width: `${budgetPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+      {usage.warn && !usage.blocked && (
+        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+          Zajęte ponad 80% miejsca na galerie. Usuń zbędne zdjęcia (np. z zakończonych wydarzeń), zanim miejsce się skończy.
+        </p>
+      )}
+      {usage.blocked && (
+        <p className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {BUDGET_BLOCKED_MESSAGE}
+        </p>
+      )}
+
+      <FormCard title="Wgraj zdjęcia">
+        <p className="-mt-1 text-xs text-muted-foreground">
+          Zdjęcia są zmniejszane do 2560 px i zapisywane jako JPEG (z logo organizatora, jeśli znak wodny jest
+          włączony). Oryginały nie są przechowywane.
+        </p>
+        <PhotoUploader
+          start={(meta) => startGalleryUpload(eventId, meta)}
+          finalize={(id) => finalizeGalleryUpload(eventId, id)}
+          onUploaded={() => router.refresh()}
+          disabled={limitReached || usage.blocked}
+          disabledReason={limitReached ? `Osiągnięto limit ${MAX_PHOTOS_PER_EVENT} zdjęć.` : BUDGET_BLOCKED_MESSAGE}
+        />
+      </FormCard>
 
       {photos.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          Nie ma jeszcze zdjęć. Wgraj je powyżej albo utwórz link dla fotografa.
-        </div>
+        <EmptyList
+          icon={ImageIcon}
+          title="Nie ma jeszcze zdjęć. Wgraj je powyżej albo utwórz link dla fotografa."
+          text="Uczestnicy zobaczą galerię dopiero po jej opublikowaniu (zakładka Ustawienia)."
+        />
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 px-3 py-2 shadow-sm backdrop-blur">
+            <span className="mr-1 text-sm font-medium">
+              {selected.size > 0 ? `Zaznaczone: ${selected.size}` : `${photos.length} ${photos.length === 1 ? "zdjęcie" : "zdjęć"}`}
+            </span>
             <Button
               size="sm"
-              variant="outline"
+              variant="ghost"
               onClick={() => setSelected(selected.size === photos.length ? new Set() : new Set(photos.map((p) => p.id)))}
             >
               {selected.size === photos.length ? "Odznacz wszystkie" : "Zaznacz wszystkie"}
             </Button>
             {selected.size > 0 && (
               <>
-                <span className="text-sm text-muted-foreground">Zaznaczone: {selected.size}</span>
+                <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
                 <Button size="sm" variant="outline" disabled={isPending} onClick={() => run(() => setGalleryPhotosHidden(eventId, [...selected], true), () => setSelected(new Set()))}>
                   <EyeOff className="size-4" /> Ukryj
                 </Button>
@@ -214,13 +242,19 @@ export function GalleryPhotosPanel({
             {photos.map((p) => {
               const isSelected = selected.has(p.id);
               return (
-                <li key={p.id} className={cn("group relative overflow-hidden rounded-lg border bg-muted", isSelected && "ring-2 ring-primary")}>
+                <li
+                  key={p.id}
+                  className={cn(
+                    "group relative overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-md",
+                    isSelected && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => toggle(p.id)}
                     aria-pressed={isSelected}
                     aria-label={isSelected ? "Odznacz zdjęcie" : "Zaznacz zdjęcie"}
-                    className="block aspect-[4/3] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="block aspect-[4/3] w-full bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     {p.thumbUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element -- podpisany, krótkotrwały adres prywatnego bucketu
@@ -230,15 +264,21 @@ export function GalleryPhotosPanel({
                     )}
                   </button>
                   <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1">
-                    {isSelected && (
-                      <span className="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                        <Check className="size-3.5" />
-                      </span>
-                    )}
+                    <span
+                      className={cn(
+                        "flex size-6 items-center justify-center rounded-full border-2 transition-opacity",
+                        isSelected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-white/90 bg-black/20 text-transparent opacity-0 group-hover:opacity-100",
+                      )}
+                      aria-hidden="true"
+                    >
+                      <Check className="size-3.5" />
+                    </span>
                     {p.hidden && <Badge variant="secondary">Ukryte</Badge>}
                     {p.reported && <Badge variant="destructive">Zgłoszone</Badge>}
                   </div>
-                  <div className="flex items-center justify-between gap-1 border-t bg-background px-2 py-1">
+                  <div className="flex items-center justify-between gap-1 border-t px-2.5 py-1">
                     <span className="truncate text-xs text-muted-foreground" title={p.source}>
                       {p.source}
                     </span>
@@ -339,24 +379,38 @@ function ReportsCard({
     );
 
   return (
-    <Card className={cn(reports.pending.length > 0 && "border-destructive/40")}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Flag className="size-4" /> Zgłoszenia ({reports.pending.length})
-        </CardTitle>
-        <CardDescription>
-          Zgłoszone zdjęcie jest od razu ukryte przed uczestnikami. „Zostaw” przywraca je do galerii, „Usuń” kasuje
-          zdjęcie na stałe.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <div
+      data-slot="card"
+      className={cn(
+        "flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs sm:p-5",
+        reports.pending.length > 0 && "border-destructive/40 bg-destructive/[0.03]",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            "flex size-9 shrink-0 items-center justify-center rounded-xl",
+            reports.pending.length > 0 ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground",
+          )}
+          aria-hidden="true"
+        >
+          <Flag className="size-4" />
+        </span>
+        <div>
+          <h2 className="font-semibold">Zgłoszenia ({reports.pending.length})</h2>
+          <p className="text-xs text-muted-foreground">
+            Zgłoszone zdjęcie jest od razu ukryte przed uczestnikami. „Zostaw” przywraca je do galerii, „Usuń” kasuje
+            zdjęcie na stałe.
+          </p>
+        </div>
+      </div>
         {reports.pending.length === 0 && <p className="text-sm text-muted-foreground">Brak otwartych zgłoszeń.</p>}
         {reports.pending.map((r) => (
-          <div key={r.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-start">
+          <div key={r.id} className="flex flex-wrap items-start gap-3 rounded-xl border bg-card p-3 sm:flex-nowrap">
             <button
               type="button"
               onClick={() => onPreview(r.photoId)}
-              className="block aspect-[4/3] w-full shrink-0 overflow-hidden rounded-md bg-muted sm:w-32"
+              className="block aspect-[4/3] w-24 shrink-0 overflow-hidden rounded-lg bg-muted sm:w-32"
               aria-label="Powiększ zgłoszone zdjęcie"
             >
               {r.thumbUrl && (
@@ -371,7 +425,7 @@ function ReportsCard({
                 {r.reporterName} · {r.createdLabel}
               </p>
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
               <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(r, "keep")}>
                 Zostaw
               </Button>
@@ -399,7 +453,6 @@ function ReportsCard({
             </ul>
           </details>
         )}
-      </CardContent>
 
       <AlertDialog open={confirmRemove !== null} onOpenChange={(o) => !o && setConfirmRemove(null)}>
         <AlertDialogContent>
@@ -423,7 +476,7 @@ function ReportsCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </div>
   );
 }
 
@@ -543,41 +596,43 @@ export function GalleryLinksPanel({ eventId, links }: { eventId: string; links: 
   const inactive = links.filter((l) => l.state !== "active");
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Link dla fotografa</CardTitle>
-          <CardDescription>
-            Fotograf wgrywa zdjęcia przez link — bez zakładania konta i bez dostępu do galerii. Link możesz
-            w każdej chwili unieważnić.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form key={formKey} action={formAction} className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor="gl-label">Nazwa fotografa</Label>
-              <Input id="gl-label" name="label" required maxLength={100} placeholder="np. Anna Kowalska" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="gl-expires">Ważny do (opcjonalnie)</Label>
-              <Input id="gl-expires" name="expires_at" type="datetime-local" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="gl-max">Limit zdjęć (opcjonalnie)</Label>
-              <Input id="gl-max" name="max_photos" type="number" min={1} max={MAX_PHOTOS_PER_EVENT} inputMode="numeric" />
-            </div>
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <FormMessage state={state} />
-              <Button type="submit" disabled={isPending} className="w-fit">
-                Utwórz link
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+    <div className="flex flex-col gap-4">
+      <SectionIntro>
+        Fotograf wgrywa zdjęcia przez link — bez zakładania konta i bez dostępu do galerii. Link możesz
+        w każdej chwili unieważnić.
+      </SectionIntro>
+      <FormCard title="Nowy link dla fotografa">
+        <form key={formKey} action={formAction} className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label htmlFor="gl-label">Nazwa fotografa</Label>
+            <Input id="gl-label" name="label" required maxLength={100} placeholder="np. Anna Kowalska" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="gl-expires">Ważny do (opcjonalnie)</Label>
+            <Input id="gl-expires" name="expires_at" type="datetime-local" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="gl-max">Limit zdjęć (opcjonalnie)</Label>
+            <Input id="gl-max" name="max_photos" type="number" min={1} max={MAX_PHOTOS_PER_EVENT} inputMode="numeric" />
+          </div>
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <FormMessage state={state} />
+            <Button type="submit" disabled={isPending} className="w-fit">
+              Utwórz link
+            </Button>
+          </div>
+        </form>
+      </FormCard>
 
+      {active.length === 0 && (
+        <EmptyList
+          icon={Camera}
+          title="Brak aktywnych linków."
+          text="Utwórz link i wyślij go fotografowi — wgra zdjęcia z telefonu albo komputera."
+        />
+      )}
       {active.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-2">
           {active.map((l) => (
             <LinkRow key={l.id} eventId={eventId} link={l} />
           ))}
@@ -614,22 +669,31 @@ function LinkRow({ eventId, link }: { eventId: string; link: LinkView }) {
   };
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{link.label}</span>
-        <Badge variant="secondary">
-          zdjęć: {link.photoCount}
-          {link.maxPhotos ? ` / ${link.maxPhotos}` : ""}
-        </Badge>
-        {link.expiresLabel && <span className="text-xs text-muted-foreground">ważny do {link.expiresLabel}</span>}
+    <li className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:p-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+          <Camera className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{link.label}</span>
+            <Badge variant="secondary">
+              zdjęć: {link.photoCount}
+              {link.maxPhotos ? ` / ${link.maxPhotos}` : ""}
+            </Badge>
+            {link.expiresLabel && <span className="text-xs text-muted-foreground">ważny do {link.expiresLabel}</span>}
+          </div>
+          <code className="truncate text-xs text-muted-foreground" title={link.url}>
+            {link.url}
+          </code>
+        </div>
       </div>
-      <code className="break-all rounded bg-muted px-2 py-1 text-xs">{link.url}</code>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={copy}>
+      <div className="flex shrink-0 flex-wrap gap-1.5">
+        <Button size="sm" variant="outline" onClick={copy} className="max-sm:flex-1">
           {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {copied ? "Skopiowano" : "Kopiuj"}
         </Button>
-        <Button size="sm" variant="outline" asChild>
+        <Button size="sm" variant="outline" asChild className="max-sm:flex-1">
           <a href={link.url} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="size-4" />
             Otwórz
@@ -639,6 +703,7 @@ function LinkRow({ eventId, link }: { eventId: string; link: LinkView }) {
           size="sm"
           variant="ghost"
           disabled={isPending}
+          className="text-muted-foreground hover:text-destructive"
           onClick={() => {
             if (window.confirm(`Unieważnić link „${link.label}”? Fotograf nie wgra już przez niego zdjęć.`)) {
               startTransition(async () => {
@@ -648,6 +713,7 @@ function LinkRow({ eventId, link }: { eventId: string; link: LinkView }) {
             }
           }}
         >
+          <Link2Off className="size-4" />
           Unieważnij
         </Button>
       </div>
@@ -676,49 +742,62 @@ export function GallerySettingsPanel({
       else toast.success(res.message ?? "Zapisano.");
     });
 
+  const published = !!settings.publishedLabel;
   return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Publikacja</CardTitle>
-          <CardDescription>
+    <div className="flex flex-col gap-4">
+      <div
+        className={cn(
+          "flex flex-col gap-4 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center sm:p-5",
+          published
+            ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20"
+            : "bg-card",
+        )}
+      >
+        <span
+          className={cn(
+            "flex size-11 shrink-0 items-center justify-center rounded-xl",
+            published ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground",
+          )}
+          aria-hidden="true"
+        >
+          <Upload className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold">Publikacja</h2>
+            {published ? (
+              <Badge variant="success">Opublikowana {settings.publishedLabel}</Badge>
+            ) : (
+              <Badge variant="secondary">Nieopublikowana</Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
             Galerię widzą tylko uczestnicy, którzy byli na wydarzeniu (mają zapisane wejście w recepcji). Do
             publikacji widzą komunikat „Galeria pojawi się wkrótce”.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3">
-          {settings.publishedLabel ? (
-            <>
-              <Badge variant="success">Opublikowana {settings.publishedLabel}</Badge>
-              <Button variant="outline" size="sm" disabled={isPublishing} onClick={() => publish(false)}>
-                Cofnij publikację
-              </Button>
-            </>
-          ) : (
-            <>
-              <Badge variant="secondary">Nieopublikowana</Badge>
-              <Button size="sm" disabled={isPublishing} onClick={() => publish(true)}>
-                Opublikuj galerię
-              </Button>
-            </>
-          )}
-        </CardContent>
-      </Card>
+          </p>
+        </div>
+        {published ? (
+          <Button variant="outline" disabled={isPublishing} onClick={() => publish(false)} className="shrink-0 bg-card">
+            Cofnij publikację
+          </Button>
+        ) : (
+          <Button disabled={isPublishing} onClick={() => publish(true)} className="shrink-0">
+            Opublikuj galerię
+          </Button>
+        )}
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Ustawienia galerii</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form action={formAction} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+      <FormCard title="Ustawienia galerii">
+        <form action={formAction} className="flex flex-col gap-4">
+          <div className="flex flex-col divide-y rounded-xl border">
+            <div className="flex items-center justify-between gap-4 p-4">
               <div>
                 <Label htmlFor="g-enabled" className="font-medium">Galeria dla uczestników</Label>
                 <p className="text-sm text-muted-foreground">Pozycja „Zdjęcia” w panelu uczestnika.</p>
               </div>
               <Switch id="g-enabled" name="enabled" defaultChecked={settings.enabled} />
             </div>
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+            <div className="flex items-center justify-between gap-4 p-4">
               <div>
                 <Label htmlFor="g-watermark" className="font-medium">Znak wodny (logo organizatora)</Label>
                 <p className="text-sm text-muted-foreground">
@@ -730,18 +809,21 @@ export function GallerySettingsPanel({
               </div>
               <Switch id="g-watermark" name="watermark_enabled" defaultChecked={settings.watermarkEnabled} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="g-info">Informacja o zdjęciach dla uczestników</Label>
-              <Textarea id="g-info" name="info_text" rows={4} maxLength={1000} defaultValue={settings.infoText} placeholder={DEFAULT_GALLERY_INFO_TEXT} />
-              <p className="text-xs text-muted-foreground">Puste pole = tekst domyślny.</p>
-            </div>
-            <FormMessage state={state} />
-            <Button type="submit" disabled={isPending} className="w-fit">
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="g-info">Informacja o zdjęciach dla uczestników</Label>
+            <Textarea id="g-info" name="info_text" rows={4} maxLength={1000} defaultValue={settings.infoText} placeholder={DEFAULT_GALLERY_INFO_TEXT} />
+            <p className="text-xs text-muted-foreground">Puste pole = tekst domyślny.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={isPending}>
+              <Settings2 className="size-4" aria-hidden="true" />
               Zapisz ustawienia
             </Button>
-          </form>
-        </CardContent>
-      </Card>
+            <FormMessage state={state} />
+          </div>
+        </form>
+      </FormCard>
     </div>
   );
 }
