@@ -102,6 +102,11 @@ export function formatCountdown(ms: number): string {
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   if (h === 0) return `za ${m} min`;
+  // Od doby wzwyż pełne dni zamiast „za 180 h” (panel otwarty dzień wcześniej).
+  if (h >= 24) {
+    const d = Math.floor(h / 24);
+    return d === 1 ? "za 1 dzień" : `za ${d} dni`;
+  }
   return m === 0 ? `za ${h} h` : `za ${h} h ${m} min`;
 }
 

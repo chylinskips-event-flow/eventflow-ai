@@ -255,6 +255,9 @@ export type MixerLiveState = {
   roundMinutes: number;
   breakAfterRound: number | null;
   presentToken: string;
+  /** Nazwa i kolor wydarzenia — nagłówek i akcent ekranu rzutnika. */
+  eventName: string | null;
+  primaryColor: string | null;
   activeRound: {
     roundNumber: number;
     startedAt: string | null;
@@ -277,7 +280,7 @@ export async function getMixerLiveState(
   const { data: mixerRaw } = await supabase
     .from("mixers")
     .select(
-      "id, name, status, rounds_count, round_minutes, break_after_round, present_token, events!inner(id, organization_id, deleted_at)",
+      "id, name, status, rounds_count, round_minutes, break_after_round, present_token, events!inner(id, organization_id, deleted_at, name, primary_color)",
     )
     .eq("present_token", presentToken)
     .maybeSingle();
@@ -288,6 +291,8 @@ export async function getMixerLiveState(
     id: string;
     organization_id: string;
     deleted_at: string | null;
+    name?: string | null;
+    primary_color?: string | null;
   } | null;
   if (!event || !(await isEventOpenForStaff(event))) return null;
 
@@ -373,6 +378,8 @@ export async function getMixerLiveState(
     roundMinutes: mixer.round_minutes,
     breakAfterRound: mixer.break_after_round,
     presentToken: mixer.present_token,
+    eventName: event.name ?? null,
+    primaryColor: event.primary_color ?? null,
     activeRound,
   };
 }

@@ -65,6 +65,7 @@ export default async function ModeratorPage({ params, searchParams }: Props) {
     <ModeratorPanel
       token={token}
       eventName={ctx.event.name}
+      primaryColor={ctx.event.primary_color}
       linkLabel={ctx.link.label}
       room={ctx.link.room}
       canProject={ctx.event.status === "published" || ctx.event.status === "live"}
