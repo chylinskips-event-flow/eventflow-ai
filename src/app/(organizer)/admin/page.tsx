@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowRight, CalendarDays, CalendarPlus, MapPin, Plus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
 import { getOrganizationEvents, type Event } from "@/lib/events";
-import { signOut } from "../actions";
-import { formatDateTimeRange } from "@/lib/format";
+import { formatDateTimeRange, pluralizePl } from "@/lib/format";
+import { getEventThemeStyle } from "@/lib/event-theme";
+import { eventTimingLabel } from "@/lib/event-timing";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Logo } from "@/components/logo";
 import { CopyEventLink } from "@/components/copy-event-link";
-import { isBillingEnabled } from "@/lib/entitlements";
+import { HeroBackdrop } from "@/components/participant/hero-backdrop";
+import { OrganizerTopBar } from "./organizer-top-bar";
 
 const STATUS_LABELS: Record<Event["status"], string> = {
   draft: "Szkic",
@@ -28,99 +30,209 @@ const STATUS_VARIANTS: Record<Event["status"], "secondary" | "success" | "indigo
   archived: "secondary",
 };
 
-const STATUS_LIVE: Record<Event["status"], boolean> = {
-  draft: false, published: false, live: true, completed: false, archived: false,
+/** Kolejność na liście: najpierw trwające i nadchodzące, potem szkice, na końcu zakończone. */
+const STATUS_ORDER: Record<Event["status"], number> = {
+  live: 0,
+  published: 1,
+  draft: 2,
+  completed: 3,
+  archived: 4,
 };
 
-function formatDateRange(
-  startsAt: string | null,
-  endsAt: string | null,
-  timeZone: string | null,
-) {
-  return formatDateTimeRange(startsAt, endsAt, timeZone) ?? "Termin nieustalony";
+function initialsOf(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter((w) => /\p{L}/u.test(w[0] ?? ""))
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "E"
+  );
 }
 
 export default async function OrganizerAdminPage() {
-  const [organization, supabase] = await Promise.all([
-    getOwnOrganization(),
-    createClient(),
-  ]);
+  const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
 
   if (!organization) {
     redirect("/onboarding");
   }
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   const events = await getOrganizationEvents(organization.id);
 
-  return (
-    <div className="flex min-h-screen flex-col">
-      <header className="flex items-center justify-between border-b bg-background px-6 py-3">
-        <Logo variant="adaptive" />
-        <div className="flex items-center gap-4">
-          {isBillingEnabled() && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/admin/billing">Plan i płatności</Link>
-            </Button>
-          )}
-          {user?.email && (
-            <span className="text-sm text-muted-foreground">{user.email}</span>
-          )}
-          <form action={signOut}>
-            <Button type="submit" variant="outline" size="sm">
-              Wyloguj
-            </Button>
-          </form>
-        </div>
-      </header>
+  // Liczba zarejestrowanych na kartę — lekkie zapytania count (head), równolegle.
+  // Wydarzenia pochodzą z organizacji zalogowanego, więc service_role nie poszerza dostępu.
+  const admin = createAdminClient();
+  const counts = await Promise.all(
+    events.map((event) =>
+      admin
+        .from("attendees")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", event.id)
+        .then(({ count }) => count ?? 0),
+    ),
+  );
+  const rows = events
+    .map((event, i) => ({ event, attendees: counts[i] }))
+    .sort((a, b) => STATUS_ORDER[a.event.status] - STATUS_ORDER[b.event.status]);
 
-      <main className="flex flex-1 flex-col gap-6 p-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">Twoje wydarzenia</h1>
-          <Button asChild>
-            <Link href="/admin/events/new">Nowe wydarzenie</Link>
+  return (
+    <div className="flex min-h-screen flex-col bg-muted/30">
+      <OrganizerTopBar email={user?.email} />
+
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-muted-foreground">{organization.name}</p>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Twoje wydarzenia</h1>
+          </div>
+          <Button asChild size="lg" className="rounded-full">
+            <Link href="/admin/events/new">
+              <Plus className="size-4" aria-hidden="true" />
+              Nowe wydarzenie
+            </Link>
           </Button>
         </div>
 
-        {events.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-              <p className="text-muted-foreground">
-                Nie masz jeszcze żadnych wydarzeń.
-              </p>
-            </CardContent>
-          </Card>
+        {rows.length === 0 ? (
+          <EmptyState />
         ) : (
-          <div className="flex flex-col gap-3">
-            {events.map((event) => (
-              <Link key={event.id} href={`/admin/events/${event.id}`}>
-                <Card className="transition-colors hover:bg-accent/50">
-                  <CardContent className="flex items-center justify-between gap-4 py-4">
-                    <div className="flex flex-col gap-1">
-                      <span className="font-medium">{event.name}</span>
-                      <span className="text-sm text-muted-foreground">
-                        {formatDateRange(event.starts_at, event.ends_at, event.timezone)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Badge
-                        variant={STATUS_VARIANTS[event.status]}
-                        className={STATUS_LIVE[event.status] ? "animate-pulse" : undefined}
-                      >
-                        {STATUS_LABELS[event.status]}
-                      </Badge>
-                      <CopyEventLink
-                        slug={event.slug}
-                        disabled={event.status === "draft"}
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {rows.map(({ event, attendees }) => (
+              <li key={event.id}>
+                <EventCard event={event} attendees={attendees} />
+              </li>
             ))}
-          </div>
+            <li>
+              <Link
+                href="/admin/events/new"
+                className="flex h-full min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-muted-foreground/25 p-6 text-center text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              >
+                <CalendarPlus className="size-6" aria-hidden="true" />
+                Dodaj kolejne wydarzenie
+              </Link>
+            </li>
+          </ul>
         )}
       </main>
+    </div>
+  );
+}
+
+function EventCard({ event, attendees }: { event: Event; attendees: number }) {
+  const href = `/admin/events/${event.id}`;
+  const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone) ?? "Termin nieustalony";
+  const timing = event.status === "draft" ? null : eventTimingLabel(event);
+
+  return (
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-card shadow-sm transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-ring">
+      {/* Nagłówek karty w barwach wydarzenia (albo z jego grafiką). */}
+      <div
+        style={getEventThemeStyle(event.primary_color)}
+        className="relative isolate flex h-28 items-end justify-between gap-3 overflow-hidden bg-primary p-4 text-primary-foreground"
+      >
+        {event.banner_url ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={event.banner_url} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/60 to-black/10" />
+          </>
+        ) : (
+          <HeroBackdrop />
+        )}
+        <div className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white text-base font-bold text-neutral-900 shadow-sm">
+          {event.logo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={event.logo_url} alt="" className="size-full object-contain p-1" />
+          ) : (
+            initialsOf(event.name)
+          )}
+        </div>
+        <Badge
+          variant={STATUS_VARIANTS[event.status]}
+          className={event.status === "live" ? "relative animate-pulse" : "relative"}
+        >
+          {STATUS_LABELS[event.status]}
+        </Badge>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <h2 className="text-base font-semibold leading-snug">
+          {/* Rozciągnięty link: cała karta klikalna, a przycisk kopiowania zostaje osobnym przyciskiem. */}
+          <Link href={href} className="after:absolute after:inset-0 focus-visible:outline-none">
+            {event.name}
+          </Link>
+        </h2>
+        <dl className="flex flex-col gap-1.5 text-sm text-muted-foreground">
+          <div className="flex items-start gap-2">
+            <dt className="sr-only">Termin</dt>
+            <CalendarDays className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <dd>
+              {when}
+              {timing && <span className="ml-1.5 font-medium text-foreground">· {timing}</span>}
+            </dd>
+          </div>
+          {event.location && (
+            <div className="flex items-start gap-2">
+              <dt className="sr-only">Miejsce</dt>
+              <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <dd className="line-clamp-1">{event.location}</dd>
+            </div>
+          )}
+          <div className="flex items-start gap-2">
+            <dt className="sr-only">Uczestnicy</dt>
+            <Users className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <dd>
+              {attendees} {pluralizePl(attendees, ["uczestnik", "uczestników", "uczestników"])}
+            </dd>
+          </div>
+        </dl>
+        <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+            Zarządzaj <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </span>
+          <div className="relative z-10">
+            <CopyEventLink slug={event.slug} disabled={event.status === "draft"} />
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function EmptyState() {
+  const steps = [
+    { title: "Utwórz wydarzenie", text: "Nazwa, adres strony i termin — resztę uzupełnisz później." },
+    { title: "Dodaj program i bilety", text: "Agenda, prelegenci, partnerzy i rodzaje biletów." },
+    { title: "Opublikuj i zapraszaj", text: "Udostępnij link — uczestnicy rejestrują się sami." },
+  ];
+  return (
+    <div className="flex flex-col items-center gap-6 rounded-2xl border bg-card px-6 py-10 text-center shadow-sm">
+      <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+        <CalendarPlus className="size-7" aria-hidden="true" />
+      </div>
+      <div className="flex max-w-md flex-col gap-1">
+        <h2 className="text-lg font-semibold">Nie masz jeszcze żadnych wydarzeń</h2>
+        <p className="text-sm text-muted-foreground">
+          Pierwsze wydarzenie przygotujesz w kilka minut. Powstanie jako szkic, więc nikt go nie zobaczy, dopóki
+          go nie opublikujesz.
+        </p>
+      </div>
+      <ol className="grid w-full max-w-3xl gap-3 text-left sm:grid-cols-3">
+        {steps.map((step, i) => (
+          <li key={step.title} className="flex gap-3 rounded-xl bg-muted/50 p-4">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+              {i + 1}
+            </span>
+            <div>
+              <p className="text-sm font-medium">{step.title}</p>
+              <p className="text-xs text-muted-foreground">{step.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

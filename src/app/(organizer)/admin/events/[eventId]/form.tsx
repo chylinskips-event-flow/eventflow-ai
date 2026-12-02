@@ -93,6 +93,7 @@ export function EventEditForm({
   paidOrderCount,
   subdomainStatus,
   summary,
+  overview,
   checklist,
   publishMissing = [],
   generalExtra,
@@ -104,6 +105,8 @@ export function EventEditForm({
   paidOrderCount: number;
   subdomainStatus?: React.ReactNode;
   summary?: React.ReactNode;
+  /** Kafelki z liczbami wydarzenia nad checklistą. */
+  overview?: React.ReactNode;
   /** Checklista startowa — nad resztą treści strony wydarzenia. */
   checklist?: React.ReactNode;
   /** Wymagane kroki checklisty, których brakuje przed publikacją (tytuły) — ostrzeżenie w oknie. */
@@ -307,6 +310,7 @@ export function EventEditForm({
 
   return (
     <PageShell title="Ustawienia wydarzenia">
+      {overview}
       {checklist}
       {summary}
 

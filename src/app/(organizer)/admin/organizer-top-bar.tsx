@@ -1,0 +1,37 @@
+import Link from "next/link";
+import { LogOut } from "lucide-react";
+import { signOut } from "../actions";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
+import { isBillingEnabled } from "@/lib/entitlements";
+
+/** Górny pasek panelu organizatora poza wydarzeniem (lista wydarzeń, nowe wydarzenie). */
+export function OrganizerTopBar({ email }: { email?: string | null }) {
+  return (
+    <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <Link href="/admin" aria-label="Twoje wydarzenia" className="shrink-0">
+          <Logo variant="adaptive" />
+        </Link>
+        <nav aria-label="Konto" className="flex min-w-0 items-center gap-1 sm:gap-2">
+          {isBillingEnabled() && (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/billing">Plan i płatności</Link>
+            </Button>
+          )}
+          {email && (
+            <span className="hidden max-w-56 truncate text-sm text-muted-foreground md:inline" title={email}>
+              {email}
+            </span>
+          )}
+          <form action={signOut}>
+            <Button type="submit" variant="outline" size="sm">
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="max-sm:sr-only">Wyloguj</span>
+            </Button>
+          </form>
+        </nav>
+      </div>
+    </header>
+  );
+}

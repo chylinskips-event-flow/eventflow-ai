@@ -12,6 +12,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
 import { Card, CardContent } from "@/components/ui/card";
 import { SubdomainStatus } from "./subdomain-status";
+import { EventOverview } from "./event-overview";
+import { eventTimingLabel } from "@/lib/event-timing";
 import { featureGate } from "@/lib/entitlements";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TAB_KEYS } from "@/lib/organizer-tabs";
 import { resolveTabKey } from "@/lib/url-tabs";
@@ -57,11 +59,16 @@ export default async function EventDetailPage({
   // Liczniki do checklisty startowej — lekkie zapytania count (head), równolegle, bez N+1.
   const countFor = (table: "ticket_types" | "sessions" | "speakers" | "partners") =>
     admin.from(table).select("id", { count: "exact", head: true }).eq("event_id", eventId);
-  const [{ count: attendeeCount }, paidOrderCount, ticketTypes, sessions, speakers, partners, origin] = await Promise.all([
+  const [{ count: attendeeCount }, { count: checkedInCount }, paidOrderCount, ticketTypes, sessions, speakers, partners, origin] = await Promise.all([
     admin
       .from("attendees")
       .select("id", { count: "exact", head: true })
       .eq("event_id", eventId),
+    admin
+      .from("attendees")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .not("checked_in_at", "is", null),
     getPaidOrderCount(eventId),
     countFor("ticket_types"),
     countFor("sessions"),
@@ -127,6 +134,18 @@ export default async function EventDetailPage({
       attendeeCount={attendeeCount ?? 0}
       paidOrderCount={paidOrderCount ?? 0}
       badgesLockedMessage={badgesGate.ok ? null : badgesGate.message}
+      overview={
+        <EventOverview
+          eventId={eventId}
+          timing={event.status === "draft" ? null : eventTimingLabel(event)}
+          stats={{
+            attendees: attendeeCount ?? 0,
+            checkedIn: checkedInCount ?? 0,
+            sessions: sessions.count ?? 0,
+            partners: partners.count ?? 0,
+          }}
+        />
+      }
       checklist={<EventChecklist eventId={eventId} checklist={checklist} />}
       publishMissing={missingBeforePublish(checklist)}
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
