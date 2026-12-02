@@ -23,7 +23,7 @@ export default async function AccessScanPage({
 
   return (
     <PageShell back={{ href: `/admin/events/${eventId}/access`, label: "Wejścia" }} title={level.name}>
-      <div className="-mx-4 sm:-mx-6">
+      <div className="sm:-mx-6">
         <MealPanel
           mealName={level.name}
           attendees={attendees}

@@ -1,3 +1,4 @@
+import { DoorOpen } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
@@ -18,6 +19,7 @@ export default async function AccessLevelsPage({ params }: { params: Promise<{ e
 
   return (
     <PageShell
+      icon={DoorOpen}
       title="Wejścia"
       description="Dodatkowe wejścia w tym samym wydarzeniu, np. bankiet. Wejście główne obsługuje Recepcja. Uczestnik ma jeden kod QR, a obsługa każdego wejścia sprawdza, czy ma dostęp."
     >

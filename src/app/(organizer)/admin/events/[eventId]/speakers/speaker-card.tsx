@@ -49,18 +49,18 @@ export function SpeakerCard({
   }
 
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4 py-4">
+    <Card className="gap-0 py-0 shadow-none transition-colors hover:border-primary/30">
+      <CardContent className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
         <Avatar size="lg">
           {speaker.photo_url && (
             <AvatarImage src={speaker.photo_url} alt={fullName} />
           )}
           <AvatarFallback>{initials || "?"}</AvatarFallback>
         </Avatar>
-        <div className="flex flex-1 flex-col">
-          <span className="font-medium">{fullName}</span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">{fullName}</span>
           {speaker.company && (
-            <span className="text-sm text-muted-foreground">
+            <span className="truncate text-sm text-muted-foreground">
               {speaker.company}
             </span>
           )}
@@ -78,7 +78,7 @@ export function SpeakerCard({
           }}
         >
           <AlertDialogTrigger asChild>
-            <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10">
+            <Button variant="ghost" size="sm" className="px-2 text-destructive hover:bg-destructive/10">
               Usuń
             </Button>
           </AlertDialogTrigger>

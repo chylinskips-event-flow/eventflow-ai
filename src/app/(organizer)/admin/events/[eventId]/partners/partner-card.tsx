@@ -125,8 +125,8 @@ export function PartnerCard({
   const panelHref = `/admin/events/${eventId}/partners/${partner.id}`;
 
   return (
-    <Card>
-      <CardContent className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4">
+    <Card className="gap-0 py-0 shadow-none transition-colors hover:border-primary/30">
+      <CardContent className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-3 sm:px-5">
         <div className="col-start-1 row-start-1 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background">
           {partner.logo_url ? (
             // eslint-disable-next-line @next/next/no-img-element -- logo w Storage; next/image wymaga konfiguracji domen

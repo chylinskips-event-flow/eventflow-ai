@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { PageShell } from "@/components/page-shell";
 import { notFound } from "next/navigation";
-import { Truck } from "lucide-react";
+import { Truck, Handshake } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
 import { getEventPartners, getPartnerStats } from "@/lib/partners";
 import { getPendingReviewCounts, getPortalAccessSummary } from "@/lib/partner-portal";
@@ -37,10 +38,12 @@ export default async function EventPartnersPage({
   ]);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-2xl font-semibold">Partnerzy</h1>
-        <div className="flex flex-wrap items-center gap-2">
+    <PageShell
+      icon={Handshake}
+      title="Partnerzy"
+      description="Firmy i stoiska — profile, materiały, leady i logistyka."
+      actions={
+        <>
           <Button asChild variant="outline">
             <Link href={`/admin/events/${eventId}/partners/logistics`}>
               <Truck /> Logistyka stoisk
@@ -50,8 +53,9 @@ export default async function EventPartnersPage({
             eventId={eventId}
             trigger={<Button>Dodaj partnera</Button>}
           />
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {!boothStatuses.ok && (
         <BoothLoadError title="Nie udało się wczytać wniosków o zapotrzebowanie na stoisko" hint={BOOTH_ERROR_HINT_ORGANIZER} />
@@ -66,7 +70,7 @@ export default async function EventPartnersPage({
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {partners.map((partner) => (
             <PartnerCard
               key={partner.id}
@@ -85,6 +89,6 @@ export default async function EventPartnersPage({
           ))}
         </div>
       )}
-    </main>
+    </PageShell>
   );
 }

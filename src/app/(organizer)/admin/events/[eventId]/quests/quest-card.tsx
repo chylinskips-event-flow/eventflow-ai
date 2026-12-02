@@ -69,8 +69,8 @@ export function QuestCard({
   }
 
   return (
-    <Card className={cn(!quest.is_active && "opacity-60")}>
-      <CardContent className="flex items-center gap-4 py-4">
+    <Card className={cn("gap-0 py-0 shadow-none transition-colors hover:border-primary/30", !quest.is_active && "opacity-60")}>
+      <CardContent className="flex items-center gap-4 px-4 py-3 sm:px-5">
         <div className="flex flex-1 flex-col gap-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium truncate">{quest.title}</span>

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PageShell } from "@/components/page-shell";
 import Link from "next/link";
 import { Network, ChevronRight } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
@@ -39,19 +40,17 @@ export default async function MixerListPage({
   if (!gate.ok) return <FeatureLockedPage title="Business Mixer" message={gate.message} />;
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Business Mixer</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Automatyczny przydział uczestników do stolików — maksimum nowych znajomości.
-          </p>
-        </div>
+    <PageShell
+      icon={Network}
+      title="Business Mixer"
+      description="Automatyczny przydział uczestników do stolików — maksimum nowych znajomości."
+      actions={
         <CreateMixerDialog
           eventId={eventId}
           trigger={<Button>Nowy mixer</Button>}
         />
-      </div>
+      }
+    >
 
       {mixers.length === 0 ? (
         <Card>
@@ -92,6 +91,6 @@ export default async function MixerListPage({
         </div>
       )}
 
-    </main>
+    </PageShell>
   );
 }

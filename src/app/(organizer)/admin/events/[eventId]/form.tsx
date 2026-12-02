@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Info } from "lucide-react";
+import { Info, Settings } from "lucide-react";
 import { toast } from "sonner";
 import {
   updateEvent,
@@ -309,7 +309,7 @@ export function EventEditForm({
   }
 
   return (
-    <PageShell title="Ustawienia wydarzenia">
+    <PageShell icon={Settings} title="Ustawienia wydarzenia">
       {overview}
       {checklist}
       {summary}

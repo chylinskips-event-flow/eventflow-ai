@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { Megaphone } from "lucide-react";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import {
   DEFAULT_TEMPLATES,
@@ -64,16 +66,14 @@ export default async function MessagesPage({
   );
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-xl font-semibold">Szablony komunikatów</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Edytuj treść maili i komunikatów UI wysyłanych do uczestników.
-          Szablony bez własnej konfiguracji używają treści domyślnych.
-        </p>
-      </div>
+    <PageShell
+      wide
+      icon={Megaphone}
+      title="Szablony komunikatów"
+      description="Edytuj treść maili i komunikatów wysyłanych do uczestników. Szablony bez własnej konfiguracji używają treści domyślnych."
+    >
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         {TEMPLATE_META.map(({ type, label, channel }) => {
           const custom = customMap.get(type);
           const isCustom = !!custom;
@@ -90,10 +90,10 @@ export default async function MessagesPage({
             buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer);
 
           return (
-            <Card key={type}>
-              <CardContent className="flex items-center justify-between gap-4 py-4">
-                <div className="flex flex-1 flex-col gap-1">
-                  <div className="flex items-center gap-2">
+            <Card key={type} className="gap-0 py-0 shadow-none">
+              <CardContent className="flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="font-medium">{label}</span>
                     <Badge variant="outline">{channel}</Badge>
                     <Badge variant={isCustom ? "success" : "secondary"}>
@@ -137,6 +137,6 @@ export default async function MessagesPage({
           );
         })}
       </div>
-    </main>
+    </PageShell>
   );
 }

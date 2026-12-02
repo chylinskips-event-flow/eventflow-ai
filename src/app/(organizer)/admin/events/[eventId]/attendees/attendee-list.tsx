@@ -67,10 +67,10 @@ export function AttendeeList({
             </CardContent>
           </Card>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
             {filtered.map((attendee) => (
-              <Card key={attendee.id}>
-                <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
+              <Card key={attendee.id} className="gap-0 py-0 shadow-none transition-colors hover:border-primary/30">
+                <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="truncate font-medium">{attendeeName(attendee)}</span>
                     <span className="truncate text-sm text-muted-foreground">

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { getEventPartners } from "@/lib/partners";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +10,7 @@ import { QuestCard } from "./quest-card";
 import { SeedQuestsButton } from "./seed-button";
 import { featureGate } from "@/lib/entitlements";
 import { FeatureLockedPage } from "@/components/upgrade-notice";
-import { Info } from "lucide-react";
+import { Info, Target } from "lucide-react";
 import { pluralizePl } from "@/lib/format";
 import { partnersWithoutBoothQuest } from "@/lib/booth-visit";
 
@@ -53,25 +54,27 @@ export default async function QuestsPage({
   const withoutQuest = partnersWithoutBoothQuest(partners, quests);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Questy</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Zadania dla uczestników — punkty, poziomy, grywalizacja.
-          </p>
+    <PageShell
+      icon={Target}
+      title="Questy"
+      description={
+        <>
+          Zadania dla uczestników — punkty, poziomy, grywalizacja.
           {!event.gamification_enabled && (
-            <p className="mt-2 text-sm font-medium text-yellow-600 dark:text-yellow-400">
+            <span className="mt-2 block font-medium text-yellow-700 dark:text-yellow-400">
               Grywalizacja jest wyłączona dla tego wydarzenia. Włącz ją w Ustawieniach, aby questy były widoczne dla uczestników.
-            </p>
+            </span>
           )}
-        </div>
+        </>
+      }
+      actions={
         <QuestFormDialog
           eventId={eventId}
           partners={partners}
           trigger={<Button>Dodaj quest</Button>}
         />
-      </div>
+      }
+    >
 
       {withoutQuest.length > 0 && (
         <div role="note" className="flex items-start gap-3 rounded-lg border border-dashed bg-muted/40 p-4 text-sm">
@@ -99,7 +102,7 @@ export default async function QuestsPage({
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {quests.map((quest) => (
             <QuestCard
               key={quest.id}
@@ -111,6 +114,6 @@ export default async function QuestsPage({
           ))}
         </div>
       )}
-    </main>
+    </PageShell>
   );
 }

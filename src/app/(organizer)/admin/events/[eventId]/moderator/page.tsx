@@ -1,3 +1,4 @@
+import { Presentation } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
@@ -38,6 +39,7 @@ export default async function ModeratorAdminPage({
 
   return (
     <PageShell
+      icon={Presentation}
       title="Prowadzący"
       description={
         <>

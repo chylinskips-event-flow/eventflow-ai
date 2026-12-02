@@ -46,8 +46,8 @@ export function RewardCard({
     reward.stock === null ? "Nieograniczony" : `${reward.stock} szt.`;
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-0 py-4">
+    <Card className="gap-0 py-0 shadow-none transition-colors hover:border-primary/30">
+      <CardContent className="flex flex-col gap-0 px-4 py-3 sm:px-5">
         {/* Główny rząd: miniatura + treść + przyciski */}
         <div className="flex items-center gap-4">
           {reward.image_url && (

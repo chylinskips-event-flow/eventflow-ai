@@ -1,3 +1,4 @@
+import { Images } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
@@ -62,6 +63,7 @@ export default async function GalleryAdminPage({
 
   return (
     <PageShell
+      icon={Images}
       wide
       title="Galeria"
       description="Zdjęcia z wydarzenia dla uczestników, którzy na nim byli. Bez publicznej galerii."

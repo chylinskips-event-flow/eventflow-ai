@@ -56,8 +56,8 @@ function SessionRow({
   }
 
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4 py-3">
+    <Card className="gap-0 py-0 shadow-none transition-colors hover:border-primary/30">
+      <CardContent className="flex items-center gap-4 px-4 py-3 sm:px-5">
         <div className="flex w-28 flex-col text-sm text-muted-foreground">
           {formatTimeRange(session.starts_at, session.ends_at, timezone) && (
             <span>{formatTimeRange(session.starts_at, session.ends_at, timezone)}</span>
@@ -138,7 +138,7 @@ export function SessionList({
   return (
     <div className="flex flex-col gap-6">
       {Array.from(groups.entries()).map(([key, group]) => (
-        <div key={key} className="flex flex-col gap-3">
+        <div key={key} className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">
             {key === "no-date"
               ? "Bez ustalonej daty"

@@ -1,3 +1,4 @@
+import { FileText } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getEventContentSections } from "@/lib/event-content";
@@ -73,7 +74,7 @@ export default async function EventContentPage({
   );
 
   return (
-    <PageShell title="Treść" description="Baner, opis wydarzenia i dodatkowe sekcje strony publicznej.">
+    <PageShell icon={FileText} title="Treść" description="Baner, opis wydarzenia i dodatkowe sekcje strony publicznej.">
       {!pageBuilderGate.ok && <UpgradeNotice message={pageBuilderGate.message} />}
 
       <TabbedSections

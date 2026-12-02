@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PageShell } from "@/components/page-shell";
 import { notFound } from "next/navigation";
 import { BarChart3, ChevronRight, MessageCircleQuestion, Star } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
@@ -27,14 +28,11 @@ export default async function EngagementPage({
   ]);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Q&amp;A i ankiety</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Pytania uczestników, ankiety na żywo i oceny — osobno dla każdej sesji agendy.
-          Uczestnicy znajdą je po kliknięciu sesji w agendzie.
-        </p>
-      </div>
+    <PageShell
+      icon={MessageCircleQuestion}
+      title="Q&A i ankiety"
+      description="Pytania uczestników, ankiety na żywo i oceny — osobno dla każdej sesji agendy. Uczestnicy znajdą je po kliknięciu sesji w agendzie."
+    >
 
       {sessions.length === 0 ? (
         <Card>
@@ -84,6 +82,6 @@ export default async function EngagementPage({
           })}
         </ul>
       )}
-    </main>
+    </PageShell>
   );
 }

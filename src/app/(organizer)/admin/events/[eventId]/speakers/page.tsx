@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { Mic } from "lucide-react";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { getEventSpeakers } from "@/lib/speakers";
 import { Button } from "@/components/ui/button";
@@ -21,14 +23,17 @@ export default async function EventSpeakersPage({
   const speakers = await getEventSpeakers(eventId);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-2xl font-semibold">Prelegenci</h1>
+    <PageShell
+      icon={Mic}
+      title="Prelegenci"
+      description="Osoby występujące na wydarzeniu — pojawią się na stronie i w agendzie."
+      actions={
         <SpeakerFormDialog
           eventId={eventId}
           trigger={<Button>Dodaj prelegenta</Button>}
         />
-      </div>
+      }
+    >
 
       {speakers.length === 0 ? (
         <Card>
@@ -39,12 +44,12 @@ export default async function EventSpeakersPage({
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {speakers.map((speaker) => (
             <SpeakerCard key={speaker.id} eventId={eventId} speaker={speaker} />
           ))}
         </div>
       )}
-    </main>
+    </PageShell>
   );
 }

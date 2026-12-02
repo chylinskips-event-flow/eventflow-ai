@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { CalendarDays } from "lucide-react";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { getEventSessions } from "@/lib/sessions";
 import { getEventSpeakers } from "@/lib/speakers";
@@ -25,9 +27,11 @@ export default async function EventSessionsPage({
   ]);
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-2xl font-semibold">Agenda</h1>
+    <PageShell
+      icon={CalendarDays}
+      title="Agenda"
+      description="Sesje, sale i godziny. Uczestnicy dodają je do swojej agendy."
+      actions={
         <SessionFormDialog
           eventId={eventId}
           eventTimezone={event.timezone}
@@ -37,7 +41,8 @@ export default async function EventSessionsPage({
           roomNames={event.room_names ?? []}
           trigger={<Button>Dodaj sesję</Button>}
         />
-      </div>
+      }
+    >
 
       {sessions.length === 0 ? (
         <Card>
@@ -56,6 +61,6 @@ export default async function EventSessionsPage({
           timezone={event.timezone}
         />
       )}
-    </main>
+    </PageShell>
   );
 }

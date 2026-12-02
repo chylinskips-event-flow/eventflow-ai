@@ -1,3 +1,4 @@
+import { ShoppingBag } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getTicketTypes, getDiscountCodes, formatPrice, availableQuantity, isTicketTypeSoldOut } from "@/lib/tickets";
@@ -320,7 +321,7 @@ export default async function TicketsPage({
   );
 
   return (
-    <PageShell wide title="Bilety" description="Typy biletów, ceny i pule oraz kody rabatowe.">
+    <PageShell icon={ShoppingBag} wide title="Bilety" description="Typy biletów, ceny i pule oraz kody rabatowe.">
       {!paidTicketsGate.ok && <UpgradeNotice message={paidTicketsGate.message} />}
 
       <TabbedSections

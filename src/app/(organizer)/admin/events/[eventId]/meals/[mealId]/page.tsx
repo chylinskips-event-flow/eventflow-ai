@@ -22,7 +22,7 @@ export default async function MealPage({
 
   return (
     <PageShell back={{ href: `/admin/events/${eventId}/meals`, label: "Posiłki" }} title={meal.name}>
-      <div className="-mx-4 sm:-mx-6">
+      <div className="sm:-mx-6">
         <MealPanel
           mealName={meal.name}
           attendees={attendees}

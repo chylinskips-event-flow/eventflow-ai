@@ -46,7 +46,7 @@ export default async function EventLayout({
   } = await supabase.auth.getUser();
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-muted/30">
       {/* Ciemny sidebar — fixed, zawsze widoczny na md+ */}
       {/* Na wydruku (logistyka stoisk, QR) tylko treść strony. */}
       <div className="print:hidden">
@@ -59,6 +59,16 @@ export default async function EventLayout({
           }
           userEmail={user?.email ?? null}
           signOut={signOut}
+          event={
+            event
+              ? {
+                  name: event.name,
+                  status: event.status,
+                  primaryColor: event.primary_color,
+                  logoUrl: event.logo_url,
+                }
+              : null
+          }
         />
       </div>
 

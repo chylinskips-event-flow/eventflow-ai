@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { Gift } from "lucide-react";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Button } from "@/components/ui/button";
@@ -85,21 +87,26 @@ export default async function RewardsPage({
   }[];
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Nagrody</h1>
+    <PageShell
+      icon={Gift}
+      title="Nagrody"
+      description={
+        <>
+          Nagrody, które uczestnicy odbierają za zebrane punkty.
           {!event.gamification_enabled && (
-            <p className="mt-1 text-sm font-medium text-yellow-600 dark:text-yellow-400">
+            <span className="mt-2 block font-medium text-yellow-700 dark:text-yellow-400">
               Grywalizacja wyłączona — nagrody nie są widoczne dla uczestników.
-            </p>
+            </span>
           )}
-        </div>
+        </>
+      }
+      actions={
         <RewardFormDialog
           eventId={eventId}
           trigger={<Button>Dodaj nagrodę</Button>}
         />
-      </div>
+      }
+    >
 
       {rewards.length === 0 ? (
         <Card>
@@ -108,7 +115,7 @@ export default async function RewardsPage({
           </CardContent>
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {rewards.map((r) => (
             <RewardCard
               key={r.id}
@@ -128,6 +135,6 @@ export default async function RewardsPage({
           existingRedemptions={redemptions}
         />
       )}
-    </main>
+    </PageShell>
   );
 }

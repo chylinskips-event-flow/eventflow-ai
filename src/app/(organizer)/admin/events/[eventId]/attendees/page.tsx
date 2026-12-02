@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Upload } from "lucide-react";
+import { Upload, Users } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
 import { getEventAttendees } from "@/lib/attendees";
 import { AttendeeList } from "./attendee-list";
@@ -41,7 +41,9 @@ export default async function EventAttendeesPage({
 
   return (
     <PageShell
+      icon={Users}
       title="Uczestnicy"
+      description="Zgłoszenia, zatwierdzanie, bilety i dane kontaktowe uczestników."
       actions={
         <>
           <Link href={`/admin/events/${eventId}/attendees/import`} className={buttonVariants({ variant: "outline" })}>
