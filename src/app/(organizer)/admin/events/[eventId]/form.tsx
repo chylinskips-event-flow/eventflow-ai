@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { CheckCircle2, Info, PencilLine, Radio, Rocket, Archive, Settings, ImageIcon } from "lucide-react";
+import { CheckCircle2, PencilLine, Radio, Rocket, Archive, Settings, ImageIcon } from "lucide-react";
 import { FormCard, SectionIntro } from "@/components/admin-section";
 import { toast } from "sonner";
 import {
@@ -22,8 +22,7 @@ import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-valid
 import { EVENT_TYPE_OPTIONS, NO_EVENT_TYPE_VALUE } from "@/lib/event-options";
 import { slugify } from "@/lib/slug";
 import { EventAddressField } from "@/components/event-address-field";
-import { BadgeBgUpload } from "./badges/badge-bg-upload";
-import { UpgradeNotice } from "@/components/upgrade-notice";
+import { BadgesSettings } from "./badges/badges-settings";
 import { TIMEZONES } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -783,26 +782,16 @@ export function EventEditForm({
         <SettingsSection
           id="identyfikatory"
           title="Identyfikatory"
-          description="Wygląd identyfikatorów PDF drukowanych dla uczestników."
+          description="Identyfikatory A6 w PDF: podgląd, własne tło i pobieranie do druku."
         >
-          {badgesLockedMessage ? (
-            <UpgradeNotice message={badgesLockedMessage} />
-          ) : (
-            <BadgeBgUpload eventId={event.id} badgeBgUrl={event.badge_bg_url ?? null} />
-          )}
-          <p className="flex items-start gap-3 rounded-2xl border border-dashed bg-card p-4 text-sm text-muted-foreground">
-            <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span>
-              Generowanie identyfikatorów (PDF) znajdziesz w zakładce{" "}
-              <Link
-                href={`/admin/events/${event.id}/attendees`}
-                className="font-medium text-foreground underline underline-offset-4"
-              >
-                Uczestnicy
-              </Link>
-              .
-            </span>
-          </p>
+          <BadgesSettings
+            eventId={event.id}
+            eventName={event.name}
+            logoUrl={event.logo_url ?? null}
+            primaryColor={event.primary_color ?? null}
+            badgeBgUrl={event.badge_bg_url ?? null}
+            lockedMessage={badgesLockedMessage ?? null}
+          />
         </SettingsSection>
           ),
           "strefa-niebezpieczna": (
