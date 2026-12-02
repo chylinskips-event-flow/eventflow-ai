@@ -41,8 +41,7 @@ export function RewardImageUpload({
     <form
       action={formAction}
       onSubmit={handleSubmit}
-      encType="multipart/form-data"
-      className="flex flex-col gap-2 border-t pt-3"
+      className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3"
     >
       <Label htmlFor={`image-${rewardId}`} className="text-xs text-muted-foreground">
         Zdjęcie nagrody

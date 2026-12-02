@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Wand2, RotateCcw, Play, ChevronRight, Square, Info, ExternalLink, Lock, Unlock, AlertTriangle, RefreshCw } from "lucide-react";
+import { Wand2, RotateCcw, Play, ChevronRight, Square, ExternalLink, Lock, Unlock, AlertTriangle, RefreshCw, Network, Users, LayoutGrid, Repeat, Radio, CheckCircle2 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { StatTile } from "@/components/admin-section";
+import { pluralizePl } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PageShell } from "@/components/page-shell";
@@ -222,6 +226,61 @@ function LiveControlPanel({
   return null;
 }
 
+// ── Baner stanu (blokada, bieg, koniec) ─────────────────────────────────────
+
+function StateBanner({
+  icon: Icon,
+  tone = "muted",
+  rounds,
+  children,
+}: {
+  icon: LucideIcon;
+  tone?: "muted" | "live";
+  /** Przy biegu: kropki postępu rund. */
+  rounds?: MixerRound[];
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-3 rounded-2xl border p-3 text-sm sm:p-4",
+        tone === "live"
+          ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+          : "bg-card text-muted-foreground",
+      )}
+    >
+      <span
+        className={cn(
+          "flex size-8 shrink-0 items-center justify-center rounded-lg",
+          tone === "live" ? "bg-amber-200/70 dark:bg-amber-900/50" : "bg-muted",
+        )}
+        aria-hidden="true"
+      >
+        <Icon className={cn("size-4", tone === "live" && "animate-pulse")} />
+      </span>
+      <p className="min-w-0 flex-1 basis-60">{children}</p>
+      {rounds && rounds.length > 0 && (
+        <ol className="flex items-center gap-1" aria-label="Postęp rund">
+          {rounds.map((r) => (
+            <li
+              key={r.id}
+              title={`R${r.round_number}: ${r.status === "done" ? "zakończona" : r.status === "active" ? "w toku" : "czeka"}`}
+              className={cn(
+                "flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                r.status === "done" && "bg-amber-200/80 text-amber-900 dark:bg-amber-900/60 dark:text-amber-100",
+                r.status === "active" && "bg-amber-500 text-white",
+                r.status === "pending" && "border border-amber-300 dark:border-amber-800",
+              )}
+            >
+              R{r.round_number}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 // ── MixerDetail ───────────────────────────────────────────────────────────────
 
 export function MixerDetail({
@@ -290,6 +349,7 @@ export function MixerDetail({
   return (
     <PageShell
       back={{ href: `/admin/events/${eventId}/mixer`, label: "Wszystkie mixery" }}
+      icon={Network}
       title={mixer.name}
       badge={
         <Badge variant={STATUS_VARIANT[mixer.status] ?? "outline"}>
@@ -302,6 +362,7 @@ export function MixerDetail({
           {!isLive && (
             <>
               <Button
+                variant={mixer.status === "draft" ? "default" : "outline"}
                 onClick={handleGenerate}
                 disabled={isGenerating || activeCount < 2}
                 title={activeCount < 2 ? "Potrzeba co najmniej 2 aktywnych uczestników" : undefined}
@@ -382,27 +443,30 @@ export function MixerDetail({
           {/* Rzutnik — widoczny gdy plan wygenerowany lub mixer aktywny */}
           {mixer.present_token && mixer.status !== "draft" && (
             <>
-              <Button variant="outline" size="sm" asChild>
-                <a href={`/p/${mixer.present_token}`} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink className="size-4" />
-                  Rzutnik
-                </a>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Generuj nowy link rzutnika (unieważnia stary)"
-                disabled={isRotating}
-                onClick={() =>
-                  startRotateTransition(async () => {
-                    const res = await rotatePresentToken(eventId, mixer.id);
-                    setRotateError(res.status === "error" ? (res.message ?? "Coś poszło nie tak.") : null);
-                  })
-                }
-              >
-                <RefreshCw className={`size-4 ${isRotating ? "animate-spin" : ""}`} />
-                Nowy link
-              </Button>
+              <div className="inline-flex">
+                <Button variant="outline" size="sm" className="rounded-r-none" asChild>
+                  <a href={`/p/${mixer.present_token}`} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="size-4" />
+                    Rzutnik
+                  </a>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="-ml-px rounded-l-none px-2.5"
+                  title="Generuj nowy link rzutnika (unieważnia stary)"
+                  disabled={isRotating}
+                  onClick={() =>
+                    startRotateTransition(async () => {
+                      const res = await rotatePresentToken(eventId, mixer.id);
+                      setRotateError(res.status === "error" ? (res.message ?? "Coś poszło nie tak.") : null);
+                    })
+                  }
+                >
+                  <RefreshCw className={`size-4 ${isRotating ? "animate-spin" : ""}`} aria-hidden="true" />
+                  <span className="sr-only">Nowy link</span>
+                </Button>
+              </div>
               {rotateError && <span className="text-xs text-destructive">{rotateError}</span>}
             </>
           )}
@@ -443,10 +507,10 @@ export function MixerDetail({
       {/* Komunikaty i banery stanu — puste nie zajmują miejsca */}
       <div className="flex flex-col gap-3 empty:hidden">
         {generateError && (
-          <p className="text-sm text-destructive">{generateError}</p>
+          <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{generateError}</p>
         )}
         {recomputeError && (
-          <p className="text-sm text-destructive">{recomputeError}</p>
+          <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{recomputeError}</p>
         )}
         {recomputeActualTableCount !== null && (
           <p className="text-sm text-muted-foreground">
@@ -454,34 +518,41 @@ export function MixerDetail({
           </p>
         )}
 
-        {/* Baner blokady */}
         {mixer.status === "locked" && (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/60 px-4 py-2.5 text-sm text-muted-foreground">
-            <Info className="size-4 shrink-0" />
+          <StateBanner icon={Lock}>
             Plan zablokowany — edycja wyłączona. Użyj „Odblokuj” aby przywrócić możliwość zmian.
-          </div>
+          </StateBanner>
         )}
         {mixer.status === "running" && (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/60 px-4 py-2.5 text-sm text-muted-foreground">
-            <Info className="size-4 shrink-0" />
+          <StateBanner icon={Radio} tone="live" rounds={rounds}>
             Mixer w trakcie biegu — edycja planu, uczestników i parametrów jest zablokowana.
-          </div>
+          </StateBanner>
         )}
         {mixer.status === "finished" && (
-          <div className="flex items-center gap-2 rounded-lg border bg-muted/60 px-4 py-2.5 text-sm text-muted-foreground">
-            <Info className="size-4 shrink-0" />
+          <StateBanner icon={CheckCircle2}>
             Mixer zakończony — edycja jest zablokowana. Użyj „Resetuj” aby wrócić do stanu gotowości.
-          </div>
+          </StateBanner>
         )}
 
         {/* Baner rezygnacji — pojawia się gdy są dropped i rundy pending */}
         {showRecomputeButton && (
-          <div className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-foreground">
-            <AlertTriangle className="size-4 shrink-0 text-warning" />
+          <div className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm text-foreground">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
             {droppedCount} {droppedCount === 1 ? "uczestnik zrezygnował" : "uczestników zrezygnowało"} —
             rundy w toku i zakończone pozostają bez zmian; przelicz rundy jeszcze nierozegrane ({pendingCount}).
           </div>
         )}
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <StatTile icon={Users} label="Aktywni" value={activeCount} hint={`z ${participants.length} na liście`} />
+        <StatTile icon={LayoutGrid} label="Stoliki" value={mixer.table_count} hint={`${mixer.seat_min}–${mixer.seat_max} os.`} />
+        <StatTile
+          icon={Repeat}
+          label={pluralizePl(mixer.rounds_count, ["Runda", "Rundy", "Rund"])}
+          value={mixer.rounds_count}
+          hint={`po ${mixer.round_minutes} min`}
+        />
       </div>
 
       <TabbedSections

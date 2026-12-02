@@ -5,6 +5,7 @@ import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormCard } from "@/components/admin-section";
 import { updateParams, type MixerFormState } from "../actions";
 import type { MixerRow } from "@/lib/mixer/getters";
 
@@ -20,7 +21,7 @@ function computeFeasibility(
   tableCount: number,
   seatMin: number,
   seatMax: number,
-): { ok: boolean; label: string } {
+): { ok: boolean; label: string; tables?: number[] } {
   if (n < 2) return { ok: false, label: "Potrzeba co najmniej 2 aktywnych uczestników." };
   if (tableCount < 1 || seatMin < 2 || seatMax < seatMin)
     return { ok: false, label: "Sprawdź wartości parametrów." };
@@ -39,7 +40,8 @@ function computeFeasibility(
     rem > 0
       ? `${rem}×${base + 1} + ${t - rem}×${base}`
       : `${t}×${base}`;
-  return { ok: true, label: `OK — ${sizes} os./stół (${t} stoliki aktywne)` };
+  const tables = Array.from({ length: t }, (_, i) => (i < rem ? base + 1 : base));
+  return { ok: true, label: `OK — ${sizes} os./stół (${t} stoliki aktywne)`, tables };
 }
 
 const IDLE: MixerFormState = { status: "idle" };
@@ -63,109 +65,133 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
   );
 
   return (
-    <form action={action} className="flex flex-col gap-5" aria-disabled={isLive}>
+    <form action={action} className="flex flex-col gap-4" aria-disabled={isLive}>
       {/* Feasibility hint */}
       <div
-        className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm ${
+        className={`flex flex-col gap-3 rounded-2xl border p-4 text-sm ${
           feasibility.ok
             ? "border-green-200 bg-green-50 text-green-800 dark:border-green-800/40 dark:bg-green-950/30 dark:text-green-300"
             : "border-yellow-200 bg-yellow-50 text-yellow-800 dark:border-yellow-800/40 dark:bg-yellow-950/30 dark:text-yellow-300"
         }`}
       >
-        {feasibility.ok ? (
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-        ) : (
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+        <div className="flex items-start gap-2">
+          {feasibility.ok ? (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          )}
+          <span>
+            <span className="font-medium">{activeCount} aktywnych uczestników — </span>
+            {feasibility.label}
+          </span>
+        </div>
+        {feasibility.tables && feasibility.tables.length <= 40 && (
+          <ul className="flex flex-wrap gap-1.5 pl-6" aria-label="Podgląd stolików">
+            {feasibility.tables.map((size, i) => (
+              <li
+                key={i}
+                title={`Stół ${i + 1}: ${size} os.`}
+                className="flex size-9 flex-col items-center justify-center rounded-full border border-green-300 bg-white text-[10px] leading-none font-semibold tabular-nums text-green-800 dark:border-green-800 dark:bg-green-950/50 dark:text-green-200"
+              >
+                {size}
+                <span className="font-normal opacity-70">os.</span>
+              </li>
+            ))}
+          </ul>
         )}
-        <span>
-          <span className="font-medium">{activeCount} aktywnych uczestników — </span>
-          {feasibility.label}
-        </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-tc`}>Liczba stolików</Label>
-          <Input
-            id={`${id}-tc`}
-            name="table_count"
-            type="number"
-            min={1}
-            value={tableCount}
-            onChange={(e) => setTableCount(e.target.value)}
-            disabled={isLive}
-          />
+      <FormCard title="Stoliki">
+        <div className="grid grid-cols-3 items-end gap-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-tc`}>Liczba stolików</Label>
+            <Input
+              id={`${id}-tc`}
+              name="table_count"
+              type="number"
+              min={1}
+              value={tableCount}
+              onChange={(e) => setTableCount(e.target.value)}
+              disabled={isLive}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-sm`}>Min os. / stół</Label>
+            <Input
+              id={`${id}-sm`}
+              name="seat_min"
+              type="number"
+              min={2}
+              value={seatMin}
+              onChange={(e) => setSeatMin(e.target.value)}
+              disabled={isLive}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-sx`}>Max os. / stół</Label>
+            <Input
+              id={`${id}-sx`}
+              name="seat_max"
+              type="number"
+              min={2}
+              value={seatMax}
+              onChange={(e) => setSeatMax(e.target.value)}
+              disabled={isLive}
+            />
+          </div>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-sm`}>Min os. / stół</Label>
-          <Input
-            id={`${id}-sm`}
-            name="seat_min"
-            type="number"
-            min={2}
-            value={seatMin}
-            onChange={(e) => setSeatMin(e.target.value)}
-            disabled={isLive}
-          />
+      </FormCard>
+
+      <FormCard title="Rundy i przerwa">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-rc`}>Liczba rund</Label>
+            <Input
+              id={`${id}-rc`}
+              name="rounds_count"
+              type="number"
+              min={1}
+              defaultValue={mixer.rounds_count}
+              disabled={isLive}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-rm`}>Czas rundy (min)</Label>
+            <Input
+              id={`${id}-rm`}
+              name="round_minutes"
+              type="number"
+              min={1}
+              defaultValue={mixer.round_minutes}
+              disabled={isLive}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-br`}>Przerwa po rundzie</Label>
+            <Input
+              id={`${id}-br`}
+              name="break_after_round"
+              type="number"
+              min={1}
+              placeholder="brak"
+              defaultValue={mixer.break_after_round ?? ""}
+              disabled={isLive}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-bm`}>Czas przerwy (min)</Label>
+            <Input
+              id={`${id}-bm`}
+              name="break_minutes"
+              type="number"
+              min={0}
+              defaultValue={mixer.break_minutes}
+              disabled={isLive}
+            />
+          </div>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-sx`}>Max os. / stół</Label>
-          <Input
-            id={`${id}-sx`}
-            name="seat_max"
-            type="number"
-            min={2}
-            value={seatMax}
-            onChange={(e) => setSeatMax(e.target.value)}
-            disabled={isLive}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-rc`}>Liczba rund</Label>
-          <Input
-            id={`${id}-rc`}
-            name="rounds_count"
-            type="number"
-            min={1}
-            defaultValue={mixer.rounds_count}
-            disabled={isLive}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-rm`}>Czas rundy (min)</Label>
-          <Input
-            id={`${id}-rm`}
-            name="round_minutes"
-            type="number"
-            min={1}
-            defaultValue={mixer.round_minutes}
-            disabled={isLive}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${id}-bm`}>Czas przerwy (min)</Label>
-          <Input
-            id={`${id}-bm`}
-            name="break_minutes"
-            type="number"
-            min={0}
-            defaultValue={mixer.break_minutes}
-            disabled={isLive}
-          />
-        </div>
-        <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
-          <Label htmlFor={`${id}-br`}>Przerwa po rundzie</Label>
-          <Input
-            id={`${id}-br`}
-            name="break_after_round"
-            type="number"
-            min={1}
-            placeholder="brak"
-            defaultValue={mixer.break_after_round ?? ""}
-            disabled={isLive}
-          />
-        </div>
-      </div>
+        <p className="text-xs text-muted-foreground">Puste pole „Przerwa po rundzie” oznacza mixer bez przerwy.</p>
+      </FormCard>
 
       {state.status === "error" && (
         <p className="text-sm text-destructive">{state.message}</p>

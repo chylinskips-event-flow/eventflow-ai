@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { UserCheck, UserX, Clock, Plus, Search } from "lucide-react";
+import { UserCheck, UserX, Clock, Plus, Search, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { EmptyList } from "@/components/admin-section";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -43,10 +44,21 @@ type Props = {
 };
 
 const STATUS_CONFIG = {
-  active:  { label: "Aktywny",      variant: "success"  as const, icon: UserCheck },
-  absent:  { label: "Nieobecny",    variant: "warning"  as const, icon: Clock },
-  dropped: { label: "Zrezygnował",  variant: "outline"  as const, icon: UserX },
+  active:  { label: "Aktywny",     pill: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300", dot: "bg-emerald-500" },
+  absent:  { label: "Nieobecny",   pill: "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300", dot: "bg-amber-500" },
+  dropped: { label: "Zrezygnował", pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
 };
+
+function initialsOf(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "?"
+  );
+}
 
 export function ParticipantsPanel({
   eventId,
@@ -132,16 +144,19 @@ export function ParticipantsPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{activeCount}</span> aktywnych
-          {" / "}
-          <span className="font-medium text-foreground">{participants.length}</span> łącznie
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+            {activeCount} aktywnych
+          </span>
+          <span className="rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground">
+            {participants.length} łącznie
+          </span>
         </p>
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" variant="outline" disabled={isLive}>
-              <Plus className="size-4" />
+            <Button size="sm" disabled={isLive}>
+              <Plus className="size-4" aria-hidden="true" />
               Dodaj z listy
             </Button>
           </DialogTrigger>
@@ -217,18 +232,20 @@ export function ParticipantsPanel({
       )}
 
       {participants.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          Brak uczestników — dodaj ich z listy zarejestrowanych.
-        </div>
+        <EmptyList
+          icon={Users}
+          title="Brak uczestników — dodaj ich z listy zarejestrowanych."
+          text="Do mixera trafiają zatwierdzeni uczestnicy wydarzenia. Potrzeba co najmniej 2 aktywnych osób, by wygenerować plan."
+        />
       ) : (
-        <div className="rounded-xl border overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border bg-card shadow-xs">
           <table className="w-full text-sm">
-            <thead className="border-b bg-muted/30">
-              <tr>
+            <thead className="border-b bg-muted/40">
+              <tr className="text-xs">
                 <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Uczestnik</th>
-                <th className="px-4 py-2.5 text-left font-medium text-muted-foreground hidden sm:table-cell">Firma</th>
-                <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">Status</th>
-                <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">Akcje</th>
+                <th className="hidden px-4 py-2.5 text-left font-medium text-muted-foreground sm:table-cell">Firma</th>
+                <th className="px-2 py-2.5 text-left font-medium text-muted-foreground sm:px-4">Status</th>
+                <th className="px-4 py-2.5 text-right font-medium text-muted-foreground"><span className="sr-only">Akcje</span></th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -237,15 +254,31 @@ export function ParticipantsPanel({
                 const loading = statusPending === p.id;
                 const isDropped = p.status === "dropped";
                 return (
-                  <tr key={p.id} className={isDropped ? "opacity-50" : "hover:bg-muted/20"}>
-                    <td className="px-4 py-2.5 font-medium">{p.display_name}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground hidden sm:table-cell">
+                  <tr key={p.id} className={isDropped ? "text-muted-foreground" : "hover:bg-muted/30"}>
+                    <td className="px-4 py-2">
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                            isDropped ? "bg-muted" : "bg-primary/10 text-primary",
+                          )}
+                          aria-hidden="true"
+                        >
+                          {initialsOf(p.display_name)}
+                        </span>
+                        <span className={cn("font-medium", isDropped && "line-through")}>{p.display_name}</span>
+                      </span>
+                    </td>
+                    <td className="hidden px-4 py-2 text-muted-foreground sm:table-cell">
                       {p.company ?? "—"}
                     </td>
-                    <td className="px-4 py-2.5">
-                      <Badge variant={cfg.variant}>{cfg.label}</Badge>
+                    <td className="px-2 py-2 sm:px-4">
+                      <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", cfg.pill)}>
+                        <span className={cn("size-1.5 rounded-full", cfg.dot)} aria-hidden="true" />
+                        {cfg.label}
+                      </span>
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-2 py-2 sm:px-4">
                       <div className="flex justify-end gap-1">
                         {/* Istniejące przyciski statusu (ukryte gdy canDrop i uczestnik dropped,
                             lub gdy stary drop zastąpiony nowym AlertDialog) */}
@@ -256,6 +289,7 @@ export function ParticipantsPanel({
                             disabled={loading || isLive}
                             onClick={() => handleStatus(p.id, "active")}
                             title={isLive ? "Zablokowane w trakcie biegu" : "Oznacz jako aktywny"}
+                            aria-label={`Oznacz jako aktywny: ${p.display_name}`}
                           >
                             <UserCheck className="size-3.5" />
                           </Button>
@@ -267,6 +301,7 @@ export function ParticipantsPanel({
                             disabled={loading || isLive}
                             onClick={() => handleStatus(p.id, "absent")}
                             title={isLive ? "Zablokowane w trakcie biegu" : "Oznacz jako nieobecny"}
+                            aria-label={`Oznacz jako nieobecny: ${p.display_name}`}
                           >
                             <Clock className="size-3.5" />
                           </Button>
@@ -280,6 +315,7 @@ export function ParticipantsPanel({
                             onClick={() => handleStatus(p.id, "dropped")}
                             className="text-destructive hover:text-destructive"
                             title={isLive ? "Zablokowane w trakcie biegu" : "Usuń z mixera"}
+                            aria-label={`Usuń z mixera: ${p.display_name}`}
                           >
                             <UserX className="size-3.5" />
                           </Button>
@@ -299,6 +335,7 @@ export function ParticipantsPanel({
                                 onClick={() => setDropConfirmId(p.id)}
                                 className="text-destructive hover:text-destructive"
                                 title="Oznacz jako zrezygnowany"
+                                aria-label={`Oznacz jako zrezygnowany: ${p.display_name}`}
                               >
                                 <UserX className="size-3.5" />
                               </Button>
@@ -308,7 +345,7 @@ export function ParticipantsPanel({
                                 <AlertDialogTitle>Oznaczyć jako zrezygnowany?</AlertDialogTitle>
                                 <AlertDialogDescription>
                                   {p.display_name} zostanie oznaczony jako zrezygnowany. Nie pojawi się w przeliczonych rundach.
-                                  Możesz przywrócić go przyciskiem „Przywróć".
+                                  Możesz przywrócić go przyciskiem „Przywróć”.
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
@@ -333,6 +370,7 @@ export function ParticipantsPanel({
                             disabled={loading}
                             onClick={() => handleUndrop(p.id)}
                             title="Przywróć uczestnika"
+                            aria-label={`Przywróć uczestnika: ${p.display_name}`}
                           >
                             <UserCheck className="size-3.5" />
                           </Button>

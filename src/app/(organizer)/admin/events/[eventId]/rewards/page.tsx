@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { Gift } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Gift, PackageCheck, PackageX, Plus } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyList, StatTile } from "@/components/admin-section";
 import { RewardFormDialog, type RewardForEdit } from "./reward-form-dialog";
 import { RewardCard } from "./reward-card";
 import { RedeemSection } from "./redeem-section";
@@ -86,34 +87,54 @@ export default async function RewardsPage({
     points: number;
   }[];
 
+  const lowStock = rewards.filter((r) => r.stock !== null && r.stock <= 3).length;
+
   return (
     <PageShell
       icon={Gift}
       title="Nagrody"
-      description={
-        <>
-          Nagrody, które uczestnicy odbierają za zebrane punkty.
-          {!event.gamification_enabled && (
-            <span className="mt-2 block font-medium text-yellow-700 dark:text-yellow-400">
-              Grywalizacja wyłączona — nagrody nie są widoczne dla uczestników.
-            </span>
-          )}
-        </>
-      }
+      description="Nagrody, które uczestnicy odbierają za zebrane punkty."
       actions={
         <RewardFormDialog
           eventId={eventId}
-          trigger={<Button>Dodaj nagrodę</Button>}
+          trigger={
+            <Button>
+              <Plus className="size-4" aria-hidden="true" />
+              Dodaj nagrodę
+            </Button>
+          }
         />
       }
     >
+      {!event.gamification_enabled && (
+        <div
+          role="note"
+          className="flex flex-wrap items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 basis-56">
+            Grywalizacja wyłączona — nagrody nie są widoczne dla uczestników. Włącz ją w Ustawieniach wydarzenia.
+          </p>
+          <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
+            <Link href={`/admin/events/${eventId}`}>Ustawienia</Link>
+          </Button>
+        </div>
+      )}
+
+      {rewards.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <StatTile icon={Gift} label="Nagrody w katalogu" value={rewards.length} />
+          <StatTile icon={PackageCheck} label="Wydane nagrody" value={redemptions.length} />
+          <StatTile icon={PackageX} label="Kończą się" value={lowStock} hint="3 szt. lub mniej" />
+        </div>
+      )}
 
       {rewards.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            Nie zdefiniowano jeszcze żadnych nagród.
-          </CardContent>
-        </Card>
+        <EmptyList
+          icon={Gift}
+          title="Nie zdefiniowano jeszcze żadnych nagród."
+          text="Dodaj nagrody z progiem punktowym — uczestnicy zobaczą je w swoim panelu, a Ty wydasz je tutaj albo skanując kod QR."
+        />
       ) : (
         <div className="flex flex-col gap-2">
           {rewards.map((r) => (
