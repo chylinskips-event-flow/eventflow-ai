@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Package, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   CATALOG_DESCRIPTION_MAX_LENGTH,
   CATALOG_NAME_MAX_LENGTH,
@@ -18,7 +18,7 @@ import {
 import { partnerTierLabel } from "@/lib/partner-options";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyList, FormCard, SectionIntro } from "@/components/admin-section";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DateTimePicker } from "@/components/ui/datetime-picker";
 import { Input } from "@/components/ui/input";
@@ -50,34 +50,34 @@ export function LogisticsSettingsCard({ eventId, settings }: { eventId: string; 
   }, idle);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Termin, godziny i rozładunek</CardTitle>
-        <CardDescription>
-          Po terminie partner widzi wniosek tylko do odczytu i może jedynie poprosić o zmianę. Okna montażu
-          i demontażu to dni i godziny, w których partner wybiera swój przedział (z listy, co ustawiony krok).
-          Bez okna partner podaje tylko orientacyjne godziny. Godziny w strefie wydarzenia.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form action={formAction} className="flex flex-col gap-5">
-          <fieldset disabled={isPending} className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="request_deadline">Termin składania wniosków</Label>
-              <div className="flex items-center gap-1">
-                <DateTimePicker id="request_deadline" name="request_deadline" value={deadline} onChange={setDeadline} />
-                {deadline && (
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label="Wyczyść termin" onClick={() => setDeadline("")}>
-                    <X />
-                  </Button>
-                )}
-              </div>
+    <section className="flex flex-col gap-4">
+      <h2 className="sr-only">Termin, godziny i rozładunek</h2>
+      <SectionIntro>
+        Po terminie partner widzi wniosek tylko do odczytu i może jedynie poprosić o zmianę. Okna montażu
+        i demontażu to dni i godziny, w których partner wybiera swój przedział (z listy, co ustawiony krok).
+        Bez okna partner podaje tylko orientacyjne godziny. Godziny w strefie wydarzenia.
+      </SectionIntro>
+      <form action={formAction} className="flex flex-col gap-4">
+        <fieldset disabled={isPending} className="flex flex-col gap-4">
+          <FormCard title="Termin składania wniosków">
+            <div className="flex items-center gap-1">
+              <Label htmlFor="request_deadline" className="sr-only">Termin składania wniosków</Label>
+              <DateTimePicker id="request_deadline" name="request_deadline" value={deadline} onChange={setDeadline} />
+              {deadline && (
+                <Button type="button" size="icon-sm" variant="ghost" aria-label="Wyczyść termin" onClick={() => setDeadline("")}>
+                  <X />
+                </Button>
+              )}
             </div>
+            {!deadline && <p className="text-xs text-muted-foreground">Bez terminu partnerzy mogą zmieniać wnioski do końca.</p>}
+          </FormCard>
 
-            <WindowsEditor prefix="setup" label="Okna montażu" initial={settings.setup_windows} />
-            <WindowsEditor prefix="teardown" label="Okna demontażu" initial={settings.teardown_windows} />
-
-            <div className="flex flex-col gap-2 sm:max-w-56">
+          <FormCard title="Godziny montażu i demontażu">
+            <div className="flex flex-col gap-4">
+              <WindowsEditor prefix="setup" label="Okna montażu" initial={settings.setup_windows} />
+              <WindowsEditor prefix="teardown" label="Okna demontażu" initial={settings.teardown_windows} />
+            </div>
+            <div className="flex flex-col gap-2 border-t pt-3 sm:max-w-56">
               <Label htmlFor="slot_step_minutes">Krok wyboru godzin</Label>
               <input type="hidden" name="slot_step_minutes" value={step} />
               <Select value={step} onValueChange={setStep}>
@@ -93,31 +93,33 @@ export function LogisticsSettingsCard({ eventId, settings }: { eventId: string; 
                 </SelectContent>
               </Select>
             </div>
+          </FormCard>
 
-            <div className="flex items-start gap-2">
+          <FormCard title="Rozładunek">
+            <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
               <Checkbox
                 id="require_vehicle_plate"
                 name="require_vehicle_plate"
                 checked={requirePlate}
                 onCheckedChange={(v) => setRequirePlate(v === true)}
               />
-              <Label htmlFor="require_vehicle_plate" className="font-normal leading-snug">
+              <Label htmlFor="require_vehicle_plate" className="flex-col items-start gap-0.5 font-normal leading-snug">
                 Wymagaj numeru rejestracyjnego przy rozładunku
                 <span className="block text-xs text-muted-foreground">
                   Numer widzisz tylko Ty i dany partner (lista stoisk, CSV, wydruk dla ochrony).
                 </span>
               </Label>
             </div>
-          </fieldset>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={isPending}>
-              {isPending ? "Zapisywanie…" : "Zapisz"}
-            </Button>
-            {state.status === "error" && state.message && <p className="text-sm text-destructive">{state.message}</p>}
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+          </FormCard>
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={isPending}>
+            {isPending ? "Zapisywanie…" : "Zapisz"}
+          </Button>
+          {state.status === "error" && state.message && <p className="text-sm text-destructive">{state.message}</p>}
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -132,10 +134,12 @@ function WindowsEditor({ prefix, label, initial }: { prefix: "setup" | "teardown
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium">{label}</p>
-      {rows.length === 0 && <p className="text-xs text-muted-foreground">Brak okna — partner poda orientacyjne godziny.</p>}
+      {rows.length === 0 && (
+        <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">Brak okna — partner poda orientacyjne godziny.</p>
+      )}
       {rows.map((r) => (
-        <div key={r.key} className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-col gap-1">
+        <div key={r.key} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-xl bg-muted/40 p-2 sm:flex sm:flex-wrap">
+          <div className="col-span-3 flex flex-col gap-1">
             <Label htmlFor={`${prefix}-date-${r.key}`} className="text-xs text-muted-foreground">Dzień</Label>
             <Input
               id={`${prefix}-date-${r.key}`}
@@ -143,7 +147,7 @@ function WindowsEditor({ prefix, label, initial }: { prefix: "setup" | "teardown
               type="date"
               value={r.date}
               onChange={(e) => update(r.key, { date: e.target.value })}
-              className="w-40"
+              className="w-full bg-background sm:w-40"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -155,7 +159,7 @@ function WindowsEditor({ prefix, label, initial }: { prefix: "setup" | "teardown
               step={900}
               value={r.from}
               onChange={(e) => update(r.key, { from: e.target.value })}
-              className="w-28"
+              className="w-full bg-background sm:w-32"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -167,7 +171,7 @@ function WindowsEditor({ prefix, label, initial }: { prefix: "setup" | "teardown
               step={900}
               value={r.to}
               onChange={(e) => update(r.key, { to: e.target.value })}
-              className="w-28"
+              className="w-full bg-background sm:w-32"
             />
           </div>
           <Button
@@ -206,31 +210,30 @@ export function CatalogCard({ eventId, catalog }: { eventId: string; catalog: Ca
   const [adding, setAdding] = useState(false);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Katalog pozycji</CardTitle>
-        <CardDescription>
-          Pozycje, które partner może zamówić na stoisko. Limit w pakiecie to liczba sztuk wliczona dla danego
-          poziomu — powyżej limitu wniosek jest możliwy, ale oznaczony „ponad pakiet”. Puste pole = bez limitu.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {catalog.length > 0 && (
-          <ul className="flex flex-col divide-y rounded-lg border">
-            {catalog.map((c) => (
-              <CatalogRow key={c.id} eventId={eventId} item={c} />
-            ))}
-          </ul>
-        )}
-        {adding ? (
-          <CatalogForm eventId={eventId} item={null} onDone={() => setAdding(false)} />
-        ) : (
-          <Button variant="outline" size="sm" className="w-fit" onClick={() => setAdding(true)}>
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Katalog pozycji</h2>
+        {!adding && (
+          <Button size="sm" onClick={() => setAdding(true)}>
             <Plus /> Dodaj pozycję
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+      <SectionIntro className="-mt-1">
+        Pozycje, które partner może zamówić na stoisko. Limit w pakiecie to liczba sztuk wliczona dla danego
+        poziomu — powyżej limitu wniosek jest możliwy, ale oznaczony „ponad pakiet”. Puste pole = bez limitu.
+      </SectionIntro>
+      {adding && <CatalogForm eventId={eventId} item={null} onDone={() => setAdding(false)} />}
+      {catalog.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {catalog.map((c) => (
+            <CatalogRow key={c.id} eventId={eventId} item={c} />
+          ))}
+        </ul>
+      ) : (
+        !adding && <EmptyList icon={Package} title="Katalog jest pusty." text="Dodaj pierwszą pozycję, np. stół, krzesło albo gniazdo prądu." />
+      )}
+    </section>
   );
 }
 
@@ -241,14 +244,17 @@ function CatalogRow({ eventId, item }: { eventId: string; item: CatalogItem }) {
 
   if (editing) {
     return (
-      <li className="p-3">
+      <li>
         <CatalogForm eventId={eventId} item={item} onDone={() => setEditing(false)} />
       </li>
     );
   }
 
   return (
-    <li className="flex items-start gap-3 p-3 text-sm">
+    <li className={`flex items-start gap-3 rounded-2xl border bg-card p-3 text-sm shadow-xs ${item.active ? "" : "opacity-70"}`}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Package className="size-5" aria-hidden="true" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="font-medium">
           {item.name} <span className="font-normal text-muted-foreground">({item.unit})</span>
@@ -259,11 +265,17 @@ function CatalogRow({ eventId, item }: { eventId: string; item: CatalogItem }) {
           )}
         </p>
         {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
-        {limits.length > 0 && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            W pakiecie: {limits.map((t) => `${partnerTierLabel(t)} ${item.included_by_tier[t]}`).join(" · ")}
-          </p>
-        )}
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {limits.length > 0 ? (
+            limits.map((t) => (
+              <span key={t} className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                {partnerTierLabel(t)}: <span className="font-medium text-foreground tabular-nums">{item.included_by_tier[t]}</span> w pakiecie
+              </span>
+            ))
+          ) : (
+            <span className="text-xs text-muted-foreground">Bez limitów w pakiecie</span>
+          )}
+        </div>
       </div>
       <Button size="icon-sm" variant="ghost" aria-label={`Edytuj: ${item.name}`} onClick={() => setEditing(true)}>
         <Pencil />
@@ -273,6 +285,7 @@ function CatalogRow({ eventId, item }: { eventId: string; item: CatalogItem }) {
         variant="ghost"
         disabled={isPending}
         aria-label={`Usuń: ${item.name}`}
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         onClick={() => {
           if (!window.confirm(`Usunąć pozycję „${item.name}”?`)) return;
           startTransition(async () => {
@@ -301,7 +314,7 @@ function CatalogForm({ eventId, item, onDone }: { eventId: string; item: Catalog
   const id = item?.id ?? "new";
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3">
+    <form action={formAction} className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-card p-3 shadow-xs sm:p-4">
       <fieldset disabled={isPending} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
           <div className="flex flex-col gap-1.5">
