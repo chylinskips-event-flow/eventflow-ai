@@ -41,10 +41,10 @@ export function SpeakerPhotoUpload({
     <form
       action={formAction}
       onSubmit={handleSubmit}
-      encType="multipart/form-data"
-      className="flex flex-col gap-2 border-t pt-4"
+      className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3"
     >
-      <Label htmlFor="photo">Zdjęcie</Label>
+      <Label htmlFor="photo">Zdjęcie prelegenta</Label>
+      <p className="text-xs text-muted-foreground">JPG, PNG lub WebP. Zastąpi obecne zdjęcie.</p>
       <div className="flex flex-wrap items-center gap-2">
         <FileInput
           id="photo"
