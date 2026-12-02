@@ -28,6 +28,8 @@ interface ReceptionPanelProps {
   badgeLabelAction?: (attendeeId: string) => Promise<BadgeLabelResult>;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka; domyślnie "top-0" */
   stickyTopClass?: string;
+  /** Tło przyklejonego nagłówka — takie jak tło strony (panel organizatora ma lekko przyciemnione). */
+  stickyBgClass?: string;
   /** Opcjonalny slot na kompaktową sekcję linku recepcji (tylko w panelu organizatora) */
   receptionLinkSlot?: React.ReactNode;
 }
@@ -45,6 +47,7 @@ export function ReceptionPanel({
   undoCheckInAction,
   badgeLabelAction,
   stickyTopClass = "top-0",
+  stickyBgClass = "bg-background",
   receptionLinkSlot,
 }: ReceptionPanelProps) {
   const [search, setSearch] = useState("");
@@ -108,101 +111,120 @@ export function ReceptionPanel({
     [checkInByQrAction],
   );
 
+  const absent = total - checkedIn;
+
   return (
     <div>
       {/* ── Przyklejony nagłówek: licznik + akcje + szukajka + filtr ── */}
       <div
-        className={`sticky ${stickyTopClass} z-10 bg-background`}
-        style={{ boxShadow: "0 1px 0 hsl(var(--border))" }}
+        className={`sticky ${stickyTopClass} ${stickyBgClass} z-10 flex flex-col gap-3 px-4 pt-3 pb-3`}
       >
-        {/* Rząd 1: licznik + przyciski akcji */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-2">
-          {/* Licznik */}
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-2xl font-bold tabular-nums leading-none">
-              {checkedIn}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              / {total} przyszło
-            </span>
-          </div>
+        <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-sm">
+          {/* Rząd 1: licznik + przyciski akcji */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-3xl font-bold tabular-nums leading-none tracking-tight">
+                  {checkedIn}
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  / {total} przyszło
+                </span>
+              </div>
+              {total > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-emerald-700 dark:text-emerald-400">{progressPct}%</span>
+                  {" · "}
+                  {absent === 0 ? "wszyscy na miejscu" : `czeka jeszcze ${absent}`}
+                </p>
+              )}
+            </div>
 
-          {/* Przyciski wpychane do prawej */}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setScannerOpen(true)}
-              disabled={linkInactive}
-            >
-              <QrCode className="mr-1.5 size-4" />
-              Skanuj QR
-            </Button>
-            {receptionLinkSlot}
-          </div>
-        </div>
-
-        {linkInactive && (
-          <div
-            role="alert"
-            className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold">{RECEPTION_LINK_INACTIVE_TITLE}</p>
-              <p className="text-xs">{RECEPTION_LINK_INACTIVE_MESSAGE}</p>
+            {/* Akcje: na telefonie pełna szerokość, od sm po prawej */}
+            <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+              <Button
+                onClick={() => setScannerOpen(true)}
+                disabled={linkInactive}
+                className="flex-1 sm:flex-none"
+              >
+                <QrCode className="size-4" />
+                Skanuj QR
+              </Button>
+              {receptionLinkSlot}
             </div>
           </div>
-        )}
-        {!linkInactive && actionError && (
-          <p role="alert" className="mx-4 mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
-            {actionError}
-          </p>
-        )}
 
-        {/* Pasek postępu */}
-        {total > 0 && (
-          <div className="mx-4 mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
+          {/* Pasek postępu */}
+          {total > 0 && (
             <div
-              className="h-full rounded-full bg-green-500 transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        )}
+              className="h-2 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Zameldowani"
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={checkedIn}
+            >
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
 
-        {/* Rząd 2: szukajka */}
-        <div className="relative mx-4 mb-2">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Szukaj po nazwisku…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+          {linkInactive && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-800"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <div>
+                <p className="text-sm font-semibold">{RECEPTION_LINK_INACTIVE_TITLE}</p>
+                <p className="text-xs">{RECEPTION_LINK_INACTIVE_MESSAGE}</p>
+              </div>
+            </div>
+          )}
+          {!linkInactive && actionError && (
+            <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+              {actionError}
+            </p>
+          )}
         </div>
 
-        {/* Rząd 3: filtr */}
-        <div className="flex gap-1 px-4 pb-3">
-          {FILTER_BTNS.map((btn) => (
-            <button
-              key={btn.value}
-              onClick={() => setFilter(btn.value)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                filter === btn.value
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
+        {/* Rząd 2: szukajka + filtr */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Szukaj po nazwisku…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 rounded-xl bg-card pl-9"
+            />
+          </div>
+          <div className="inline-flex shrink-0 rounded-xl border bg-card p-1" role="group" aria-label="Filtr listy">
+            {FILTER_BTNS.map((btn) => (
+              <button
+                key={btn.value}
+                type="button"
+                onClick={() => setFilter(btn.value)}
+                aria-pressed={filter === btn.value}
+                className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                  filter === btn.value
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* ── Lista uczestników (przewija się razem ze stroną) ── */}
-      <div className="flex flex-col gap-1 px-4 py-3">
+      <div className="flex flex-col gap-1.5 px-4 pt-1 pb-4">
         {filtered.length === 0 && (
-          <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed py-10 text-muted-foreground">
             <Users className="size-8 opacity-40" />
             <p className="text-sm">Brak wyników</p>
           </div>
@@ -211,27 +233,44 @@ export function ReceptionPanel({
           const name =
             [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
           const isBusy = busyId === a.id && pending;
+          const present = a.checked_in_at !== null;
+          const initials =
+            [a.first_name, a.last_name]
+              .map((part) => part?.trim()[0] ?? "")
+              .join("")
+              .toUpperCase() || "?";
           return (
             <div
               key={a.id}
-              className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
+              className={`flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 transition-colors sm:px-4 ${
+                present ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20" : ""
+              }`}
             >
+              <span
+                aria-hidden="true"
+                className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                  present
+                    ? "bg-emerald-500 text-white"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {present ? <Check className="size-4" /> : initials}
+              </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{name}</p>
-                {a.company && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {a.company}
-                  </p>
-                )}
-                {a.checked_in_at && (
-                  <p className="text-xs text-green-600">
-                    <Check className="mr-0.5 inline size-3" />
-                    {new Date(a.checked_in_at).toLocaleTimeString("pl-PL", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </p>
-                )}
+                <p className="truncate text-xs text-muted-foreground">
+                  {a.checked_in_at ? (
+                    <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                      Na miejscu od{" "}
+                      {new Date(a.checked_in_at).toLocaleTimeString("pl-PL", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  ) : null}
+                  {a.checked_in_at && a.company ? " · " : null}
+                  {a.company}
+                </p>
               </div>
               {badgeLabelAction && (
                 <Button
@@ -245,7 +284,7 @@ export function ReceptionPanel({
                   <Printer className="size-4" />
                 </Button>
               )}
-              {a.checked_in_at ? (
+              {present ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -254,17 +293,17 @@ export function ReceptionPanel({
                   className="shrink-0 text-muted-foreground"
                   aria-label="Cofnij zameldowanie"
                 >
-                  <Undo2 className="mr-1.5 size-4" />
-                  Cofnij
+                  <Undo2 className="size-4" />
+                  <span className="max-sm:sr-only">Cofnij</span>
                 </Button>
               ) : (
                 <Button
                   size="sm"
                   onClick={() => handleCheckIn(a.id)}
                   disabled={isBusy || linkInactive}
-                  className="shrink-0 bg-green-600 text-white hover:bg-green-700"
+                  className="shrink-0 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700"
                 >
-                  <Check className="mr-1.5 size-4" />
+                  <Check className="size-4" />
                   Zamelduj
                 </Button>
               )}

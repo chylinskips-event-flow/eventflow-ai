@@ -45,7 +45,7 @@ export default async function ReceptionPage({
       title="Recepcja"
       description="Wpuszczanie na wydarzenie: skan kodu QR z biletu albo wyszukanie po nazwisku."
     >
-      <div className="sm:-mx-6">
+      <div className="-mx-4">
         <ReceptionPanel
           attendees={attendees}
           checkInByQrAction={checkInByQr}
@@ -53,6 +53,7 @@ export default async function ReceptionPage({
           undoCheckInAction={undoCheckIn}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-14"
+          stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
           receptionLinkSlot={
             <ReceptionTokenSection
               compact

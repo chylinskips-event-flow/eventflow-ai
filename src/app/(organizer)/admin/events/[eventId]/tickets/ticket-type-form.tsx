@@ -258,7 +258,7 @@ export function EditTicketTypeButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8">
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`Edytuj typ biletu: ${ticket.name}`}>
           <Pencil className="size-3.5" />
         </Button>
       </DialogTrigger>

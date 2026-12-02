@@ -62,29 +62,29 @@ export function ReceptionTokenSection({
       return (
         <Button
           variant="outline"
-          size="sm"
           onClick={handleGenerate}
           disabled={pending}
           title="Generuj link dla obsługi recepcji"
+          className="flex-1 sm:flex-none"
         >
-          <Link2 className="mr-1.5 size-4" />
+          <Link2 className="size-4" />
           {pending ? "…" : "Link recepcji"}
         </Button>
       );
     }
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex flex-1 items-center gap-1 sm:flex-none">
         <Button
           variant="outline"
-          size="sm"
           onClick={handleCopy}
           disabled={pending}
           title={receptionUrl}
+          className="flex-1 sm:flex-none"
         >
           {copied ? (
-            <Check className="mr-1.5 size-4 text-green-600" />
+            <Check className="size-4 text-green-600" />
           ) : (
-            <Copy className="mr-1.5 size-4" />
+            <Copy className="size-4" />
           )}
           {copied ? "Skopiowano" : "Kopiuj link"}
         </Button>
@@ -94,7 +94,8 @@ export function ReceptionTokenSection({
           onClick={handleGenerate}
           disabled={pending}
           title="Generuj nowy link (unieważnia stary)"
-          className="size-8 text-muted-foreground"
+          aria-label="Generuj nowy link recepcji"
+          className="text-muted-foreground"
         >
           <RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} />
         </Button>
@@ -104,7 +105,8 @@ export function ReceptionTokenSection({
           onClick={handleRevoke}
           disabled={pending}
           title="Odwołaj link recepcji"
-          className="size-8 text-destructive hover:text-destructive"
+          aria-label="Odwołaj link recepcji"
+          className="text-destructive hover:text-destructive"
         >
           <ShieldOff className="size-4" />
         </Button>
