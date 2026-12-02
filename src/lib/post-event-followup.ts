@@ -30,7 +30,7 @@ export async function runPostEventFollowup(now: number = Date.now()): Promise<Fo
 
   const { data: candidates } = await supabase
     .from("events")
-    .select("id, name, organization_id")
+    .select("id, name, organization_id, primary_color")
     .in("status", [...FOLLOWUP_STATUSES])
     .is("deleted_at", null)
     .is("followup_sent_at", null)
@@ -75,6 +75,7 @@ export async function runPostEventFollowup(now: number = Date.now()): Promise<Fo
           firstName: recipient.first_name,
           eventName: event.name,
           contacts: recipient.contacts,
+          primaryColor: event.primary_color,
         });
         emailsSent += 1;
       } catch (error) {

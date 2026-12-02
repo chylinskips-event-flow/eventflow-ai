@@ -1,70 +1,52 @@
 import type { FollowupContact } from "@/lib/contact-requests";
 import { sendAppEmail } from "@/lib/email/send";
+import { emailList, emailText, emailTheme, escapeHtml, renderEmail, type EmailTheme } from "@/lib/email/layout";
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function contactRow(contact: FollowupContact): string {
-  const name =
-    [contact.first_name, contact.last_name].filter(Boolean).join(" ") ||
-    "Uczestnik";
+function contactRow(contact: FollowupContact, theme: EmailTheme): string {
+  const name = [contact.first_name, contact.last_name].filter(Boolean).join(" ") || "Uczestnik";
   const role = [contact.job_title, contact.company].filter(Boolean).join(" · ");
+  const block = "display: block; margin-top: 2px; font-size: 13px; line-height: 19px;";
 
-  // Każdy fragment w osobnym bloku — bez zależności od flexa, który w wielu
+  // Każdy fragment jako blok w jednej komórce tabeli — bez flexa, który w wielu
   // klientach pocztowych nie działa.
-  const parts: string[] = [
-    `<div style="font-size:15px;font-weight:600;color:#111827;">${escapeHtml(name)}</div>`,
-  ];
-  if (role) {
-    parts.push(
-      `<div style="color:#6b7280;font-size:13px;">${escapeHtml(role)}</div>`,
-    );
-  }
+  const parts: string[] = [`<strong style="font-size: 15px; color: #111827;">${escapeHtml(name)}</strong>`];
+  if (role) parts.push(`<span style="${block} color: #6b7280;">${escapeHtml(role)}</span>`);
   if (contact.email) {
     const safe = escapeHtml(contact.email);
-    parts.push(
-      `<div><a href="mailto:${safe}" style="color:#2563eb;font-size:13px;text-decoration:none;">${safe}</a></div>`,
-    );
+    parts.push(`<a href="mailto:${safe}" style="${block} color: ${theme.link}; text-decoration: none; font-weight: bold;">${safe}</a>`);
   }
   if (contact.note) {
-    parts.push(
-      `<div style="color:#6b7280;font-size:13px;font-style:italic;">„${escapeHtml(contact.note)}”</div>`,
-    );
+    parts.push(`<span style="${block} color: #6b7280; font-style: italic;">„${escapeHtml(contact.note)}”</span>`);
   }
-
-  return `<tr><td style="padding:12px 0;border-bottom:1px solid #e5e7eb;">
-    ${parts.join("")}
-  </td></tr>`;
+  return parts.join("");
 }
 
-function buildHtml(
-  firstName: string | null,
-  eventName: string,
-  contacts: FollowupContact[],
-): string {
-  const greeting = firstName ? `Cześć ${escapeHtml(firstName)},` : "Cześć,";
-  const rows = contacts.map(contactRow).join("");
-
-  return `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#111827;">
-    <p style="font-size:16px;">${greeting}</p>
-    <p style="font-size:14px;line-height:1.6;color:#374151;">
-      Dziękujemy za udział w wydarzeniu <strong>${escapeHtml(eventName)}</strong>!
-      Oto kontakty, które wymieniłeś podczas eventu — napisz do nich, póki
-      rozmowy są świeże.
-    </p>
-    <table style="width:100%;border-collapse:collapse;margin:16px 0;">
-      ${rows}
-    </table>
-    <p style="font-size:13px;color:#6b7280;line-height:1.6;">
-      Krótka wiadomość „miło było poznać" potrafi zamienić przypadkowe
-      spotkanie w trwałą znajomość. Powodzenia!
-    </p>
-  </div>`;
+export function buildPostEventFollowupEmail(params: {
+  firstName: string | null;
+  eventName: string;
+  contacts: FollowupContact[];
+  primaryColor?: string | null;
+}): { subject: string; html: string } {
+  const theme = emailTheme(params.primaryColor);
+  const event = escapeHtml(params.eventName);
+  const html = renderEmail({
+    title: event,
+    eyebrow: "Twoje kontakty z wydarzenia",
+    heading: params.firstName ? `Cześć, ${escapeHtml(params.firstName)}!` : "Cześć!",
+    theme,
+    contentHtml: [
+      emailText(
+        `Dziękujemy za udział w wydarzeniu <strong>${event}</strong>! Oto kontakty wymienione podczas wydarzenia — napisz do tych osób, póki rozmowy są świeże.`,
+      ),
+      emailList(params.contacts.map((c) => contactRow(c, theme))),
+      emailText("Krótka wiadomość „miło było poznać” potrafi zamienić przypadkowe spotkanie w trwałą znajomość. Powodzenia!", {
+        muted: true,
+        small: true,
+        margin: "0",
+      }),
+    ].join("\n      "),
+  });
+  return { subject: `Twoje kontakty z ${params.eventName}`, html };
 }
 
 /**
@@ -77,12 +59,8 @@ export async function sendPostEventFollowupEmail(params: {
   firstName: string | null;
   eventName: string;
   contacts: FollowupContact[];
+  primaryColor?: string | null;
 }) {
-  const { to, firstName, eventName, contacts } = params;
-
-  await sendAppEmail({
-    to,
-    subject: `Twoje kontakty z ${eventName}`,
-    html: buildHtml(firstName, eventName, contacts),
-  });
+  const { subject, html } = buildPostEventFollowupEmail(params);
+  await sendAppEmail({ to: params.to, subject, html });
 }

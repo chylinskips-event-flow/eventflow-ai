@@ -3,7 +3,7 @@ import type { Event } from "@/lib/events";
 import { getTemplate, applyVariables, applySubjectVariables } from "@/lib/message-templates";
 import { sendAppEmail } from "@/lib/email/send";
 import { buildEventApexUrl } from "@/lib/event-url";
-import { QR_CONTENT_ID } from "@/lib/email/attendee-layout";
+import { QR_CONTENT_ID, emailTheme } from "@/lib/email/layout";
 
 export async function sendAttendeeConfirmationEmail(params: {
   to: string;
@@ -35,7 +35,7 @@ export async function sendAttendeeConfirmationEmail(params: {
     margin: 2,
   });
 
-  const template = await getTemplate(event.id, templateType);
+  const template = await getTemplate(event.id, templateType, emailTheme(event.primary_color));
   const vars = { imię: firstName, nazwa_eventu: event.name, "link_dostępu": accessUrl };
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
@@ -55,7 +55,7 @@ export async function sendAttendeePendingApprovalEmail(params: {
 }) {
   const { to, firstName, event } = params;
 
-  const template = await getTemplate(event.id, "registration_pending");
+  const template = await getTemplate(event.id, "registration_pending", emailTheme(event.primary_color));
   const vars = { imię: firstName, nazwa_eventu: event.name, "link_dostępu": "" };
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
@@ -74,7 +74,7 @@ export async function sendAttendeeRejectedEmail(params: {
 }) {
   const { to, firstName, event } = params;
 
-  const template = await getTemplate(event.id, "registration_rejected");
+  const template = await getTemplate(event.id, "registration_rejected", emailTheme(event.primary_color));
   const vars = { imię: firstName, nazwa_eventu: event.name, "link_dostępu": "" };
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);

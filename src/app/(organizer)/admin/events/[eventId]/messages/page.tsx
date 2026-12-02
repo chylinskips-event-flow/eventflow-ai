@@ -8,6 +8,7 @@ import {
   type MessageTemplateType,
 } from "@/lib/message-templates";
 import { createClient } from "@/lib/supabase/server";
+import { emailTheme } from "@/lib/email/layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TemplateFormDialog } from "./template-form-dialog";
@@ -57,6 +58,8 @@ export default async function MessagesPage({
     .select("template_type, subject, body, body_mode, body_heading, body_main, body_footer")
     .eq("event_id", eventId);
 
+  const theme = emailTheme(event.primary_color);
+
   const customMap = new Map<string, TemplateRow>(
     (rows ?? []).map((r) => [
       r.template_type,
@@ -97,7 +100,7 @@ export default async function MessagesPage({
                 const currentBodyMain = custom?.body_main ?? def.body_main;
                 const currentBodyFooter = custom?.body_footer ?? def.body_footer;
                 const currentBody =
-                  custom?.body ?? buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer);
+                  custom?.body ?? buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme);
 
                 return (
                   <li

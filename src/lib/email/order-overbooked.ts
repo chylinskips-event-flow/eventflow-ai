@@ -1,6 +1,5 @@
-import { BRAND_NAME } from "@/lib/brand";
 import { sendAppEmail } from "@/lib/email/send";
-import { escapeHtml } from "@/lib/email/attendee-layout";
+import { emailDetails, emailNotice, emailText, escapeHtml, renderEmail } from "@/lib/email/layout";
 import { formatPrice } from "@/lib/tickets";
 
 // Do organizatora: płatność potwierdzona po wygaśnięciu rezerwacji, a pula była już wyczerpana,
@@ -29,18 +28,22 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo): { subject:
     info.reason === "attendee_limit"
       ? "zmień plan na wyższy i dodaj uczestnika ręcznie albo zwróć płatność w panelu Przelewy24"
       : "zwiększ pulę i wystaw bilet ręcznie albo zwróć płatność w panelu Przelewy24";
-  const html = `<div style="font-family: system-ui, sans-serif; max-width: 560px; line-height: 1.5;">
-  <h1 style="font-size: 20px;">Płatność bez wolnego miejsca — ${e(info.eventName)}</h1>
-  <p>Przelewy24 potwierdziły płatność za bilet, ale ${cause}. <strong>Bilet nie został wystawiony.</strong></p>
-  <ul>
-    <li>Kupujący: ${e(info.buyerName)} (${e(info.buyerEmail)})</li>
-    <li>Kwota: ${e(formatPrice(info.amount, info.currency))}</li>
-    <li>Numer transakcji Przelewy24: ${e(info.p24OrderId)}</li>
-    <li>Identyfikator sesji: ${e(info.sessionId)}</li>
-  </ul>
-  <p>Co zrobić: ${action} i poinformuj kupującego.</p>
-  <p style="font-size: 12px; color: #999;">Wiadomość z ${BRAND_NAME}.</p>
-</div>`;
+  const html = renderEmail({
+    title: e(info.eventName),
+    eyebrow: "Płatności",
+    heading: "Płatność bez wolnego miejsca",
+    contentHtml: [
+      emailText(`Przelewy24 potwierdziły płatność za bilet, ale ${cause}.`),
+      emailNotice("<strong>Bilet nie został wystawiony.</strong>", "warning"),
+      emailDetails([
+        ["Kupujący", `${e(info.buyerName)}<br><span style="color: #6b7280;">${e(info.buyerEmail)}</span>`],
+        ["Kwota", `<strong>${e(formatPrice(info.amount, info.currency))}</strong>`],
+        ["Numer transakcji Przelewy24", e(info.p24OrderId)],
+        ["Identyfikator sesji", e(info.sessionId)],
+      ]),
+      emailText(`<strong>Co zrobić:</strong> ${action} i poinformuj kupującego.`, { margin: "0" }),
+    ].join("\n      "),
+  });
   return { subject: `Płatność bez wolnego miejsca — ${info.eventName}`, html };
 }
 
