@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Check, Copy, ExternalLink, FileText, UserX, X } from "lucide-react";
+import { ArrowRight, Check, Copy, ExternalLink, FileText, Mail, Phone, UserRound, UserX, Users, X } from "lucide-react";
 import type { PartnerContact, PartnerMaterial, ProfileDraft } from "@/lib/partner-portal";
 import {
   ACCESS_STATUS_LABELS,
@@ -16,7 +16,7 @@ import {
 import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyList, FormCard, SectionIntro } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -108,62 +108,65 @@ export function AccessSection({
   const revoked = access.filter((a) => a.status === "revoked");
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Dostęp do panelu partnera</CardTitle>
-        <CardDescription>
-          Zaproś osobę z firmy partnera — dostanie e-mail z linkiem i zaloguje się bez hasła
-          (jednorazowy link na swój adres). Partner widzi tylko swój panel.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <section className="flex flex-col gap-4">
+      <h2 className="sr-only">Dostęp do panelu partnera</h2>
+      <SectionIntro>
+        Zaproś osobę z firmy partnera — dostanie e-mail z linkiem i zaloguje się bez hasła
+        (jednorazowy link na swój adres). Partner widzi tylko swój panel.
+      </SectionIntro>
+      <FormCard title="Zaproś osobę od partnera">
         <form key={formKey} action={formAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="flex flex-1 flex-col gap-2">
             <Label htmlFor="invite-email">E-mail osoby od partnera</Label>
             <Input id="invite-email" name="email" type="email" required placeholder="marketing@firma.pl" />
           </div>
           <Button type="submit" disabled={isPending}>
+            <Mail aria-hidden="true" />
             {isPending ? "Wysyłanie…" : "Zaproś"}
           </Button>
         </form>
         {state.message && (
           <div
             className={cn(
-              "flex flex-col gap-2 rounded-lg border p-3 text-sm",
-              state.status === "error" ? "border-destructive/40 text-destructive" : "bg-muted/40",
+              "flex flex-col gap-2 rounded-xl p-3 text-sm",
+              state.status === "error" ? "bg-destructive/10 text-destructive" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100",
             )}
           >
             <p>{state.message}</p>
             {state.inviteUrl && (
               <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded bg-background px-2 py-1 text-xs">{state.inviteUrl}</code>
+                <code className="break-all rounded-md bg-background px-2 py-1 text-xs text-foreground">{state.inviteUrl}</code>
                 <CopyButton value={state.inviteUrl} />
               </div>
             )}
           </div>
         )}
+      </FormCard>
 
-        {current.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nikt jeszcze nie ma dostępu.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {current.map((a) => (
-              <AccessRow key={a.id} eventId={eventId} partnerId={partnerId} access={a} timezone={timezone} />
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold">Osoby z dostępem</h3>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">{current.length}</span>
+      </div>
+      {current.length === 0 ? (
+        <EmptyList icon={Users} title="Nikt jeszcze nie ma dostępu." text="Zaproś pierwszą osobę formularzem powyżej." />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {current.map((a) => (
+            <AccessRow key={a.id} eventId={eventId} partnerId={partnerId} access={a} timezone={timezone} />
+          ))}
+        </ul>
+      )}
+      {revoked.length > 0 && (
+        <details className="rounded-xl bg-muted/40 px-3 py-2 text-sm">
+          <summary className="cursor-pointer text-muted-foreground">Unieważnione ({revoked.length})</summary>
+          <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
+            {revoked.map((a) => (
+              <li key={a.id} className="break-all line-through">{a.email}</li>
             ))}
           </ul>
-        )}
-        {revoked.length > 0 && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-muted-foreground">Unieważnione ({revoked.length})</summary>
-            <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
-              {revoked.map((a) => (
-                <li key={a.id} className="line-through">{a.email}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </CardContent>
-    </Card>
+        </details>
+      )}
+    </section>
   );
 }
 
@@ -180,20 +183,31 @@ function AccessRow({
 }) {
   const { isPending, run } = useAdminAction();
   return (
-    <li className="flex flex-col gap-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium break-all">{access.email}</span>
-        <Badge variant={STATUS_VARIANT[access.status]}>{ACCESS_STATUS_LABELS[access.status]}</Badge>
+    <li className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary uppercase"
+        >
+          {access.email[0]}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium break-all">{access.email}</span>
+            <Badge variant={STATUS_VARIANT[access.status]}>{ACCESS_STATUS_LABELS[access.status]}</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Zaproszono {formatDateTime(access.invited_at, timezone)}
+            {access.last_seen_at ? ` · ostatnio w panelu ${formatDateTime(access.last_seen_at, timezone)}` : ""}
+          </p>
+        </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Zaproszono {formatDateTime(access.invited_at, timezone)}
-        {access.last_seen_at ? ` · ostatnio w panelu ${formatDateTime(access.last_seen_at, timezone)}` : ""}
-      </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1 max-sm:pl-13">
         {access.inviteUrl && <CopyButton value={access.inviteUrl} label="Kopiuj link zaproszenia" />}
         <Button
           size="sm"
           variant="ghost"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           disabled={isPending}
           onClick={() => {
             if (window.confirm(`Unieważnić dostęp ${access.email}? Osoba natychmiast straci dostęp do panelu.`)) {
@@ -261,74 +275,73 @@ export function DraftSection({
   );
 
   return (
-    <Card className={cn(draft?.status === "pending" && "border-amber-400")}>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          Zmiany w wizytówce
-          {draft?.status === "pending" && <Badge variant="warning">Do akceptacji</Badge>}
-          {draft?.status === "rejected" && <Badge variant="secondary">Odrzucone — czeka na poprawki</Badge>}
-        </CardTitle>
-        <CardDescription>
-          Zmiany partnera trafiają na stronę wydarzenia dopiero po Twojej akceptacji.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {!draft ? (
-          <p className="text-sm text-muted-foreground">Brak zmian do przejrzenia.</p>
-        ) : (
-          <>
-            {changed.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Zgłoszona wersja nie różni się od opublikowanej.</p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {changed.map((f) => (
-                  <div key={f} className="grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-[8rem_1fr_1fr]">
-                    <span className="font-medium">{PROFILE_FIELD_LABELS[f]}</span>
-                    <div>
-                      <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Teraz</p>
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-base font-semibold">Zmiany w wizytówce</h2>
+        {draft?.status === "pending" && <Badge variant="warning">Do akceptacji</Badge>}
+        {draft?.status === "rejected" && <Badge variant="secondary">Odrzucone — czeka na poprawki</Badge>}
+      </div>
+      <SectionIntro className="-mt-2">
+        Zmiany partnera trafiają na stronę wydarzenia dopiero po Twojej akceptacji.
+      </SectionIntro>
+      {!draft ? (
+        <EmptyList icon={Check} title="Brak zmian do przejrzenia." text="Gdy partner zaproponuje nową wersję wizytówki, zobaczysz ją tutaj obok obecnej." />
+      ) : (
+        <>
+          {changed.length === 0 ? (
+            <p className="rounded-xl bg-muted/40 p-3 text-sm text-muted-foreground">Zgłoszona wersja nie różni się od opublikowanej.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {changed.map((f) => (
+                <li key={f} className="flex flex-col gap-2 rounded-2xl border bg-card p-3 text-sm shadow-xs sm:p-4">
+                  <span className="font-semibold">{PROFILE_FIELD_LABELS[f]}</span>
+                  <div className="grid items-stretch gap-2 sm:grid-cols-[1fr_auto_1fr]">
+                    <div className="rounded-xl bg-muted/50 p-3">
+                      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Teraz</p>
                       <FieldValue field={f} profile={published} />
                     </div>
-                    <div>
-                      <p className="mb-1 text-xs uppercase tracking-wide text-amber-700 dark:text-amber-400">Proponowane</p>
+                    <ArrowRight className="hidden size-4 self-center text-muted-foreground sm:block" aria-hidden="true" />
+                    <div className="rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200 dark:bg-amber-950/30 dark:ring-amber-900">
+                      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-amber-700 dark:text-amber-400">Proponowane</p>
                       <FieldValue field={f} profile={draft} />
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-            {draft.status === "rejected" && draft.review_note && (
-              <p className="text-sm text-muted-foreground">Twoja uwaga: {draft.review_note}</p>
-            )}
-            {draft.status === "pending" && (
-              <div className="flex flex-col gap-3 border-t pt-4">
-                <Button
-                  className="w-fit"
-                  disabled={isPending}
-                  onClick={() => run(() => approvePartnerDraft(eventId, partnerId, draft.submitted_at))}
-                >
-                  <Check className="size-4" />
-                  Akceptuj i opublikuj
+                </li>
+              ))}
+            </ul>
+          )}
+          {draft.status === "rejected" && draft.review_note && (
+            <p className="rounded-xl bg-muted/40 p-3 text-sm text-muted-foreground">Twoja uwaga: {draft.review_note}</p>
+          )}
+          {draft.status === "pending" && (
+            <FormCard title="Decyzja" className="border-amber-300 dark:border-amber-900">
+              <Button
+                className="w-fit"
+                disabled={isPending}
+                onClick={() => run(() => approvePartnerDraft(eventId, partnerId, draft.submitted_at))}
+              >
+                <Check className="size-4" />
+                Akceptuj i opublikuj
+              </Button>
+              <form action={rejectAction} className="flex flex-col gap-2 border-t pt-3">
+                <input type="hidden" name="seen_submitted_at" value={draft.submitted_at} />
+                <Label htmlFor="reject-note">Albo odrzuć z uwagą dla partnera</Label>
+                <Textarea id="reject-note" name="note" rows={2} maxLength={1000} placeholder="Np. Prosimy o logo na przezroczystym tle." />
+                <Button type="submit" variant="outline" className="w-fit" disabled={rejecting}>
+                  <X className="size-4" />
+                  Odrzuć
                 </Button>
-                <form action={rejectAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="seen_submitted_at" value={draft.submitted_at} />
-                  <Label htmlFor="reject-note">Albo odrzuć z uwagą dla partnera</Label>
-                  <Textarea id="reject-note" name="note" rows={2} maxLength={1000} placeholder="Np. Prosimy o logo na przezroczystym tle." />
-                  <Button type="submit" variant="outline" className="w-fit" disabled={rejecting}>
-                    <X className="size-4" />
-                    Odrzuć
-                  </Button>
-                  {rejectState.message && (
-                    <p className={cn("text-sm", rejectState.status === "error" ? "text-destructive" : "text-muted-foreground")}>
-                      {rejectState.message}
-                    </p>
-                  )}
-                </form>
-              </div>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
+                {rejectState.message && (
+                  <p className={cn("text-sm", rejectState.status === "error" ? "text-destructive" : "text-muted-foreground")}>
+                    {rejectState.message}
+                  </p>
+                )}
+              </form>
+            </FormCard>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -350,23 +363,19 @@ export function MaterialsSection({
   materials: PartnerMaterial[];
 }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Materiały do pobrania</CardTitle>
-        <CardDescription>Uczestnicy widzą tylko materiały zaakceptowane przez Ciebie.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {materials.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Partner nie dodał materiałów.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {materials.map((m) => (
-              <MaterialRow key={m.id} eventId={eventId} partnerId={partnerId} material={m} />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <section className="flex flex-col gap-4">
+      <h2 className="sr-only">Materiały do pobrania</h2>
+      <SectionIntro>Pliki od partnera do pobrania na stronie wydarzenia. Uczestnicy widzą tylko materiały zaakceptowane przez Ciebie.</SectionIntro>
+      {materials.length === 0 ? (
+        <EmptyList icon={FileText} title="Partner nie dodał materiałów." />
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {materials.map((m) => (
+            <MaterialRow key={m.id} eventId={eventId} partnerId={partnerId} material={m} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -374,16 +383,27 @@ function MaterialRow({ eventId, partnerId, material }: { eventId: string; partne
   const { isPending, run } = useAdminAction();
   const s = MATERIAL_STATUS[material.status];
   return (
-    <li className={cn("flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center", material.status === "pending" && "border-amber-400")}>
-      <FileText className="hidden size-5 shrink-0 text-muted-foreground sm:block" />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{material.title}</p>
-        <p className="text-xs text-muted-foreground break-all">
-          {material.file_name} · {formatBytes(material.size_bytes)}
-        </p>
+    <li
+      className={cn(
+        "flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:flex-row sm:items-center sm:px-4",
+        material.status === "pending" && "border-amber-300 dark:border-amber-900",
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <FileText className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{material.title}</p>
+            <Badge variant={s.variant}>{s.label}</Badge>
+          </div>
+          <p className="text-xs text-muted-foreground break-all">
+            {material.file_name} · {formatBytes(material.size_bytes)}
+          </p>
+        </div>
       </div>
-      <Badge variant={s.variant}>{s.label}</Badge>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1 max-sm:pl-13">
         <Button size="sm" variant="outline" asChild>
           <a href={`/admin/events/${eventId}/partners/${partnerId}/materials/${material.id}`} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="size-4" />
@@ -392,6 +412,7 @@ function MaterialRow({ eventId, partnerId, material }: { eventId: string; partne
         </Button>
         {material.status !== "approved" && (
           <Button size="sm" disabled={isPending} onClick={() => run(() => reviewPartnerMaterial(eventId, partnerId, material.id, "approved"))}>
+            <Check className="size-4" />
             Akceptuj
           </Button>
         )}
@@ -409,30 +430,37 @@ function MaterialRow({ eventId, partnerId, material }: { eventId: string; partne
 
 export function ContactSection({ contact }: { contact: PartnerContact | null }) {
   const rows = [
-    ["Osoba", contact?.contact_name],
-    ["E-mail", contact?.contact_email],
-    ["Telefon", contact?.contact_phone],
-  ].filter(([, v]) => v);
+    { label: "Osoba", value: contact?.contact_name, icon: UserRound, href: null },
+    { label: "E-mail", value: contact?.contact_email, icon: Mail, href: contact?.contact_email ? `mailto:${contact.contact_email}` : null },
+    { label: "Telefon", value: contact?.contact_phone, icon: Phone, href: contact?.contact_phone ? `tel:${contact.contact_phone.replace(/\s+/g, "")}` : null },
+  ].filter((r) => r.value);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Osoba kontaktowa (wewnętrznie)</CardTitle>
-        <CardDescription>Uzupełnia partner w swoim panelu. Niewidoczne dla uczestników.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Brak danych kontaktowych.</p>
-        ) : (
-          <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="break-all">{v}</dd>
+    <section className="flex flex-col gap-4">
+      <h2 className="sr-only">Osoba kontaktowa (wewnętrznie)</h2>
+      <SectionIntro>Osoba kontaktowa do spraw organizacyjnych. Uzupełnia ją partner w swoim panelu; uczestnicy jej nie widzą.</SectionIntro>
+      {rows.length === 0 ? (
+        <EmptyList icon={UserRound} title="Brak danych kontaktowych." />
+      ) : (
+        <dl className="grid gap-2 sm:grid-cols-3">
+          {rows.map(({ label, value, icon: Icon, href }) => (
+            <div key={label} className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3 shadow-xs">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-all text-sm font-medium">
+                  {href ? (
+                    <a href={href} className="text-primary hover:underline">{value}</a>
+                  ) : (
+                    value
+                  )}
+                </dd>
               </div>
-            ))}
-          </dl>
-        )}
-      </CardContent>
-    </Card>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   );
 }

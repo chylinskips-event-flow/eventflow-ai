@@ -2,7 +2,11 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
-import { getPartnerById } from "@/lib/partners";
+import { getPartnerById, getPartnerStats } from "@/lib/partners";
+import { Building2, ClipboardCheck, ExternalLink, FileText, Globe, MapPin, Pencil, QrCode, UserCog, Users } from "lucide-react";
+import { StatTile } from "@/components/admin-section";
+import { Button } from "@/components/ui/button";
+import { PartnerFormDialog } from "../partner-form-dialog";
 import {
   getPartnerAccessList,
   getPartnerContact,
@@ -18,7 +22,6 @@ import { getBoothRequest, getCatalog, loadBoothData } from "@/lib/booth-requests
 import { BOOTH_ERROR_HINT_ORGANIZER, BOOTH_ERROR_TITLE, BoothLoadError } from "@/components/booth-load-error";
 import { inPackagePendingIds, includedFor, isOverPackage, requestTimesLabel, vehicleLabel } from "@/lib/booth-requests-core";
 import { FeatureLockedPage } from "@/components/upgrade-notice";
-import { Badge } from "@/components/ui/badge";
 import { getLeadAudit, getPartnerLeadCount, getPartnerQuestions, isPartnerLeadsEnabled } from "@/lib/partner-leads";
 import { AccessSection, ContactSection, DraftSection, MaterialsSection } from "./partner-portal-admin";
 import { PageShell } from "@/components/page-shell";
@@ -47,7 +50,7 @@ export default async function PartnerPortalAdminPage({
   if (!partner) notFound();
 
   const leadsEnabled = isPartnerLeadsEnabled();
-  const [access, draft, materials, contact, boothData, questions, leadCount, audit] = await Promise.all([
+  const [access, draft, materials, contact, boothData, questions, leadCount, audit, stats] = await Promise.all([
     getPartnerAccessList(partnerId),
     getProfileDraft(partnerId),
     getPartnerMaterials(partnerId),
@@ -57,6 +60,7 @@ export default async function PartnerPortalAdminPage({
     leadsEnabled ? getPartnerQuestions(partnerId) : Promise.resolve([]),
     leadsEnabled ? getPartnerLeadCount(partnerId) : Promise.resolve(0),
     leadsEnabled ? getLeadAudit(partnerId) : Promise.resolve([]),
+    getPartnerStats(eventId),
   ]);
   const tz = event.timezone;
   const [boothRequest, catalog] = boothData.ok ? boothData.value : [null, []];
@@ -100,13 +104,112 @@ export default async function PartnerPortalAdminPage({
     };
   });
 
+  const pendingMaterials = materials.filter((m) => m.status === "pending").length;
+  const approvedMaterials = materials.filter((m) => m.status === "approved").length;
+  const pendingBooth = boothData.ok ? (boothRequest?.items.filter((i) => i.status === "pending").length ?? 0) : 0;
+  const pendingQuestions = questions.filter((q) => q.status === "pending").length;
+  const pendingTotal = (draft?.status === "pending" ? 1 : 0) + pendingMaterials + pendingBooth + pendingQuestions;
+  const activeAccess = accessView.filter((a) => a.status === "active").length;
+  const invitedAccess = accessView.filter((a) => a.status === "invited").length;
+  const checkins = stats[partnerId]?.checkins ?? 0;
+  const website = partner.website_url?.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
   return (
     <PageShell
       back={{ href: `/admin/events/${eventId}/partners`, label: "Wszyscy partnerzy" }}
       title={partner.name}
-      badge={tier && <Badge variant="secondary">{tier}</Badge>}
-      description="Panel partnera: dostęp dla osób z firmy partnera, akceptacja ich zmian w wizytówce i materiałach. Poziom partnerstwa ustawiasz Ty (Edytuj na liście partnerów)."
+      badge={
+        tier && (
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{tier}</span>
+        )
+      }
+      description="Akceptujesz tu zmiany partnera w wizytówce, materiałach i stoisku oraz zarządzasz dostępem do jego panelu."
+      actions={
+        <>
+          <Button asChild variant="outline">
+            <a href={`/admin/events/${eventId}/partners/${partnerId}/booth-qr`} target="_blank" rel="noopener noreferrer">
+              <QrCode aria-hidden="true" /> QR stoiska
+            </a>
+          </Button>
+          <PartnerFormDialog
+            eventId={eventId}
+            partner={partner}
+            trigger={
+              <Button variant="outline">
+                <Pencil aria-hidden="true" /> Edytuj dane
+              </Button>
+            }
+          />
+        </>
+      }
     >
+      <div className="flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-xs sm:gap-4 sm:p-4">
+        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background p-1.5 sm:size-16">
+          {partner.logo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- logo w Storage; next/image wymaga konfiguracji domen
+            <img src={partner.logo_url} alt={`Logo ${partner.name}`} className="size-full object-contain" />
+          ) : (
+            <span className="flex size-full items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Building2 className="size-6" aria-hidden="true" />
+            </span>
+          )}
+        </div>
+        <dl className="grid min-w-0 flex-1 gap-1.5 text-sm sm:grid-cols-2 sm:gap-x-4">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <dt className="sr-only">Stoisko</dt>
+            <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <dd className={partner.booth_location ? "truncate" : "truncate text-muted-foreground"}>
+              {partner.booth_location || "Stoisko bez lokalizacji"}
+            </dd>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <dt className="sr-only">Strona www</dt>
+            <Globe className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <dd className="min-w-0 truncate">
+              {partner.website_url && website ? (
+                <a href={partner.website_url} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-full items-center gap-1 text-primary hover:underline">
+                  <span className="truncate">{website}</span>
+                  <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+                </a>
+              ) : (
+                <span className="text-muted-foreground">Brak strony www</span>
+              )}
+            </dd>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 sm:col-span-2">
+            <dt className="sr-only">Osoba kontaktowa</dt>
+            <UserCog className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <dd className={contact?.contact_name ? "truncate" : "truncate text-muted-foreground"}>
+              {contact?.contact_name
+                ? [contact.contact_name, contact.contact_email].filter(Boolean).join(" · ")
+                : "Partner nie podał osoby kontaktowej"}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+        <StatTile
+          icon={ClipboardCheck}
+          label="Do akceptacji"
+          value={pendingTotal}
+          hint={pendingTotal === 0 ? "wszystko rozpatrzone" : undefined}
+        />
+        <StatTile icon={QrCode} label="Wizyty" value={checkins} />
+        <StatTile
+          icon={FileText}
+          label="Materiały"
+          value={approvedMaterials}
+          hint={materials.length > approvedMaterials ? `z ${materials.length} dodanych` : undefined}
+        />
+        <StatTile
+          icon={Users}
+          label="Dostęp"
+          value={activeAccess}
+          hint={invitedAccess > 0 ? `zaproszeni: ${invitedAccess}` : undefined}
+        />
+      </div>
+
       <TabbedSections
         idPrefix="partner-admin"
         ariaLabel="Sekcje partnera"
