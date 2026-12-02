@@ -25,6 +25,7 @@ import { EventAddressField } from "@/components/event-address-field";
 import { BadgesSettings } from "./badges/badges-settings";
 import { BadgePreview } from "./badges/badge-preview";
 import { BrandPagePreview } from "./brand-preview";
+import { LogoRemoveButton } from "./logo-remove-button";
 import { TIMEZONES } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -750,10 +751,14 @@ export function EventEditForm({
                       </p>
                     </div>
                     {logoClientError && <p className="text-sm text-destructive">{logoClientError}</p>}
-                    <FormStateMessage state={logoState} />
-                    <Button type="submit" disabled={isLogoPending} variant="outline" className="self-start">
-                      {isLogoPending ? "Wgrywanie..." : event.logo_url ? "Wgraj nowe logo" : "Wgraj logo"}
-                    </Button>
+                    {/* Po usunięciu logo nie pokazujemy już „Logo zapisane.” z wcześniejszego wgrania. */}
+                    {(event.logo_url || logoState.status === "error") && <FormStateMessage state={logoState} />}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="submit" disabled={isLogoPending} variant="outline">
+                        {isLogoPending ? "Wgrywanie..." : event.logo_url ? "Wgraj nowe logo" : "Wgraj logo"}
+                      </Button>
+                      <LogoRemoveButton eventId={event.id} hasLogo={!!event.logo_url} disabled={isLogoPending} />
+                    </div>
                   </div>
                 </form>
               </FormCard>

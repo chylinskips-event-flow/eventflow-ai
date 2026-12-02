@@ -13,7 +13,7 @@ import { featureGate, hasFeature } from "@/lib/entitlements";
 import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { normalizeEventColorInput } from "@/lib/event-theme";
-import { badgeBgStoragePath } from "@/lib/badge-bg";
+import { badgeBgStoragePath, eventLogoStoragePath } from "@/lib/event-assets";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 const hasVercelConfig = () => vercelDomainsConfigured();
@@ -410,7 +410,8 @@ export async function uploadEventLogo(
   _prevState: EventFormState,
   formData: FormData,
 ): Promise<EventFormState> {
-  if (!(await getOwnEvent(eventId))) return { status: "error", message: "Event nie znaleziony." };
+  const current = await getOwnEvent(eventId);
+  if (!current) return { status: "error", message: "Event nie znaleziony." };
   const file = formData.get("logo");
 
   if (!(file instanceof File) || file.size === 0) {
@@ -463,6 +464,13 @@ export async function uploadEventLogo(
       status: "error",
       message: "Nie udało się zapisać logo. Spróbuj ponownie.",
     };
+  }
+
+  // Poprzednie logo nie jest już nigdzie używane — sprzątamy plik (błąd nie cofa zapisu).
+  const previousPath = eventLogoStoragePath(eventId, current.logo_url);
+  if (previousPath && previousPath !== path) {
+    const { error: removeError } = await supabase.storage.from("event-logos").remove([previousPath]);
+    if (removeError) console.error("[logo] remove previous file failed:", removeError.message);
   }
 
   revalidatePath(`/admin/events/${eventId}`);
@@ -573,4 +581,26 @@ export async function removeEventBadgeBg(eventId: string): Promise<EventFormStat
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Tło usunięte — identyfikatory mają znów pasek w kolorze akcentu." };
+}
+
+/** Usuwa logo wydarzenia: strona i identyfikatory wracają do wersji bez logo (inicjały / sama nazwa). */
+export async function removeEventLogo(eventId: string): Promise<EventFormState> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { status: "error", message: "Event nie znaleziony." };
+  if (!event.logo_url) return { status: "success", message: "Wydarzenie nie ma logo." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("events").update({ logo_url: null }).eq("id", eventId);
+  if (error) return { status: "error", message: "Nie udało się usunąć logo. Spróbuj ponownie." };
+
+  // Plik sprzątamy po zapisie; nieudane usunięcie z bucketu nie cofa zmiany.
+  const path = eventLogoStoragePath(eventId, event.logo_url);
+  if (path) {
+    const { error: removeError } = await supabase.storage.from("event-logos").remove([path]);
+    if (removeError) console.error("[logo] remove file failed:", removeError.message);
+  }
+
+  revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath(`/admin/events/${eventId}/settings`);
+  return { status: "success", message: "Logo usunięte." };
 }
