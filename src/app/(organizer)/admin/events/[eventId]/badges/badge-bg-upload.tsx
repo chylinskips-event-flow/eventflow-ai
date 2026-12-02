@@ -1,7 +1,18 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { uploadEventBadgeBg, type EventFormState } from "../actions";
+import { useActionState, useState, useTransition } from "react";
+import { Trash2 } from "lucide-react";
+import { removeEventBadgeBg, uploadEventBadgeBg, type EventFormState } from "../actions";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { Button } from "@/components/ui/button";
 import { FileInput } from "@/components/ui/file-input";
@@ -21,6 +32,17 @@ export function BadgeBgUpload({
     initialState,
   );
   const [clientError, setClientError] = useState<string | null>(null);
+  const [removeState, setRemoveState] = useState<EventFormState>(initialState);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [isRemoving, startRemove] = useTransition();
+
+  function handleRemove() {
+    startRemove(async () => {
+      const result = await removeEventBadgeBg(eventId);
+      setRemoveState(result);
+      if (result.status === "success") setRemoveOpen(false);
+    });
+  }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     const input = e.currentTarget.elements.namedItem("badge_bg") as HTMLInputElement | null;
@@ -47,10 +69,49 @@ export function BadgeBgUpload({
       </div>
       {clientError && <p className="text-sm text-destructive">{clientError}</p>}
       {state.status === "error" && <p className="text-sm text-destructive">{state.message}</p>}
-      {state.status === "success" && <p className="text-sm text-muted-foreground">{state.message}</p>}
-      <Button type="submit" disabled={isPending} variant="outline" className="self-start">
-        {isPending ? "Wgrywanie..." : badgeBgUrl ? "Zmień tło" : "Wgraj tło"}
-      </Button>
+      {state.status === "success" && badgeBgUrl && <p className="text-sm text-muted-foreground">{state.message}</p>}
+      {removeState.status === "success" && !badgeBgUrl && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {removeState.message}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={isPending || isRemoving} variant="outline">
+          {isPending ? "Wgrywanie..." : badgeBgUrl ? "Zmień tło" : "Wgraj tło"}
+        </Button>
+        {badgeBgUrl && (
+          <AlertDialog
+            open={removeOpen}
+            onOpenChange={(open) => {
+              if (isRemoving) return;
+              setRemoveOpen(open);
+              if (open) setRemoveState(initialState);
+            }}
+          >
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={isPending}>
+                <Trash2 aria-hidden="true" /> Usuń tło
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Usunąć tło identyfikatora?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Identyfikatory wrócą do nagłówka w kolorze akcentu z nazwą wydarzenia. Plik tła zostanie
+                  usunięty — żeby wrócić do niego, trzeba będzie wgrać go ponownie.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {removeState.status === "error" && <p className="text-sm text-destructive">{removeState.message}</p>}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={isRemoving}>Anuluj</AlertDialogCancel>
+                <Button variant="destructive" onClick={handleRemove} disabled={isRemoving}>
+                  {isRemoving ? "Usuwanie..." : "Usuń tło"}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </div>
     </form>
   );
 }
