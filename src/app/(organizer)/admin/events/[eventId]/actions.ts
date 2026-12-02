@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnEvent, parseLines } from "@/lib/events";
-import { parseDateTimeLocal } from "@/lib/format";
+import { parseDateTimeLocal, pluralizePl } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
 import { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
 import { addDomain, removeDomain, getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
@@ -351,7 +351,7 @@ export async function softDeleteEvent(
     return {
       status: "error",
       blockedByPayments: true,
-      message: `Ten event ma ${paidCount} opłacone zamówienie(a) — nie można go usunąć. Najpierw obsłuż zwroty lub skontaktuj się z supportem.`,
+      message: `Ten event ma ${paidCount} ${pluralizePl(paidCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])} — nie można go usunąć. Najpierw obsłuż zwroty lub skontaktuj się z supportem.`,
     };
   }
 

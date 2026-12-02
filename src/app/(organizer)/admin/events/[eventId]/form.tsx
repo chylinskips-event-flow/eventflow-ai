@@ -2,7 +2,21 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { CheckCircle2, PencilLine, Radio, Rocket, Archive, Settings, ImageIcon } from "lucide-react";
+import {
+  CheckCircle2,
+  PencilLine,
+  Radio,
+  Rocket,
+  Archive,
+  Settings,
+  ImageIcon,
+  EyeOff,
+  Trash2,
+  Lock,
+  Check,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { FormCard, SectionIntro } from "@/components/admin-section";
 import { toast } from "sonner";
 import {
@@ -17,7 +31,7 @@ import {
   type EventDangerState,
 } from "./actions";
 import type { Event } from "@/lib/events";
-import { formatDateTimeRange, toDateTimeLocalValue } from "@/lib/format";
+import { formatDateTimeRange, pluralizePl, toDateTimeLocalValue } from "@/lib/format";
 import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { EVENT_TYPE_OPTIONS, NO_EVENT_TYPE_VALUE } from "@/lib/event-options";
 import { slugify } from "@/lib/slug";
@@ -319,6 +333,8 @@ export function EventEditForm({
     setSlugTouched(true);
     setSlug(value);
   }
+
+  const isPublic = event.status === "published" || event.status === "live";
 
   // Strona wydarzenia jest (lub była) publiczna — zmiana adresu psuje dotychczasowe linki i QR.
   const addressPublished = event.status !== "draft";
@@ -834,17 +850,28 @@ export function EventEditForm({
         <SettingsSection
           id="strefa-niebezpieczna"
           title="Strefa niebezpieczna"
-          description="Operacje wpływające na dostępność lub istnienie wydarzenia. Działaj ostrożnie."
+          description="Operacje wpływające na dostępność lub istnienie wydarzenia. Przeczytaj, co się stanie, zanim klikniesz."
           danger
         >
-          {(event.status === "published" || event.status === "live") && (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-card p-4 shadow-xs">
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="font-medium text-sm">Cofnij publikację</p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Ukryje stronę publiczną i zdejmie subdomenę. Dane zostaną.
-                </p>
-              </div>
+          <DangerCard
+            icon={EyeOff}
+            tone="warning"
+            title="Cofnij publikację"
+            text={
+              isPublic
+                ? "Wydarzenie wróci do szkicu. Przydatne, gdy coś trzeba poprawić, zanim goście znów je zobaczą."
+                : "Dostępne, gdy wydarzenie jest opublikowane albo trwa. Teraz strona nie jest publiczna."
+            }
+            effects={
+              isPublic
+                ? [
+                    { ok: false, text: "Strona publiczna i subdomena przestaną działać" },
+                    { ok: true, text: "Uczestnicy, bilety i zamówienia zostają" },
+                    { ok: true, text: "Opublikujesz ponownie w zakładce Ogólne" },
+                  ]
+                : []
+            }
+            action={isPublic && (
               <AlertDialog
                 open={isUnpublishOpen}
                 onOpenChange={(open) => {
@@ -853,14 +880,14 @@ export function EventEditForm({
                 }}
               >
                 <AlertDialogTrigger asChild>
-                  <Button variant="outline">Cofnij publikację</Button>
+                  <Button variant="outline" className="max-sm:w-full">Cofnij publikację</Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
                     <AlertDialogTitle>Cofnąć publikację?</AlertDialogTitle>
                     <AlertDialogDescription>
                       {attendeeCount > 0
-                        ? `Ten event ma ${attendeeCount} zarejestrowanych uczestnik${attendeeCount === 1 ? "a" : "ów"}. `
+                        ? `Wydarzenie ma ${attendeeCount} ${pluralizePl(attendeeCount, ["zarejestrowanego uczestnika", "zarejestrowanych uczestników", "zarejestrowanych uczestników"])}. `
                         : ""}
                       Cofnięcie publikacji ukryje stronę publiczną i zdejmie
                       subdomenę. Dane zostaną — możesz ponownie opublikować
@@ -884,19 +911,45 @@ export function EventEditForm({
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-4">
-            <div className="min-w-0 flex-1 basis-56">
-              <p className="font-medium text-sm text-destructive">Usuń wydarzenie</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {paidOrderCount > 0
-                  ? `Zablokowane — event ma ${paidOrderCount} opłacone zamówienie(a).`
-                  : attendeeCount > 0
-                  ? `Trwale usunie dane ${attendeeCount} uczestnik${attendeeCount === 1 ? "a" : "ów"} i wszystkie powiązane rekordy.`
-                  : "Trwale usunie to wydarzenie i wszystkie powiązane dane."}
-              </p>
-            </div>
+            )}
+          />
+
+          <DangerCard
+            icon={Trash2}
+            tone="danger"
+            title="Usuń wydarzenie"
+            text="Wydarzenie zniknie z Twojej listy, a jego strona przestanie działać. Tego nie cofniesz samodzielnie."
+            effects={[
+              { ok: false, text: "Strona publiczna, subdomena i linki z biletów przestaną działać" },
+              {
+                ok: attendeeCount === 0,
+                text:
+                  attendeeCount > 0
+                    ? `${attendeeCount} ${pluralizePl(attendeeCount, ["uczestnik straci", "uczestników straci", "uczestników straci"])} dostęp do biletu i strony`
+                    : "Nikt jeszcze się nie zarejestrował",
+              },
+              { ok: false, text: "Wydarzenie zniknie z panelu razem z agendą, partnerami i danymi" },
+            ]}
+            notice={
+              paidOrderCount > 0 ? (
+                <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+                  <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Usuwanie zablokowane: wydarzenie ma {paidOrderCount}{" "}
+                    {pluralizePl(paidOrderCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])} — dane
+                    płatności muszą zostać. Możesz cofnąć publikację albo{" "}
+                    <Link
+                      href={`/admin/events/${event.id}/tickets?tab=zamowienia`}
+                      className="font-medium underline underline-offset-4"
+                    >
+                      przejrzeć zamówienia
+                    </Link>
+                    .
+                  </span>
+                </p>
+              ) : null
+            }
+            action={
             <Dialog
               open={isDeleteOpen}
               onOpenChange={(open) => {
@@ -909,6 +962,7 @@ export function EventEditForm({
               <DialogTrigger asChild>
                 <Button
                   variant="destructive"
+                  className="max-sm:w-full"
                   disabled={paidOrderCount > 0}
                   title={
                     paidOrderCount > 0
@@ -923,10 +977,14 @@ export function EventEditForm({
                 <DialogHeader>
                   <DialogTitle>Usunąć wydarzenie?</DialogTitle>
                   <DialogDescription>
-                    To działanie jest nieodwracalne. Wydarzenie zniknie z listy
+                    Tego nie cofniesz samodzielnie. Wydarzenie zniknie z listy
                     i strona publiczna przestanie być dostępna.
                     {attendeeCount > 0 && (
-                      <> Usunie dane {attendeeCount} uczestnik{attendeeCount === 1 ? "a" : "ów"}, ich bilety, punkty i wszystkie powiązane rekordy.</>
+                      <>
+                        {" "}
+                        {attendeeCount} {pluralizePl(attendeeCount, ["uczestnik straci", "uczestników straci", "uczestników straci"])} dostęp do
+                        biletu, punktów i strony wydarzenia.
+                      </>
                     )}
                   </DialogDescription>
                 </DialogHeader>
@@ -964,7 +1022,8 @@ export function EventEditForm({
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </div>
+            }
+          />
         </SettingsSection>
           ),
         }}
@@ -1133,6 +1192,69 @@ function AccentColorField({
         </p>
       )}
     </>
+  );
+}
+
+/** Karta operacji w Strefie niebezpiecznej: co się stanie (✓ zostaje / ✕ znika) i przycisk. */
+function DangerCard({
+  icon: Icon,
+  tone,
+  title,
+  text,
+  effects,
+  notice,
+  action,
+}: {
+  icon: LucideIcon;
+  tone: "warning" | "danger";
+  title: string;
+  text: string;
+  effects: { ok: boolean; text: string }[];
+  notice?: React.ReactNode;
+  action: React.ReactNode;
+}) {
+  // Na telefonie przycisk na końcu karty (najpierw skutki), od sm — w prawym górnym rogu.
+  return (
+    <div
+      className={cn(
+        "grid gap-3 rounded-2xl border bg-card p-4 shadow-xs sm:grid-cols-[minmax(0,1fr)_auto] sm:p-5",
+        tone === "danger" && "border-destructive/40",
+      )}
+    >
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-xl",
+            tone === "danger"
+              ? "bg-destructive/10 text-destructive"
+              : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+          )}
+          aria-hidden="true"
+        >
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className={cn("text-sm font-semibold", tone === "danger" && "text-destructive")}>{title}</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
+        </div>
+      </div>
+      {action && <div className="order-last sm:order-none sm:col-start-2 sm:row-start-1">{action}</div>}
+      {effects.length > 0 && (
+        <ul className="flex flex-col gap-1.5 text-xs sm:col-span-2 sm:pl-13">
+          {effects.map((e) => (
+            <li key={e.text} className="flex items-start gap-2">
+              {e.ok ? (
+                <Check className="mt-px size-3.5 shrink-0 text-emerald-600" aria-label="zostaje" />
+              ) : (
+                <X className="mt-px size-3.5 shrink-0 text-destructive" aria-label="znika" />
+              )}
+              <span>{e.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {notice && <div className="sm:col-span-2 sm:pl-13">{notice}</div>}
+    </div>
   );
 }
 
