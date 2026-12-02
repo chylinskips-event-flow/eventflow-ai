@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Upload, Users } from "lucide-react";
+import { Clock, DoorOpen, Upload, UserCheck, Users } from "lucide-react";
+import { StatTile } from "@/components/admin-section";
 import { getOwnEvent } from "@/lib/events";
 import { getEventAttendees } from "@/lib/attendees";
 import { AttendeeList } from "./attendee-list";
@@ -39,6 +40,12 @@ export default async function EventAttendeesPage({
     rejected: count("rejected"),
   });
 
+  const approved = attendees.filter((a) => a.status === "approved");
+  const onSite = approved.filter((a) => a.checked_in_at).length;
+  const ticketsSent = approved.filter((a) => a.ticket_sent_at).length;
+  const pending = count("pending");
+  const rejected = count("rejected");
+
   return (
     <PageShell
       icon={Users}
@@ -54,6 +61,38 @@ export default async function EventAttendeesPage({
         </>
       }
     >
+      {attendees.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+          <StatTile
+            icon={Users}
+            label="Zgłoszenia"
+            value={attendees.length}
+            hint={rejected > 0 ? `odrzucone: ${rejected}` : undefined}
+          />
+          <StatTile
+            icon={UserCheck}
+            label="Zatwierdzeni"
+            value={approved.length}
+            hint={`z biletem: ${ticketsSent}`}
+          />
+          <StatTile
+            icon={DoorOpen}
+            label="Na miejscu"
+            value={onSite}
+            hint={
+              approved.length > 0
+                ? `${Math.round((onSite / approved.length) * 100)}%`
+                : undefined
+            }
+          />
+          <StatTile
+            icon={Clock}
+            label="Do decyzji"
+            value={pending}
+            hint={pending > 0 ? undefined : "wszystko jasne"}
+          />
+        </div>
+      )}
       <AttendeeList
         eventId={eventId}
         attendees={attendees}

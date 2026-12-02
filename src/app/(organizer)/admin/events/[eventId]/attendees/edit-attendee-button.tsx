@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { updateAttendeeAsOrganizer } from "./actions";
 import type { Attendee } from "@/lib/attendees";
 import { Button } from "@/components/ui/button";
@@ -53,8 +54,8 @@ export function EditAttendeeButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" variant="ghost">
-          Edytuj
+        <Button size="icon-sm" variant="ghost" aria-label="Edytuj" title="Edytuj dane">
+          <Pencil aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent>

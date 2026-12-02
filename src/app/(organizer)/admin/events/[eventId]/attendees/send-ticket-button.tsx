@@ -31,7 +31,7 @@ export function SendTicketButton({
       {note && <span className="text-xs text-muted-foreground">{note}</span>}
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-sm"
         onClick={handleSend}
         disabled={pending}
         aria-label={label}

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Trash2 } from "lucide-react";
 import { deleteAttendeeAsOrganizer } from "./actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,8 +46,15 @@ export function DeleteAttendeeButton({
     <div className="flex flex-col items-end gap-1">
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10" disabled={isPending}>
-            Usuń
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            disabled={isPending}
+            aria-label="Usuń"
+            title="Usuń dane uczestnika"
+          >
+            <Trash2 aria-hidden="true" />
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>

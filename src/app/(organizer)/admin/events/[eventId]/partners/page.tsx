@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { PageShell } from "@/components/page-shell";
 import { notFound } from "next/navigation";
-import { Truck, Handshake } from "lucide-react";
+import { Handshake, Magnet, Plus, QrCode, Truck, UserCog } from "lucide-react";
+import { EmptyList, StatTile } from "@/components/admin-section";
 import { getOwnEvent } from "@/lib/events";
 import { getEventPartners, getPartnerStats } from "@/lib/partners";
 import { getPendingReviewCounts, getPortalAccessSummary } from "@/lib/partner-portal";
@@ -9,7 +10,6 @@ import { getActiveLeadCounts, getPendingQuestionCounts, isPartnerLeadsEnabled } 
 import { getBoothRequestStatuses, loadBoothData } from "@/lib/booth-requests";
 import { BOOTH_ERROR_HINT_ORGANIZER, BoothLoadError } from "@/components/booth-load-error";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { PartnerFormDialog } from "./partner-form-dialog";
 import { PartnerCard } from "./partner-card";
 
@@ -37,6 +37,14 @@ export default async function EventPartnersPage({
     leadsV2 ? getActiveLeadCounts(eventId) : empty,
   ]);
 
+  const leadFor = (id: string) =>
+    leadsV2 ? (activeLeads[id] ?? 0) : (partnerStats[id]?.leads ?? 0);
+  const pendingFor = (id: string) => (pendingReviews[id] ?? 0) + (pendingQuestions[id] ?? 0);
+  const totalCheckins = partners.reduce((sum, p) => sum + (partnerStats[p.id]?.checkins ?? 0), 0);
+  const totalLeads = partners.reduce((sum, p) => sum + leadFor(p.id), 0);
+  const activePortals = partners.filter((p) => portalAccess[p.id] === "active").length;
+  const totalPending = partners.reduce((sum, p) => sum + pendingFor(p.id), 0);
+
   return (
     <PageShell
       icon={Handshake}
@@ -51,7 +59,12 @@ export default async function EventPartnersPage({
           </Button>
           <PartnerFormDialog
             eventId={eventId}
-            trigger={<Button>Dodaj partnera</Button>}
+            trigger={
+              <Button>
+                <Plus aria-hidden="true" />
+                Dodaj partnera
+              </Button>
+            }
           />
         </>
       }
@@ -62,32 +75,44 @@ export default async function EventPartnersPage({
       )}
 
       {partners.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-            <p className="text-muted-foreground">
-              Nie masz jeszcze żadnych partnerów.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyList
+          icon={Handshake}
+          title="Nie masz jeszcze żadnych partnerów."
+          text="Dodaj firmy wystawiające się na wydarzeniu. Każda dostanie kod QR stoiska i własny panel do materiałów i leadów."
+        />
       ) : (
-        <div className="flex flex-col gap-2">
+        <>
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+          <StatTile icon={Handshake} label="Partnerzy" value={partners.length} />
+          <StatTile icon={QrCode} label="Wizyty" value={totalCheckins} />
+          <StatTile icon={Magnet} label="Leady" value={totalLeads} />
+          <StatTile
+            icon={UserCog}
+            label="Panele"
+            value={`${activePortals} / ${partners.length}`}
+            hint={totalPending > 0 ? `oczekuje: ${totalPending}` : "aktywne"}
+          />
+        </div>
+        <ul className="grid gap-3 lg:grid-cols-2">
           {partners.map((partner) => (
+            <li key={partner.id}>
             <PartnerCard
-              key={partner.id}
               eventId={eventId}
               partner={partner}
               checkinCount={partnerStats[partner.id]?.checkins ?? 0}
               // Faza B: leady = aktywne zgody z karty „Pytania od {partner}”. Zgody ze starego
               // checkboxa przy check-inie zostają jako archiwum (osobny eksport).
-              leadCount={leadsV2 ? (activeLeads[partner.id] ?? 0) : (partnerStats[partner.id]?.leads ?? 0)}
+              leadCount={leadFor(partner.id)}
               legacyLeadCount={leadsV2 ? (partnerStats[partner.id]?.leads ?? 0) : 0}
               leadsV2={leadsV2}
-              pendingReviews={(pendingReviews[partner.id] ?? 0) + (pendingQuestions[partner.id] ?? 0)}
+              pendingReviews={pendingFor(partner.id)}
               portalAccess={portalAccess[partner.id] ?? "none"}
               boothStatus={boothStatuses.ok ? (boothStatuses.value[partner.id] ?? { kind: "none" }) : null}
             />
+            </li>
           ))}
-        </div>
+        </ul>
+        </>
       )}
     </PageShell>
   );

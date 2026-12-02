@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Check, X } from "lucide-react";
 import { approveAttendee, rejectAttendee } from "./actions";
 import { Button } from "@/components/ui/button";
 
@@ -38,6 +39,7 @@ export function AttendeeActions({
     <div className="flex flex-col items-end gap-1">
       <div className="flex gap-2">
         <Button size="sm" onClick={handleApprove} disabled={isPending}>
+          <Check aria-hidden="true" />
           Zatwierdź
         </Button>
         <Button
@@ -46,6 +48,7 @@ export function AttendeeActions({
           onClick={handleReject}
           disabled={isPending}
         >
+          <X aria-hidden="true" />
           Odrzuć
         </Button>
       </div>
