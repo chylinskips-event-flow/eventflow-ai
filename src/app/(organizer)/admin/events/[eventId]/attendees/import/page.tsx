@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { FileSpreadsheet } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
 import { countTicketQueue } from "@/lib/guest-import";
 import { PageShell } from "@/components/page-shell";
@@ -14,11 +15,12 @@ export default async function GuestImportPage({ params }: { params: Promise<{ ev
   return (
     <PageShell
       back={{ href: `/admin/events/${eventId}/attendees`, label: "Uczestnicy" }}
+      icon={FileSpreadsheet}
       title="Import gości"
       description="Dodanie gości nie wysyła maili. Bilety wysyłasz osobno, gdy lista jest gotowa."
     >
-      <TicketSender eventId={eventId} queued={queued} />
       <GuestImportForm eventId={eventId} />
+      <TicketSender eventId={eventId} queued={queued} />
     </PageShell>
   );
 }
