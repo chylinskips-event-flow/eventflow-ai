@@ -1,11 +1,26 @@
-import { CalendarCheck, QrCode, Sparkles, Users } from "lucide-react";
+import { CalendarCheck, FolderOpen, QrCode, ScanLine, Sparkles, Store, Users } from "lucide-react";
 import { Logo } from "@/components/logo";
 
-const FEATURES = [
-  { icon: CalendarCheck, text: "Strona wydarzenia, agenda i bilety w jednym miejscu" },
-  { icon: QrCode, text: "Rejestracja i wejście na kod QR, bez kolejek" },
-  { icon: Users, text: "Networking, partnerzy i grywalizacja dla uczestników" },
-];
+const BRAND = {
+  organizer: {
+    badge: "Panel organizatora",
+    headline: "Wydarzenia, które uczestnicy zapamiętają.",
+    features: [
+      { icon: CalendarCheck, text: "Strona wydarzenia, agenda i bilety w jednym miejscu" },
+      { icon: QrCode, text: "Rejestracja i wejście na kod QR, bez kolejek" },
+      { icon: Users, text: "Networking, partnerzy i grywalizacja dla uczestników" },
+    ],
+  },
+  partner: {
+    badge: "Panel partnera",
+    headline: "Twoje stoisko, Twoje nowe kontakty.",
+    features: [
+      { icon: Store, text: "Profil firmy i oferta na stronie wydarzenia" },
+      { icon: ScanLine, text: "Skan QR na stoisku i leady od uczestników" },
+      { icon: FolderOpen, text: "Materiały i logistyka stoiska w jednym miejscu" },
+    ],
+  },
+};
 
 /**
  * Rama ekranów wejścia do panelu (logowanie, zakładanie organizacji): po lewej panel marki
@@ -17,6 +32,7 @@ export function AuthShell({
   description,
   children,
   footer,
+  variant = "organizer",
 }: {
   eyebrow?: string;
   title: string;
@@ -24,7 +40,10 @@ export function AuthShell({
   children: React.ReactNode;
   /** Linki pod formularzem (np. „Jesteś partnerem?”). */
   footer?: React.ReactNode;
+  /** Treść panelu marki: organizator albo partner wydarzenia. */
+  variant?: keyof typeof BRAND;
 }) {
+  const brand = BRAND[variant];
   return (
     <div className="grid min-h-screen bg-background lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <aside
@@ -43,14 +62,14 @@ export function AuthShell({
         <div className="flex max-w-md flex-col gap-8">
           <div className="flex flex-col gap-3">
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium">
-              <Sparkles className="size-3.5" /> Panel organizatora
+              <Sparkles className="size-3.5" /> {brand.badge}
             </span>
             <p className="text-3xl leading-tight font-bold tracking-tight xl:text-4xl">
-              Wydarzenia, które uczestnicy zapamiętają.
+              {brand.headline}
             </p>
           </div>
           <ul className="flex flex-col gap-4">
-            {FEATURES.map(({ icon: Icon, text }) => (
+            {brand.features.map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3 text-sm text-ev-sidebar-fg/85">
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10">
                   <Icon className="size-4" />
