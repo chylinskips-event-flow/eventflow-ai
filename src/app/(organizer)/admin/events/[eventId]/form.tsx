@@ -15,6 +15,10 @@ import {
   Lock,
   Check,
   X,
+  Info,
+  CalendarDays,
+  UserCheck,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 import { FormCard, SectionIntro } from "@/components/admin-section";
@@ -509,6 +513,7 @@ export function EventEditForm({
                 </AlertDialog>
               ) : null}
             </div>
+            <StatusSteps status={event.status} />
             <div className="flex flex-col gap-2 border-t pt-3 empty:hidden">
               {subdomainStatus}
               {generalExtra}
@@ -521,7 +526,7 @@ export function EventEditForm({
             onSubmit={confirmAddressChange}
             className="flex flex-col gap-4"
           >
-            <FormCard title="Podstawowe informacje">
+            <SectionCard icon={Info} title="Podstawowe informacje">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="name">Nazwa wydarzenia</Label>
                 <Input
@@ -539,9 +544,9 @@ export function EventEditForm({
                 originalSlug={event.slug}
                 published={addressPublished}
               />
-            </FormCard>
+            </SectionCard>
 
-            <FormCard title="Termin i miejsce">
+            <SectionCard icon={CalendarDays} title="Termin i miejsce">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="starts_at">Początek</Label>
@@ -562,6 +567,8 @@ export function EventEditForm({
                   />
                 </div>
               </div>
+              <DurationHint start={startsAt} end={endsAt} />
+              <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="timezone">Strefa czasowa</Label>
                 <input type="hidden" name="timezone" value={timezone} />
@@ -577,14 +584,6 @@ export function EventEditForm({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="location">Lokalizacja (opcjonalnie)</Label>
-                <Input
-                  id="location"
-                  name="location"
-                  defaultValue={event.location ?? ""}
-                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="event_type">Typ wydarzenia (opcjonalnie)</Label>
@@ -607,6 +606,16 @@ export function EventEditForm({
                   </SelectContent>
                 </Select>
               </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="location">Lokalizacja (opcjonalnie)</Label>
+                <Input
+                  id="location"
+                  name="location"
+                  defaultValue={event.location ?? ""}
+                  placeholder="np. EC1 Łódź, ul. Targowa 1/3"
+                />
+              </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="room_names">Sale (opcjonalnie)</Label>
                 <Textarea
@@ -619,11 +628,16 @@ export function EventEditForm({
                 <p className="text-xs text-muted-foreground">
                   Jedna nazwa sali w linii – przyda się przy planowaniu agendy.
                 </p>
+                <LinesPreview
+                  text={roomNamesText}
+                  forms={["sala", "sale", "sal"]}
+                  empty="Bez sal — w agendzie wpiszesz miejsce ręcznie."
+                />
               </div>
-            </FormCard>
+            </SectionCard>
 
-            <FormCard title="Rejestracja">
-              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+            <SectionCard icon={UserCheck} title="Rejestracja">
+              <div className={optionRow(registrationOpen)}>
                 <FormCheckbox
                   id="registration_open"
                   name="registration_open"
@@ -642,7 +656,7 @@ export function EventEditForm({
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+              <div className={optionRow(requiresApproval)}>
                 <FormCheckbox
                   id="requires_approval"
                   name="requires_approval"
@@ -676,11 +690,16 @@ export function EventEditForm({
                   Lista zainteresowań, które uczestnicy mogą wybrać przy
                   rejestracji. Pozostaw pustą, aby użyć domyślnej listy.
                 </p>
+                <LinesPreview
+                  text={interestOptionsText}
+                  forms={["zainteresowanie", "zainteresowania", "zainteresowań"]}
+                  empty="Pusta lista — uczestnicy zobaczą domyślne zainteresowania."
+                />
               </div>
-            </FormCard>
+            </SectionCard>
 
-            <FormCard title="Grywalizacja">
-              <div className="flex items-start gap-3 rounded-xl bg-muted/40 p-3">
+            <SectionCard icon={Target} title="Grywalizacja">
+              <div className={optionRow(gamificationEnabled)}>
                 <FormCheckbox
                   id="gamification_enabled"
                   name="gamification_enabled"
@@ -715,8 +734,13 @@ export function EventEditForm({
                   Ile punktów odpowiada jednemu losowi. Pozostaw puste, aby
                   wyłączyć loterię.
                 </p>
+                {!gamificationEnabled && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    Loteria działa tylko przy włączonej grywalizacji.
+                  </p>
+                )}
               </div>
-            </FormCard>
+            </SectionCard>
 
             <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-3 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/80">
               <div className="mr-auto min-w-0 text-sm">
@@ -1254,6 +1278,115 @@ function DangerCard({
         </ul>
       )}
       {notice && <div className="sm:col-span-2 sm:pl-13">{notice}</div>}
+    </div>
+  );
+}
+
+/** Wiersz opcji z polem wyboru — wyróżniony, gdy włączony. */
+const optionRow = (on: boolean) =>
+  cn(
+    "flex items-start gap-3 rounded-xl border p-3 transition-colors",
+    on ? "border-primary/30 bg-primary/5" : "border-transparent bg-muted/40",
+  );
+
+/** Karta sekcji formularza „Ogólne” z ikoną w nagłówku. */
+function SectionCard({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+      <h2 className="flex items-center gap-2.5 text-sm font-semibold">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
+          <Icon className="size-4" />
+        </span>
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+const STATUS_STEPS: { key: Event["status"]; label: string }[] = [
+  { key: "draft", label: "Szkic" },
+  { key: "published", label: "Opublikowany" },
+  { key: "live", label: "Na żywo" },
+  { key: "completed", label: "Zakończony" },
+];
+
+/** Oś etapów wydarzenia: szkic → opublikowany → na żywo → zakończony (archiwum = po zakończeniu). */
+function StatusSteps({ status }: { status: Event["status"] }) {
+  const current = status === "archived" ? STATUS_STEPS.length : STATUS_STEPS.findIndex((s) => s.key === status);
+  return (
+    <ol aria-label="Etapy wydarzenia" className="flex items-center gap-1.5 text-xs">
+      {STATUS_STEPS.map((step, i) => {
+        const done = i < current;
+        const now = i === current;
+        return (
+          <li
+            key={step.key}
+            aria-current={now ? "step" : undefined}
+            className={cn("flex min-w-0 items-center gap-1.5", now ? "flex-[2_1_0%]" : "flex-1")}
+          >
+            <span
+              className={cn(
+                "flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold",
+                done && "border-primary bg-primary text-primary-foreground",
+                now && "border-primary text-primary ring-2 ring-primary/20",
+                !done && !now && "text-muted-foreground",
+              )}
+              aria-hidden="true"
+            >
+              {done ? <Check className="size-3" /> : i + 1}
+            </span>
+            <span className={cn(now ? "shrink-0 font-semibold" : "truncate text-muted-foreground max-sm:hidden")}>
+              {step.label}
+            </span>
+            {i < STATUS_STEPS.length - 1 && (
+              <span className={cn("h-px min-w-3 flex-1", done ? "bg-primary" : "bg-border")} aria-hidden="true" />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Czas trwania z pól „Początek” i „Koniec” (wartości datetime-local w tej samej strefie). */
+function DurationHint({ start, end }: { start: string; end: string }) {
+  if (!start || !end) return null;
+  const minutes = Math.round((Date.parse(end) - Date.parse(start)) / 60000);
+  if (Number.isNaN(minutes)) return null;
+  if (minutes <= 0) {
+    return (
+      <p role="alert" className="-mt-2 text-xs text-destructive">
+        Koniec jest przed początkiem albo w tej samej chwili — popraw daty.
+      </p>
+    );
+  }
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  const parts = [
+    d > 0 && `${d} ${pluralizePl(d, ["dzień", "dni", "dni"])}`,
+    h > 0 && `${h} godz.`,
+    m > 0 && `${m} min`,
+  ].filter(Boolean);
+  return <p className="-mt-2 text-xs text-muted-foreground">Czas trwania: {parts.join(" ")}</p>;
+}
+
+/** Podgląd listy z pola „jedna pozycja w linii” jako pigułki. */
+function LinesPreview({ text, forms, empty }: { text: string; forms: [string, string, string]; empty: string }) {
+  const items = Array.from(new Set(text.split("\n").map((l) => l.trim()).filter(Boolean)));
+  if (items.length === 0) return <p className="text-xs text-muted-foreground italic">{empty}</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-muted-foreground">
+        {items.length} {pluralizePl(items.length, forms)}:
+      </span>
+      {items.slice(0, 12).map((item) => (
+        <span key={item} className="rounded-full border bg-background px-2 py-0.5">
+          {item}
+        </span>
+      ))}
+      {items.length > 12 && <span className="text-muted-foreground">+{items.length - 12}</span>}
     </div>
   );
 }
