@@ -20,6 +20,7 @@ import {
   ScanLine,
   ShoppingBag,
   UtensilsCrossed,
+  DoorOpen,
   CreditCard,
   ChevronLeft,
   Images,
@@ -62,6 +63,7 @@ export function buildNavSections(
       label: "Dzień eventu",
       items: [
         { href: `${base}/reception`,  icon: ScanLine,              label: "Recepcja"      },
+        { href: `${base}/access`,     icon: DoorOpen,              label: "Wejścia"       },
         { href: `${base}/meals`,      icon: UtensilsCrossed,       label: "Posiłki"       },
         { href: `${base}/moderator`,  icon: Presentation,          label: "Prowadzący"    },
         { href: `${base}/engagement`, icon: MessageCircleQuestion, label: "Q&A i ankiety" },

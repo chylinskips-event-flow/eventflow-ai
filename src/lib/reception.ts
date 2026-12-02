@@ -16,6 +16,8 @@ export type CheckInResult =
   | { ok: true; name: string; alreadyCheckedIn: false }
   | { ok: true; name: string; alreadyCheckedIn: true; checkedInAt: string }
   | { ok: false; error: "not_found" | "not_approved" }
+  // Tylko dodatkowe wejścia (np. bankiet): uczestnik jest, ale nie ma uprawnienia.
+  | { ok: false; error: "no_access"; name: string }
   // Tylko akcje linku obsługi: link wyłączony lub wydarzenie niedostępne.
   | { ok: false; error: "link_inactive" };
 

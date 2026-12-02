@@ -10,21 +10,44 @@ import type { CheckInResult } from "@/lib/reception";
 
 type Filter = "all" | "redeemed" | "waiting";
 
+/** Napisy panelu: domyślnie posiłek; dodatkowe wejścia (np. bankiet) podają własne. */
+export type PanelLabels = {
+  counter: string;
+  done: string;
+  waiting: string;
+  action: string;
+  undo: string;
+  scanSuccess: string;
+  scanAlready: string;
+  scanNotApproved: string;
+  scanNoAccess: string;
+  empty: string;
+};
+
+const MEAL_LABELS: PanelLabels = {
+  counter: "wydano",
+  done: "Wydane",
+  waiting: "Jeszcze nie",
+  action: "Wydaj",
+  undo: "Cofnij wydanie",
+  scanSuccess: "Wydano",
+  scanAlready: "Już odebrano",
+  scanNotApproved: "Bilet nieważny",
+  scanNoAccess: "Brak uprawnienia",
+  empty: "Brak wyników",
+};
+
 interface MealPanelProps {
   mealName: string;
   attendees: MealAttendee[];
   redeemByQrAction: (checkInToken: string) => Promise<CheckInResult>;
   redeemByIdAction: (attendeeId: string) => Promise<CheckInResult>;
   undoAction: (attendeeId: string) => Promise<void>;
+  labels?: Partial<PanelLabels>;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka */
   stickyTopClass: string;
 }
 
-const FILTER_BTNS: { value: Filter; label: string }[] = [
-  { value: "all", label: "Wszyscy" },
-  { value: "redeemed", label: "Wydane" },
-  { value: "waiting", label: "Jeszcze nie" },
-];
 
 const timeLabel = (iso: string) =>
   new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
@@ -35,8 +58,15 @@ export function MealPanel({
   redeemByQrAction,
   redeemByIdAction,
   undoAction,
+  labels: labelOverrides,
   stickyTopClass,
 }: MealPanelProps) {
+  const labels = { ...MEAL_LABELS, ...labelOverrides };
+  const filterBtns: { value: Filter; label: string }[] = [
+    { value: "all", label: "Wszyscy" },
+    { value: "redeemed", label: labels.done },
+    { value: "waiting", label: labels.waiting },
+  ];
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -79,7 +109,7 @@ export function MealPanel({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-2">
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl font-bold tabular-nums leading-none">{redeemed}</span>
-            <span className="text-sm text-muted-foreground">/ {attendees.length} wydano</span>
+            <span className="text-sm text-muted-foreground">/ {attendees.length} {labels.counter}</span>
           </div>
           <Button size="sm" variant="outline" className="ml-auto" onClick={() => setScannerOpen(true)}>
             <QrCode className="mr-1.5 size-4" />
@@ -98,7 +128,7 @@ export function MealPanel({
         </div>
 
         <div className="flex gap-1 px-4 pb-3">
-          {FILTER_BTNS.map((btn) => (
+          {filterBtns.map((btn) => (
             <button
               key={btn.value}
               onClick={() => setFilter(btn.value)}
@@ -119,7 +149,7 @@ export function MealPanel({
         {filtered.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
             <Users className="size-8 opacity-40" />
-            <p className="text-sm">Brak wyników</p>
+            <p className="text-sm">{labels.empty}</p>
           </div>
         )}
         {filtered.map((a) => {
@@ -144,7 +174,7 @@ export function MealPanel({
                   onClick={() => run(a.id, () => undoAction(a.id))}
                   disabled={isBusy}
                   className="shrink-0 text-muted-foreground"
-                  aria-label={`Cofnij wydanie: ${name}`}
+                  aria-label={`${labels.undo}: ${name}`}
                 >
                   <Undo2 className="mr-1.5 size-4" />
                   Cofnij
@@ -157,7 +187,7 @@ export function MealPanel({
                   className="shrink-0 bg-green-600 text-white hover:bg-green-700"
                 >
                   <Check className="mr-1.5 size-4" />
-                  Wydaj
+                  {labels.action}
                 </Button>
               )}
             </div>
@@ -170,9 +200,10 @@ export function MealPanel({
           onScan={redeemByQrAction}
           onClose={() => setScannerOpen(false)}
           title={mealName}
-          successLabel="Wydano"
-          alreadyLabel="Już odebrano"
-          notApprovedLabel="Bilet nieważny"
+          successLabel={labels.scanSuccess}
+          alreadyLabel={labels.scanAlready}
+          notApprovedLabel={labels.scanNotApproved}
+          noAccessLabel={labels.scanNoAccess}
         />
       )}
     </div>

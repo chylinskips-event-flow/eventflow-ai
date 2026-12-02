@@ -16,6 +16,7 @@ import {
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentAttendee } from "@/lib/attendee-session";
+import { getAttendeeAccessNames } from "@/lib/access-levels";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getEventSessionsForParticipant } from "@/lib/sessions";
@@ -149,7 +150,7 @@ export default async function ParticipantEventPage({
     // Dane grywalizacji — tylko gdy włączona
     let gamificationBar: React.ReactNode = null;
     let hasRewards = false;
-    const [hasMixer, hasGallery, partnerCount] = await Promise.all([
+    const [hasMixer, hasGallery, partnerCount, extraAccess] = await Promise.all([
       hasActiveMixerForAttendee(attendee.id),
       canSeeGallery(event, attendee),
       createAdminClient()
@@ -157,6 +158,7 @@ export default async function ParticipantEventPage({
         .select("id", { count: "exact", head: true })
         .eq("event_id", event.id)
         .then((r) => r.count ?? 0),
+      getAttendeeAccessNames(attendee.id),
     ]);
     if (event.gamification_enabled) {
       const adminSupabase = createAdminClient();
@@ -222,6 +224,12 @@ export default async function ParticipantEventPage({
             <span className="text-xs text-muted-foreground">
               Pokaż przy wejściu na wydarzenie
             </span>
+            {extraAccess.length > 0 && (
+              <span className="mt-1 text-xs">
+                Ten sam kod obowiązuje też na:{" "}
+                <span className="font-medium">{extraAccess.join(", ")}</span>
+              </span>
+            )}
           </div>
         </CardContent>
       </Card>

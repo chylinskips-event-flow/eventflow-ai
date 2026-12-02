@@ -58,12 +58,14 @@ describe("robots.txt", () => {
     "/e/konf/a/tok",
     "/e/konf/recepcja/tok",
     "/e/konf/posilek/tok",
+    "/e/konf/wejscie/tok",
     "/e/konf/booth/tok",
     "/e/konf/connect/kod",
     "/e/konf/checkout",
     "/a/tok",
     "/recepcja/tok",
     "/posilek/tok",
+    "/wejscie/tok",
   ])("nie blokuje strony z noindex %s", (path) => {
     expect(blocked(path, disallowOf())).toBe(false);
   });

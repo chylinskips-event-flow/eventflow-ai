@@ -17,6 +17,7 @@ type ScanFeedback =
   | { type: "already"; name: string; checkedInAt: string }
   | { type: "not_found" }
   | { type: "not_approved" }
+  | { type: "no_access"; name: string }
   | { type: "link_inactive" }
   | { type: "error" }
   | { type: "camera_error"; message: string };
@@ -28,9 +29,18 @@ interface QrScannerProps {
   successLabel?: string;
   alreadyLabel?: string;
   notApprovedLabel?: string;
+  noAccessLabel?: string;
 }
 
-export function QrScanner({ onScan, onClose, title, successLabel, alreadyLabel, notApprovedLabel }: QrScannerProps) {
+export function QrScanner({
+  onScan,
+  onClose,
+  title,
+  successLabel,
+  alreadyLabel,
+  notApprovedLabel,
+  noAccessLabel,
+}: QrScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -140,6 +150,8 @@ export function QrScanner({ onScan, onClose, title, successLabel, alreadyLabel, 
           } else {
             setFeedback({ type: "success", name: result.name });
           }
+        } else if (result.error === "no_access") {
+          setFeedback({ type: "no_access", name: result.name });
         } else {
           setFeedback({ type: result.error === "not_approved" ? "not_approved" : "not_found" });
         }
@@ -205,6 +217,7 @@ export function QrScanner({ onScan, onClose, title, successLabel, alreadyLabel, 
           successLabel={successLabel}
           alreadyLabel={alreadyLabel}
           notApprovedLabel={notApprovedLabel}
+          noAccessLabel={noAccessLabel}
         />
       </div>
     </div>
@@ -216,11 +229,13 @@ function FeedbackBar({
   successLabel,
   alreadyLabel,
   notApprovedLabel,
+  noAccessLabel,
 }: {
   feedback: ScanFeedback;
   successLabel?: string;
   alreadyLabel?: string;
   notApprovedLabel?: string;
+  noAccessLabel?: string;
 }) {
   switch (feedback.type) {
     case "idle":
@@ -268,6 +283,15 @@ function FeedbackBar({
         <div className="flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-white">
           <AlertCircle className="size-5 shrink-0" />
           <span className="text-sm font-medium">{notApprovedLabel ?? "Uczestnik nie jest zatwierdzony"}</span>
+        </div>
+      );
+    case "no_access":
+      return (
+        <div role="alert" className="flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-white">
+          <AlertCircle className="size-5 shrink-0" />
+          <span className="text-sm font-medium">
+            {noAccessLabel ?? "Brak uprawnienia"}: {feedback.name}
+          </span>
         </div>
       );
     case "link_inactive":
