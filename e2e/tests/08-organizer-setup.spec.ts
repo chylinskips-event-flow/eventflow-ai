@@ -241,7 +241,9 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       await page.getByRole("button", { name: "Opublikuj event" }).click();
       const confirm = page.getByRole("alertdialog");
       await expect(confirm.getByRole("heading", { name: "Opublikować event?" })).toBeVisible();
-      await confirm.getByRole("button", { name: "Opublikuj", exact: true }).click();
+      // Wydarzenie bez logo i koloru: okno ostrzega o brakującym wyglądzie strony.
+      await expect(confirm.getByRole("link", { name: "Wygląd strony" })).toBeVisible();
+      await confirm.getByRole("button", { name: "Opublikuj mimo to" }).click();
       await expect(confirm).toBeHidden();
       await expect(page.getByText("Wydarzenie opublikowane")).toBeVisible();
       await expect(page.locator("header[data-workspace-header]")).toContainText("Opublikowany");

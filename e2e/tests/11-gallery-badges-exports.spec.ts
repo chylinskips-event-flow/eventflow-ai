@@ -176,8 +176,15 @@ test.describe("zalogowany organizator", () => {
     await expect(p.getByText(`Fotograf: ${PHOTOGRAPHER}`)).toBeVisible();
     await expect(p.getByText(/Limit tego linku: 5 zdjęć\./)).toBeVisible();
 
+    // Pole działa dopiero po hydratacji — wcześniej wybór pliku przepada.
+    await expect(p.locator('#photo-uploader-input[data-ready="true"]')).toBeEnabled();
     await p.locator("#photo-uploader-input").setInputFiles({ name: "e2e-11.jpg", mimeType: "image/jpeg", buffer: await makeJpeg() });
-    await expect(p.getByText(/Wgrane: 1\b/)).toBeVisible({ timeout: 60_000 });
+    // Najpierw: wybór pliku dotarł do uploadera (pojawia się status kolejki). Potem wynik — przy
+    // porażce toContainText pokaże cały status z komunikatami błędów pojedynczych plików.
+    // Pierwszy akapit regionu aria-live to wiersz statusu (bez nazw plików z listy poniżej).
+    const uploadStatus = p.locator('[aria-live="polite"] > p').first();
+    await expect(uploadStatus, "wybór pliku nie dotarł do uploadera").toContainText(/Wgrane: \d/);
+    await expect(uploadStatus).toContainText(/Wgrane: 1\b/, { timeout: 60_000 });
     await expect(p.getByText(/Błędy:/)).toHaveCount(0);
     // Strona fotografa nie pokazuje galerii (żadnych miniatur).
     await expect(p.locator("img")).toHaveCount(0);

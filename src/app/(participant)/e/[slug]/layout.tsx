@@ -1,10 +1,12 @@
 import { headers } from "next/headers";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { getEventThemeStyle } from "@/lib/event-theme";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventBasePath } from "@/lib/event-url";
+import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
 
 export default async function ParticipantEventLayout({
@@ -15,25 +17,40 @@ export default async function ParticipantEventLayout({
   children: React.ReactNode;
 }) {
   const { slug } = await params;
-  const attendee = await getCurrentAttendee(slug);
+  const [attendee, event, requestHeaders] = await Promise.all([
+    getCurrentAttendee(slug),
+    getEventBySlugForRegistration(slug),
+    headers(),
+  ]);
+
+  const origin = getOrigin(requestHeaders);
+  const basePath = buildEventBasePath(slug, origin);
+  // Na subdomenie wydarzenia ścieżki względne trafiają do /e/{slug}/…, więc linki prawne
+  // prowadzą na adres główny.
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+  const legalBaseUrl = basePath === "" && rootDomain ? `https://${rootDomain}` : "";
+
+  // Kolor akcentu organizatora nadpisuje tokeny --primary/--accent/--ring na wszystkich
+  // stronach wydarzenia. Bez własnego koloru zostaje globalny branding.
+  const themeStyle = getEventThemeStyle(event?.primary_color);
 
   if (!attendee) {
-    return <>{children}</>;
+    return (
+      <div style={themeStyle} className="flex min-h-full flex-col">
+        <div className="flex-1">{children}</div>
+        <LegalFooter baseUrl={legalBaseUrl} />
+      </div>
+    );
   }
 
-  const origin = getOrigin(await headers());
-  const basePath = buildEventBasePath(slug, origin);
-
-  const [event, hasMixer] = await Promise.all([
-    getEventBySlugForRegistration(slug),
-    hasActiveMixerForAttendee(attendee.id),
-  ]);
+  const hasMixer = await hasActiveMixerForAttendee(attendee.id);
   const hasGallery = await canSeeGallery(event, attendee);
 
   return (
-    <>
-      <div className="pb-16 md:pb-0">
+    <div style={themeStyle} className="flex min-h-full flex-col">
+      <div className="flex-1 pb-16 md:pb-0">
         {children}
+        <LegalFooter baseUrl={legalBaseUrl} />
       </div>
       <BottomNav
         slug={slug}
@@ -42,6 +59,6 @@ export default async function ParticipantEventLayout({
         hasGallery={hasGallery}
         basePath={basePath}
       />
-    </>
+    </div>
   );
 }

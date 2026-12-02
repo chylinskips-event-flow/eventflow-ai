@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { EventEditForm } from "./form";
 import { ChecklistRestoreButton, EventChecklist } from "./event-checklist";
-import { computeChecklist } from "@/lib/event-checklist";
+import { computeChecklist, missingBeforePublish } from "@/lib/event-checklist";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
@@ -128,6 +128,7 @@ export default async function EventDetailPage({
       paidOrderCount={paidOrderCount ?? 0}
       badgesLockedMessage={badgesGate.ok ? null : badgesGate.message}
       checklist={<EventChecklist eventId={eventId} checklist={checklist} />}
+      publishMissing={missingBeforePublish(checklist)}
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
       subdomainStatus={
         isPublished && !subdomainsGate.ok ? (

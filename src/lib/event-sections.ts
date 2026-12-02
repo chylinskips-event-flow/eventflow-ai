@@ -111,6 +111,24 @@ export const HIGHLIGHT_ICONS: HighlightIcon[] = [
   "thumbs-up",
 ];
 
+/** Polskie nazwy ikon do listy wyboru w panelu (wartość w bazie zostaje angielska). */
+export const HIGHLIGHT_ICON_LABELS: Record<HighlightIcon, string> = {
+  star: "Gwiazda",
+  zap: "Błyskawica",
+  target: "Cel",
+  globe: "Globus",
+  clock: "Zegar",
+  users: "Ludzie",
+  award: "Odznaka",
+  check: "Ptaszek",
+  lightbulb: "Żarówka",
+  shield: "Tarcza",
+  heart: "Serce",
+  trophy: "Puchar",
+  rocket: "Rakieta",
+  "thumbs-up": "Kciuk w górę",
+};
+
 export interface HighlightItem {
   title: string;
   text?: string;

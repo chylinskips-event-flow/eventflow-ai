@@ -108,6 +108,51 @@ export async function updateSession(request: NextRequest) {
  * Czy publiczna strona eventu jest zawieszona (event lub jego organizacja).
  * Funkcja SQL zwraca wyłącznie boolean. Błąd → false (nie wyłączamy stron przez awarię).
  */
+export type EventRouteStatus =
+  | { kind: "ok" }
+  | { kind: "suspended" }
+  | { kind: "redirect"; slug: string };
+
+/** Poprawny slug docelowy z bazy (ta sama reguła co validateSlug: małe litery, cyfry, myślniki). */
+const REDIRECT_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * Stan trasy /e/{slug} jednym zapytaniem: zawieszenie albo przekierowanie z dawnego adresu
+ * (event_route_status). Gdy funkcji jeszcze nie ma albo baza nie odpowiada, wracamy do samego
+ * sprawdzenia zawieszenia — przekierowań wtedy nie ma, a strony działają jak dotąd.
+ */
+export async function getEventRouteStatus(slug: string): Promise<EventRouteStatus> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key || !slug) return { kind: "ok" };
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/event_route_status`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_slug: slug }),
+      cache: "no-store",
+    });
+    if (!res.ok) return fallbackStatus(slug);
+    const value: unknown = await res.json();
+    if (value === "suspended") return { kind: "suspended" };
+    if (typeof value === "string" && value.startsWith("redirect:")) {
+      const target = value.slice("redirect:".length);
+      if (REDIRECT_SLUG.test(target) && target !== slug) return { kind: "redirect", slug: target };
+    }
+    return { kind: "ok" };
+  } catch {
+    return fallbackStatus(slug);
+  }
+}
+
+async function fallbackStatus(slug: string): Promise<EventRouteStatus> {
+  return (await isEventSuspended(slug)) ? { kind: "suspended" } : { kind: "ok" };
+}
+
 export async function isEventSuspended(slug: string): Promise<boolean> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

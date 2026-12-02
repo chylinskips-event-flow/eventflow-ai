@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +40,13 @@ import {
 import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
 import { TabbedSections } from "@/components/tabbed-sections";
+import {
+  BRAND_PRIMARY,
+  MIN_TEXT_CONTRAST,
+  contrastOnWhite,
+  hasCustomEventColor,
+  suggestReadableColor,
+} from "@/lib/event-theme";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TABS, type SettingsTabKey } from "@/lib/organizer-tabs";
 import {
   Select,
@@ -87,6 +94,7 @@ export function EventEditForm({
   subdomainStatus,
   summary,
   checklist,
+  publishMissing = [],
   generalExtra,
   badgesLockedMessage = null,
   initialTab = SETTINGS_DEFAULT_TAB,
@@ -98,6 +106,8 @@ export function EventEditForm({
   summary?: React.ReactNode;
   /** Checklista startowa — nad resztą treści strony wydarzenia. */
   checklist?: React.ReactNode;
+  /** Wymagane kroki checklisty, których brakuje przed publikacją (tytuły) — ostrzeżenie w oknie. */
+  publishMissing?: { title: string; href: string }[];
   /** Dodatek na końcu zakładki „Ogólne” (np. przywrócenie checklisty). */
   generalExtra?: React.ReactNode;
   /** Komunikat „dostępne w planie X", gdy identyfikatory są spoza planu. */
@@ -156,6 +166,9 @@ export function EventEditForm({
   );
   const [requiresApproval, setRequiresApproval] = useState(
     event.requires_approval,
+  );
+  const [registrationOpen, setRegistrationOpen] = useState(
+    event.registration_open,
   );
   const [gamificationEnabled, setGamificationEnabled] = useState(
     event.gamification_enabled,
@@ -287,7 +300,7 @@ export function EventEditForm({
   function confirmAddressChange(e: React.FormEvent<HTMLFormElement>) {
     if (!addressPublished || slugify(slug) === event.slug) return;
     const ok = window.confirm(
-      "Zmiana adresu unieważni dotychczasowe linki i kody QR do strony wydarzenia (także na wydrukach). Zapisać nowy adres?",
+      "Stare linki i kody QR będą przekierowywać na nowy adres, a dawnego adresu nie zajmie inne wydarzenie. Zapisać nowy adres?",
     );
     if (!ok) e.preventDefault();
   }
@@ -337,6 +350,32 @@ export function EventEditForm({
                         publikację w dowolnym momencie z tego panelu.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {publishMissing.length > 0 && (
+                      <div
+                        role="note"
+                        className="flex flex-col gap-2 rounded-md border border-amber-400 bg-amber-50 p-3 text-sm dark:bg-amber-950/30"
+                      >
+                        <p className="font-medium">
+                          Strona nie jest jeszcze gotowa. Brakuje:
+                        </p>
+                        <ul className="list-disc pl-5">
+                          {publishMissing.map((step) => (
+                            <li key={step.href}>
+                              <Link
+                                href={step.href}
+                                className="underline"
+                                onClick={() => setIsPublishOpen(false)}
+                              >
+                                {step.title}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="text-muted-foreground">
+                          Możesz opublikować mimo to i uzupełnić resztę później.
+                        </p>
+                      </div>
+                    )}
                     {publishError && (
                       <p className="text-sm text-destructive">{publishError}</p>
                     )}
@@ -345,7 +384,11 @@ export function EventEditForm({
                         Anuluj
                       </AlertDialogCancel>
                       <Button onClick={handlePublish} disabled={isPublishing}>
-                        {isPublishing ? "Publikowanie..." : "Opublikuj"}
+                        {isPublishing
+                          ? "Publikowanie..."
+                          : publishMissing.length > 0
+                            ? "Opublikuj mimo to"
+                            : "Opublikuj"}
                       </Button>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -538,11 +581,30 @@ export function EventEditForm({
               </p>
             </div>
             <div className="flex items-start gap-3">
-              <Checkbox
+              <FormCheckbox
+                id="registration_open"
+                name="registration_open"
+                checked={registrationOpen}
+                onCheckedChange={setRegistrationOpen}
+                className="mt-1"
+              />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="registration_open" className="font-normal">
+                  Rejestracja otwarta
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Po wyłączeniu strona wydarzenia dalej jest widoczna, ale nowe
+                  osoby nie mogą się zapisać ani kupić biletu. Zarejestrowani
+                  uczestnicy zachowują dostęp.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <FormCheckbox
                 id="requires_approval"
                 name="requires_approval"
                 checked={requiresApproval}
-                onCheckedChange={(checked) => setRequiresApproval(checked === true)}
+                onCheckedChange={setRequiresApproval}
                 className="mt-1"
               />
               <div className="flex flex-col gap-1">
@@ -558,13 +620,11 @@ export function EventEditForm({
             </div>
             <div className="flex flex-col gap-4 border-t pt-4">
               <div className="flex items-start gap-3">
-                <Checkbox
+                <FormCheckbox
                   id="gamification_enabled"
                   name="gamification_enabled"
                   checked={gamificationEnabled}
-                  onCheckedChange={(checked) =>
-                    setGamificationEnabled(checked === true)
-                  }
+                  onCheckedChange={setGamificationEnabled}
                   className="mt-1"
                 />
                 <div className="flex flex-col gap-1">
@@ -650,16 +710,18 @@ export function EventEditForm({
           <div className="flex flex-col gap-4 border-t pt-6">
             <div className="flex flex-col gap-2">
               <Label htmlFor="primary_color">Kolor akcentu</Label>
-              <Input
-                id="primary_color"
-                name="primary_color"
-                form={GENERAL_FORM_ID}
-                type="color"
-                defaultValue={event.primary_color ?? "#000000"}
-                className="h-10 w-20 p-1"
+              <AccentColorField
+                formId={GENERAL_FORM_ID}
+                savedColor={
+                  hasCustomEventColor(event.primary_color)
+                    ? event.primary_color!
+                    : BRAND_PRIMARY
+                }
               />
               <p className="text-xs text-muted-foreground">
-                Zapis koloru zapisuje też niezapisane zmiany z sekcji Ogólne.
+                Kolor przycisków i wyróżnień na stronie wydarzenia. Domyślny
+                fioletowy oznacza kolory Eventro. Zapis koloru zapisuje też
+                niezapisane zmiany z sekcji Ogólne.
               </p>
             </div>
             {lastSubmit === "branding" && <FormStateMessage state={state} />}
@@ -843,6 +905,116 @@ export function EventEditForm({
         }}
       />
     </PageShell>
+  );
+}
+
+/**
+ * Checkbox formularza „Ogólne”. React 19 po akcji formularza woła form.reset(), a Radix
+ * Checkbox na reset przywraca stan z chwili montowania (i woła onCheckedChange). Kolejny zapis,
+ * np. „Zapisz kolor”, wysłałby wtedy starą wartość. Dlatego stan zmienia tylko kliknięcie
+ * (spacja i klik w etykietę też wywołują click), a wartość wysyła ukryte pole sterowane stanem.
+ */
+function FormCheckbox({
+  id,
+  name,
+  checked,
+  onCheckedChange,
+  className,
+}: {
+  id: string;
+  name: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  className?: string;
+}) {
+  return (
+    <>
+      <Checkbox
+        id={id}
+        checked={checked}
+        onClick={() => onCheckedChange(!checked)}
+        className={className}
+      />
+      <input type="hidden" name={name} value={checked ? "on" : ""} />
+    </>
+  );
+}
+
+/**
+ * Pole koloru akcentu z ostrzeżeniem, gdy tekst w tym kolorze byłby słabo czytelny na białym tle.
+ * Pole jest niekontrolowane (należy do formularza „Ogólne” przez atrybut form, który React po
+ * zapisie resetuje do zapisanej wartości), a stan służy tylko do podpowiedzi.
+ */
+function AccentColorField({ formId, savedColor }: { formId: string; savedColor: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [color, setColor] = useState(savedColor.toLowerCase());
+  const [prevSaved, setPrevSaved] = useState(savedColor);
+  if (prevSaved !== savedColor) {
+    // Zapis z serwera (lub reset formularza) — podpowiedź liczymy od zapisanej wartości.
+    setPrevSaved(savedColor);
+    setColor(savedColor.toLowerCase());
+  }
+
+  const suggestion = suggestReadableColor(color);
+  const ratio = contrastOnWhite(color);
+
+  // Reset formularza po zapisie (React 19) przywraca w polu wartość domyślną — także po
+  // nieudanym zapisie, gdy savedColor się nie zmienia. Wtedy podpowiedź liczymy od pola.
+  useEffect(() => {
+    const form = document.getElementById(formId);
+    if (!form) return;
+    const onReset = () =>
+      window.setTimeout(() => {
+        if (inputRef.current) setColor(inputRef.current.value.toLowerCase());
+      }, 0);
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, [formId]);
+
+  function applySuggestion() {
+    if (!suggestion || !inputRef.current) return;
+    inputRef.current.value = suggestion;
+    // Zdarzenie input oznacza formularz jako zmieniony (ostrzeżenie przy zamknięciu karty).
+    inputRef.current.dispatchEvent(new Event("input", { bubbles: true }));
+    setColor(suggestion);
+  }
+
+  return (
+    <>
+      <Input
+        ref={inputRef}
+        id="primary_color"
+        name="primary_color"
+        form={formId}
+        type="color"
+        defaultValue={savedColor}
+        onChange={(e) => setColor(e.target.value.toLowerCase())}
+        className="h-10 w-20 p-1"
+      />
+      {suggestion && (
+        <div
+          role="note"
+          className="flex flex-col gap-2 rounded-md border border-amber-400 bg-amber-50 p-2 text-xs dark:bg-amber-950/30"
+        >
+          <p>
+            Ten kolor jest słabo widoczny jako tekst na białym tle (kontrast{" "}
+            {ratio.toString().replace(".", ",")}:1, zalecane co najmniej{" "}
+            {MIN_TEXT_CONTRAST.toString().replace(".", ",")}:1). Przyciski
+            będą czytelne, ale napisy i ikony w tym kolorze mogą nie być.
+          </p>
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="size-5 shrink-0 rounded border"
+              style={{ backgroundColor: suggestion }}
+            />
+            <Button type="button" variant="outline" size="sm" onClick={applySuggestion}>
+              Użyj ciemniejszego odcienia ({suggestion})
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

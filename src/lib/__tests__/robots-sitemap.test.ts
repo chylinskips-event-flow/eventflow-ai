@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/supabase/middleware", () => ({
   isEventSuspended: async () => false,
+  getEventRouteStatus: async () => ({ kind: "ok" }),
   updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
 }));
 

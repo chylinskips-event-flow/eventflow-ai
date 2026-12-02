@@ -1,32 +1,59 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Dostępność adresu strony wydarzenia: sprawdzenie w całej bazie (service_role) z pominięciem
-// edytowanego wydarzenia, propozycja wolnego wariantu z numerem.
+// edytowanego wydarzenia, propozycja wolnego wariantu z numerem, dawne adresy (historia) zajęte
+// dla innych wydarzeń, zapis historii po zmianie adresu.
 
 const existing: { id: string; slug: string }[] = [];
+const history: { event_id: string; old_slug: string }[] = [];
+const historyState = { error: null as null | { code: string } };
+const writes: { op: string; row?: unknown; filters?: Record<string, string> }[] = [];
+
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    from: () => {
-      const filters = { in: [] as string[], neq: null as string | null };
+    from: (table: string) => {
+      const filters = { in: [] as string[], neq: null as string | null, eq: {} as Record<string, string> };
+      let op = "select";
+      let row: unknown;
       const b = {
         select: () => b,
         in: (_k: string, v: string[]) => ((filters.in = v), b),
         neq: (_k: string, v: string) => ((filters.neq = v), b),
-        then: (resolve: (r: unknown) => unknown) =>
-          resolve({
+        eq: (k: string, v: string) => ((filters.eq[k] = v), b),
+        delete: () => ((op = "delete"), b),
+        upsert: (r: unknown) => ((op = "upsert"), (row = r), b),
+        then: (resolve: (r: unknown) => unknown) => {
+          if (op !== "select") {
+            writes.push({ op, row, filters: filters.eq });
+            return resolve({ data: null, error: null });
+          }
+          if (table === "event_slug_history") {
+            if (historyState.error) return resolve({ data: null, error: historyState.error });
+            return resolve({
+              data: history
+                .filter((h) => filters.in.includes(h.old_slug) && h.event_id !== filters.neq)
+                .map((h) => ({ old_slug: h.old_slug })),
+              error: null,
+            });
+          }
+          return resolve({
             data: existing.filter((e) => filters.in.includes(e.slug) && e.id !== filters.neq).map((e) => ({ slug: e.slug })),
             error: null,
-          }),
+          });
+        },
       };
       return b;
     },
   }),
 }));
 
-const { checkEventSlug, suggestEventSlug, takenSlugMessage } = await import("@/lib/event-slug");
+const { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } = await import("@/lib/event-slug");
 
 beforeEach(() => {
   existing.length = 0;
+  history.length = 0;
+  writes.length = 0;
+  historyState.error = null;
 });
 
 describe("adres strony wydarzenia", () => {
@@ -53,5 +80,33 @@ describe("adres strony wydarzenia", () => {
     expect(takenSlugMessage("targi-3")).toBe("Ten adres jest zajęty — spróbuj: targi-3");
     expect(takenSlugMessage(null)).toBe("Ten adres jest zajęty — wybierz inny.");
     expect(await suggestEventSlug("abc")).toBe("abc-2");
+  });
+});
+
+describe("dawne adresy (przekierowania)", () => {
+  it("dawny adres innego wydarzenia jest zajęty, a propozycja go pomija", async () => {
+    history.push({ event_id: "e1", old_slug: "targi-lodz" }, { event_id: "e1", old_slug: "targi-lodz-2" });
+    expect(await checkEventSlug("targi-lodz", "e9")).toEqual({ status: "taken", suggestion: "targi-lodz-3" });
+  });
+
+  it("wydarzenie może wrócić do własnego dawnego adresu", async () => {
+    history.push({ event_id: "e1", old_slug: "targi-lodz" });
+    expect(await checkEventSlug("targi-lodz", "e1")).toEqual({ status: "available" });
+  });
+
+  it("brak tabeli historii (migracja nieuruchomiona) nie blokuje sprawdzenia", async () => {
+    historyState.error = { code: "42P01" };
+    expect(await checkEventSlug("targi-lodz")).toEqual({ status: "available" });
+  });
+
+  it("zmiana adresu zapisuje dawny adres i zwalnia nowy z historii", async () => {
+    await recordEventSlugChange("e1", "stary", "nowy");
+    expect(writes).toContainEqual({ op: "upsert", row: expect.objectContaining({ event_id: "e1", old_slug: "stary" }), filters: {} });
+    expect(writes).toContainEqual({ op: "delete", row: undefined, filters: { old_slug: "nowy", event_id: "e1" } });
+  });
+
+  it("bez zmiany adresu nic nie zapisuje", async () => {
+    await recordEventSlugChange("e1", "ten-sam", "ten-sam");
+    expect(writes).toEqual([]);
   });
 });

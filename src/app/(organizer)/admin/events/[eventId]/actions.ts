@@ -6,12 +6,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getOwnEvent, parseLines } from "@/lib/events";
 import { parseDateTimeLocal } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
-import { checkEventSlug, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
+import { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
 import { addDomain, removeDomain, getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { getPaidOrderCount } from "@/lib/orders";
 import { featureGate, hasFeature } from "@/lib/entitlements";
 import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
+import { normalizeEventColorInput } from "@/lib/event-theme";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 const hasVercelConfig = () => vercelDomainsConfigured();
@@ -46,6 +47,11 @@ export async function updateEvent(
   const roomNames = parseLines(formData.get("room_names"));
   const interestOptions = parseLines(formData.get("interest_options"));
   const requiresApproval = formData.get("requires_approval") === "on";
+  const registrationOpen = formData.get("registration_open") === "on";
+  const normalizedColor = normalizeEventColorInput(primaryColor);
+  if (normalizedColor === undefined) {
+    return { status: "error", message: "Kolor akcentu musi mieć format #rrggbb." };
+  }
   const gamificationEnabled = formData.get("gamification_enabled") === "on";
 
   const lotteryRaw = formData.get("lottery_points_per_ticket");
@@ -140,13 +146,11 @@ export async function updateEvent(
         typeof eventType === "string" && eventType.trim()
           ? eventType.trim()
           : null,
-      primary_color:
-        typeof primaryColor === "string" && primaryColor.trim()
-          ? primaryColor.trim()
-          : null,
+      primary_color: normalizedColor,
       room_names: roomNames,
       interest_options: interestOptions.length > 0 ? interestOptions : null,
       requires_approval: requiresApproval,
+      registration_open: registrationOpen,
       gamification_enabled: gamificationEnabled,
       lottery_points_per_ticket: lotteryPointsPerTicket,
     })
@@ -161,6 +165,14 @@ export async function updateEvent(
       status: "error",
       message: "Nie udało się zapisać zmian. Spróbuj ponownie.",
     };
+  }
+
+  // Dawny adres przekierowuje na nowy (linki z maili, kody QR, posty). Adres szkicu nie był
+  // nigdzie rozsyłany, więc go nie zapisujemy (i nie rezerwujemy).
+  if (currentEvent.slug !== slug && currentEvent.status !== "draft") {
+    await recordEventSlugChange(eventId, currentEvent.slug, slug).catch((err) =>
+      console.error("[event-slug] history save failed:", err instanceof Error ? err.message : "unknown"),
+    );
   }
 
   // Przy zmianie sluga opublikowanego eventu: zamień domeny (best-effort).
