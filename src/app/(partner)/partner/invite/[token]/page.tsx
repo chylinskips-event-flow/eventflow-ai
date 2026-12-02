@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 import { getAuthUser, getInviteByToken, getPartnerAccountStatus } from "@/lib/partner-portal";
 import { maskEmail } from "@/lib/partner-portal-core";
 import { getCurrentTimestamp } from "@/lib/format";
-import { Logo } from "@/components/logo";
+import { CheckCircle2, Clock, Mail, MailX, UserX, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusScreen } from "@/components/status-screen";
 import { signOutPartner } from "../../actions";
 import { InviteLoginButton } from "./invite-login-button";
 import { PartnerAccessRevoked } from "../../access-revoked";
@@ -14,17 +14,15 @@ export default async function PartnerInvitePage({ params }: { params: Promise<{ 
   const { token } = await params;
   const [invite, user] = await Promise.all([getInviteByToken(token), getAuthUser()]);
 
-  const shell = (title: string, body: React.ReactNode, description?: string) => (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 p-4">
-      <Logo />
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>{title}</CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 text-sm">{body}</CardContent>
-      </Card>
-    </main>
+  const shell = (
+    title: string,
+    body: React.ReactNode,
+    description?: string,
+    look: { icon: LucideIcon; tone?: "neutral" | "primary" | "warning" | "danger" } = { icon: MailX },
+  ) => (
+    <StatusScreen icon={look.icon} tone={look.tone} title={title} eyebrow={description}>
+      {body}
+    </StatusScreen>
   );
 
   // Stary link po unieważnieniu, z aktywną sesją: jasny komunikat zamiast ogólnego „nieaktualne”.
@@ -35,7 +33,7 @@ export default async function PartnerInvitePage({ params }: { params: Promise<{ 
   if (!invite) {
     return shell(
       "Zaproszenie nieaktualne",
-      <p className="text-muted-foreground">
+      <p>
         Link jest nieprawidłowy albo zaproszenie zostało unieważnione. Poproś organizatora o nowe.
       </p>,
     );
@@ -49,49 +47,53 @@ export default async function PartnerInvitePage({ params }: { params: Promise<{ 
   if (access.user_id) {
     return shell(
       "Zaproszenie zostało już przyjęte",
-      <Button asChild className="w-fit"><Link href="/partner/login">Zaloguj się</Link></Button>,
+      <Button asChild size="lg" className="mt-2"><Link href="/partner/login">Zaloguj się</Link></Button>,
       description,
+      { icon: CheckCircle2, tone: "primary" },
     );
   }
   if (new Date(access.invite_expires_at).getTime() <= getCurrentTimestamp()) {
     return shell(
       "Zaproszenie wygasło",
-      <p className="text-muted-foreground">Poproś organizatora wydarzenia o ponowne wysłanie zaproszenia.</p>,
+      <p>Poproś organizatora wydarzenia o ponowne wysłanie zaproszenia.</p>,
       description,
+      { icon: Clock, tone: "warning" },
     );
   }
   if (user) {
     return shell(
       "Zalogowano na inny adres",
       <>
-        <p className="text-muted-foreground">
+        <p>
           Jesteś zalogowany(-a) jako {user.email}, a zaproszenie jest dla {maskEmail(access.email)}.
           Wyloguj się i otwórz link ponownie.
         </p>
-        <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground">
+        <p className="rounded-xl bg-muted px-3 py-2">
           Podpowiedź: otwórz link w oknie prywatnym lub wyloguj się.
         </p>
-        <form action={signOutPartner}>
-          <Button type="submit" variant="outline">Wyloguj</Button>
+        <form action={signOutPartner} className="mt-2 flex flex-col">
+          <Button type="submit" variant="outline" size="lg">Wyloguj</Button>
         </form>
       </>,
       description,
+      { icon: UserX, tone: "warning" },
     );
   }
 
   return shell(
     "Zaproszenie do panelu partnera",
     <>
-      <p>
+      <p className="text-foreground">
         Organizator wydarzenia <strong>{event.name}</strong> zaprasza firmę <strong>{partnerName}</strong> do
         panelu partnera: wizytówka, oferta dla uczestników i materiały do pobrania.
       </p>
-      <p className="text-muted-foreground">
+      <p>
         Wyślemy jednorazowy link logowania na {maskEmail(access.email)}. Po kliknięciu w link trafisz
         prosto do panelu.
       </p>
       <InviteLoginButton token={token} />
     </>,
     description,
+    { icon: Mail, tone: "primary" },
   );
 }

@@ -1,26 +1,29 @@
 import type { Metadata } from "next";
+import { PauseCircle } from "lucide-react";
 import { signOut } from "@/app/(organizer)/actions";
 import { Button } from "@/components/ui/button";
-import { Logo } from "@/components/logo";
+import { StatusScreen } from "@/components/status-screen";
 
 export const metadata: Metadata = { title: "Konto zawieszone", robots: { index: false } };
 
 export default function SuspendedPage() {
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col items-center justify-center gap-6 p-6 text-center">
-      <Logo variant="adaptive" />
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold">Konto zawieszone</h1>
-        <p className="text-sm text-muted-foreground">
-          Dostęp do panelu organizatora został wstrzymany. Jeśli uważasz, że to pomyłka,
-          skontaktuj się z nami.
-        </p>
-      </div>
-      <form action={signOut}>
-        <Button type="submit" variant="outline">
-          Wyloguj
-        </Button>
-      </form>
-    </main>
+    <StatusScreen
+      icon={PauseCircle}
+      tone="warning"
+      title="Konto zawieszone"
+      actions={
+        <form action={signOut} className="flex flex-col">
+          <Button type="submit" variant="outline" size="lg">
+            Wyloguj
+          </Button>
+        </form>
+      }
+    >
+      <p>
+        Dostęp do panelu organizatora został wstrzymany. Jeśli uważasz, że to pomyłka,
+        skontaktuj się z nami.
+      </p>
+    </StatusScreen>
   );
 }

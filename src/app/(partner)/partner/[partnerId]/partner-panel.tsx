@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Building2, ExternalLink, FileText, LogOut, MapPin, Trash2 } from "lucide-react";
+import { Building2, CalendarDays, ExternalLink, FileText, LogOut, MapPin, Trash2 } from "lucide-react";
 import type { PartnerContact, PartnerMaterial, ProfileDraft } from "@/lib/partner-portal";
 import {
   MATERIAL_ACCEPT,
@@ -137,33 +137,54 @@ export function PartnerPanel({
       </header>
 
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 pb-16 sm:p-6">
-        <div className="flex items-center gap-4">
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white">
-            {published.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={published.logo_url} alt="" className="size-full object-contain p-1" />
-            ) : (
-              <Building2 className="size-6 text-muted-foreground" />
-            )}
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold leading-tight">{published.name}</h1>
-            <p className="text-sm text-muted-foreground">
-              {eventName}
-              {eventDate ? ` · ${eventDate}` : ""}
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {tier && <Badge variant="secondary">{tier}</Badge>}
-              {boothLocation && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="size-3" /> Stoisko {boothLocation}
-                </span>
-              )}
+        <section className="relative overflow-hidden rounded-2xl border bg-card shadow-sm">
+          <div aria-hidden="true" className="h-1.5 bg-gradient-to-r from-primary via-primary/70 to-primary/30" />
+          <div className="flex flex-col gap-4 p-4 sm:p-5">
+            <div className="flex items-start gap-4">
+              <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-white sm:size-20">
+                {published.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={published.logo_url} alt="" className="size-full object-contain p-1.5" />
+                ) : (
+                  <Building2 className="size-7 text-muted-foreground" aria-hidden="true" />
+                )}
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="text-xs font-medium text-primary">Panel partnera</p>
+                <h1 className="text-2xl leading-tight font-bold tracking-tight">{published.name}</h1>
+                <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                  <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0">
+                    {eventName}
+                    {eventDate ? ` · ${eventDate}` : ""}
+                  </span>
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                  {tier && <Badge variant="secondary">{tier}</Badge>}
+                  {boothLocation && (
+                    <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-muted-foreground">
+                      <MapPin className="size-3" aria-hidden="true" /> Stoisko {boothLocation}
+                    </span>
+                  )}
+                  {publicUrl && (
+                    <a
+                      href={publicUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-primary hover:bg-primary/5"
+                    >
+                      Profil na stronie wydarzenia <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="border-t pt-4">
+              <ProgressLine {...progress} />
             </div>
           </div>
-        </div>
+        </section>
 
-        <ProgressLine {...progress} />
         <TabBar tabs={tabs} active={active} onSelect={select} boothDeadline={panelState.booth?.deadlineLabel ?? null} />
 
         {/* Tylko aktywna zakładka jest zamontowana — przy zmianie z niezapisanym formularzem pytamy
@@ -181,7 +202,7 @@ export function PartnerPanel({
           onSubmit={() => (dirty.current = false)}
         >
           {active === "przeglad" && (
-            <NextSteps tasks={tasks} hasWaiting={tabs.some((t) => t.status === "waiting")} onOpen={select} />
+            <NextSteps tasks={tasks} tabs={tabs} hasWaiting={tabs.some((t) => t.status === "waiting")} onOpen={select} />
           )}
           {active === "wizytowka" && (
             <>

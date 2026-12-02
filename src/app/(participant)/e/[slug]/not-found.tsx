@@ -1,14 +1,12 @@
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { CalendarX2 } from "lucide-react";
+import { StatusScreen } from "@/components/status-screen";
 
 // notFound() ze strony wydarzenia (nieistniejący slug): HTTP 404 z polskim komunikatem.
+// Bez logo Eventro — strony wydarzeń mogą działać pod marką organizatora.
 export default function EventNotFound() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>Wydarzenie nie zostało znalezione</CardTitle>
-        </CardHeader>
-      </Card>
-    </main>
+    <StatusScreen icon={CalendarX2} title="Wydarzenie nie zostało znalezione" showLogo={false}>
+      <p>Sprawdź, czy adres jest poprawny. Jeśli link masz od organizatora, poproś go o aktualny.</p>
+    </StatusScreen>
   );
 }
