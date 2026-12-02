@@ -210,7 +210,7 @@ test.describe("zalogowany organizator", () => {
     await expect(card.getByText("49,99 PLN")).toBeVisible();
     await card.getByRole("link", { name: "Kup bilet" }).click();
     await expect(p).toHaveURL(new RegExp(`/checkout\\?ticket=${paidTicketId}`));
-    await expect(p.getByText("KUP BILET", { exact: true })).toBeVisible();
+    await expect(p.getByText("Kup bilet", { exact: true })).toBeVisible();
 
     await fillBuyer(p, { first: "Krystian", last: "Kupujący", email });
     await p.getByText("Mam kod rabatowy").click();

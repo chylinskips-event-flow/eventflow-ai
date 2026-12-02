@@ -5,10 +5,9 @@ import {
   getRegistrationUnavailableReason,
   DEFAULT_INTEREST_OPTIONS,
 } from "@/lib/events";
-import { Calendar } from "lucide-react";
-import { formatDate } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
+import { buildEventInternalPath } from "@/lib/event-url";
 import { RegisterForm } from "./register-form";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
 import { getOrigin } from "@/lib/request-origin";
@@ -48,46 +47,36 @@ export default async function RegisterPage({
     getRegistrationUnavailableReason(event) ??
     ((await eventUsesTickets(event.id)) ? TICKETS_ONLY_MESSAGE : null);
 
+  const isPublic = event.status === "published" || event.status === "live";
+  const backHref = isPublic ? buildEventInternalPath(slug, "", origin) || "/" : undefined;
+
   if (unavailableReason) {
+    const draft = isDraftEvent(event);
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle>{isDraftEvent(event) ? NEUTRAL_EVENT_TITLE : event.name}</CardTitle>
-          </CardHeader>
-          <CardContent>
+      <EventFormShell
+        event={draft ? null : event}
+        eyebrow={draft ? undefined : "Rejestracja"}
+        title={draft ? NEUTRAL_EVENT_TITLE : event.name}
+        backHref={backHref}
+        width="sm"
+      >
+        <Card className="shadow-lg">
+          <CardContent className="flex flex-col gap-2">
             <p className="text-muted-foreground">{unavailableReason}</p>
-            {(event.status === "published" || event.status === "live") && (
-              <ReturnAccessLink slug={slug} origin={origin} className="mt-2" />
-            )}
+            {isPublic && <ReturnAccessLink slug={slug} origin={origin} className="w-fit justify-start" />}
           </CardContent>
         </Card>
-      </main>
+      </EventFormShell>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-4">
-      <div className="flex w-full max-w-2xl flex-col gap-2">
-        <Badge variant="secondary" className="w-fit">
-          REJESTRACJA
-        </Badge>
-        <h1 className="text-2xl font-semibold">{event.name}</h1>
-        {event.starts_at && (
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Calendar className="size-4 shrink-0" />
-            {formatDate(event.starts_at, event.timezone)}
-          </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          Zarejestruj się, aby wziąć udział w wydarzeniu.
-        </p>
-        <ReturnAccessLink slug={slug} origin={origin} className="w-fit justify-start" />
-      </div>
+    <EventFormShell event={event} eyebrow="Rejestracja" title={event.name} backHref={backHref}>
       <RegisterForm
         event={event}
         interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
       />
-    </main>
+      <ReturnAccessLink slug={slug} origin={origin} />
+    </EventFormShell>
   );
 }

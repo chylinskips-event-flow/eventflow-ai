@@ -30,6 +30,7 @@ import {
 import { getEnabledEventSections } from "@/lib/event-sections";
 import { EventSectionsRenderer } from "@/components/event-sections";
 import { SectionHeading } from "@/components/participant/section-heading";
+import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
   eventUsesTickets,
   getPublicTicketTypes,
@@ -616,18 +617,7 @@ export default async function ParticipantEventPage({
         </>
       ) : (
         <section className="relative overflow-hidden bg-primary text-primary-foreground">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(55% 75% at 90% 0%, rgb(255 255 255 / 0.22), transparent 65%), radial-gradient(45% 65% at 0% 100%, rgb(0 0 0 / 0.22), transparent 70%)",
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-24 -bottom-24 size-80 rounded-full border-[40px] border-current opacity-[0.07] md:size-[28rem]"
-          />
+          <HeroBackdrop />
           <div className="relative mx-auto w-full max-w-5xl px-4 pt-14 pb-16 md:pt-24 md:pb-24">
             {eventHero("onPrimary")}
           </div>

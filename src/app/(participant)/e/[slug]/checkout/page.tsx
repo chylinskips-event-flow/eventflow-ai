@@ -5,10 +5,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getPublicTicketTypes, isTicketTypeSellable } from "@/lib/tickets";
 import { hasFeature } from "@/lib/entitlements";
-import { Calendar } from "lucide-react";
-import { formatDate } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
 import { CheckoutForm } from "./checkout-form";
 
 export default async function CheckoutPage({
@@ -27,19 +25,17 @@ export default async function CheckoutPage({
   const event = await getEventBySlugForRegistration(slug);
   if (!event) notFound();
 
+  const backHref = buildEventInternalPath(slug, "", origin) || "/";
   const unavailableReason = getRegistrationUnavailableReason(event);
   if (unavailableReason) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <Card className="w-full max-w-sm">
-          <CardHeader>
-            <CardTitle>{event.name}</CardTitle>
-          </CardHeader>
+      <EventFormShell event={event} eyebrow="Bilety" title={event.name} backHref={backHref} width="sm">
+        <Card className="shadow-lg">
           <CardContent>
             <p className="text-muted-foreground">{unavailableReason}</p>
           </CardContent>
         </Card>
-      </main>
+      </EventFormShell>
     );
   }
 
@@ -54,36 +50,27 @@ export default async function CheckoutPage({
 
   if (!ticket) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <Card className="w-full max-w-sm">
+      <EventFormShell event={event} eyebrow="Bilety" title={event.name} backHref={backHref} width="sm">
+        <Card className="shadow-lg">
           <CardHeader>
             <CardTitle>Bilet niedostępny</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground">
-              Wybrany typ biletu nie jest już dostępny.
-            </p>
+            <p className="text-muted-foreground">Wybrany typ biletu nie jest już dostępny.</p>
           </CardContent>
         </Card>
-      </main>
+      </EventFormShell>
     );
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-8 sm:px-8">
-      <div className="flex w-full max-w-2xl flex-col gap-2">
-        <Badge variant="secondary" className="w-fit">
-          {ticket.price === 0 ? "REJESTRACJA — BILET BEZPŁATNY" : "KUP BILET"}
-        </Badge>
-        <h1 className="text-2xl font-semibold">{event.name}</h1>
-        {event.starts_at && (
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Calendar className="size-4 shrink-0" />
-            {formatDate(event.starts_at, event.timezone)}
-          </p>
-        )}
-      </div>
+    <EventFormShell
+      event={event}
+      eyebrow={ticket.price === 0 ? "Rejestracja · bilet bezpłatny" : "Kup bilet"}
+      title={event.name}
+      backHref={backHref}
+    >
       <CheckoutForm eventId={event.id} slug={slug} ticket={ticket} />
-    </main>
+    </EventFormShell>
   );
 }

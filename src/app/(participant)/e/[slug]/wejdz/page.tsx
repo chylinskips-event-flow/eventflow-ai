@@ -7,7 +7,8 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { isAccessLinkAvailable, ACCESS_LINK_UNAVAILABLE_MESSAGE } from "@/lib/access-link-core";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
 import { AccessLinkForm } from "./access-link-form";
 
 export const metadata: Metadata = { title: "Wejdź ponownie", robots: { index: false } };
@@ -27,34 +28,36 @@ export default async function AccessLinkPage({ params }: { params: Promise<{ slu
   const available = isAccessLinkAvailable(event);
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          {available && event && <p className="text-sm text-muted-foreground">{event.name}</p>}
-          <CardTitle>Wejdź ponownie</CardTitle>
-          {available && (
-            <CardDescription>
-              Podaj adres e-mail użyty przy rejestracji — wyślemy na niego link do Twojego panelu
-              uczestnika. Hasło nie jest potrzebne.
-            </CardDescription>
-          )}
-        </CardHeader>
+    <EventFormShell
+      event={available ? event : null}
+      eyebrow={available && event ? event.name : undefined}
+      title="Wejdź ponownie"
+      backHref={available ? eventRoot : undefined}
+      width="sm"
+    >
+      <Card className="shadow-lg">
         <CardContent className="flex flex-col gap-4">
           {available ? (
-            <AccessLinkForm slug={slug} />
+            <>
+              <p className="text-sm text-muted-foreground">
+                Podaj adres e-mail użyty przy rejestracji — wyślemy na niego link do Twojego panelu
+                uczestnika. Hasło nie jest potrzebne.
+              </p>
+              <AccessLinkForm slug={slug} />
+            </>
           ) : (
             <p className="text-muted-foreground">{ACCESS_LINK_UNAVAILABLE_MESSAGE}</p>
           )}
-          {available && (
-            <Link
-              href={eventRoot}
-              className="inline-flex min-h-11 items-center justify-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-            >
-              Wróć do strony wydarzenia
-            </Link>
-          )}
         </CardContent>
       </Card>
-    </main>
+      {available && (
+        <Link
+          href={eventRoot}
+          className="inline-flex min-h-11 items-center justify-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+        >
+          Wróć do strony wydarzenia
+        </Link>
+      )}
+    </EventFormShell>
   );
 }

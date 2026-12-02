@@ -164,7 +164,7 @@ test("kod rabatowy 100%: zamówienie na 0 zł bez Przelewy24, licznik użyć +1,
   const ctx = await browser.newContext(NO_SESSION);
   const p = await ctx.newPage();
   await p.goto(`/e/${ev.slug}/checkout?ticket=${ticketId}`);
-  await expect(p.getByText("KUP BILET", { exact: true })).toBeVisible();
+  await expect(p.getByText("Kup bilet", { exact: true })).toBeVisible();
   await fillBuyer(p, buyer);
   await p.locator("#co-marketing").click();
   await p.getByText("Mam kod rabatowy").click();

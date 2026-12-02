@@ -8,6 +8,7 @@ import { getTemplate, applyVariables, templateToPlainText } from "@/lib/message-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventFormShell } from "@/components/participant/event-form-shell";
 
 export default async function WelcomePage({
   params,
@@ -34,12 +35,17 @@ export default async function WelcomePage({
   );
 
   return (
-    <main className="flex flex-col items-center px-4 py-12 md:py-20">
-      <Card className="w-full max-w-md">
+    <EventFormShell
+      event={event}
+      eyebrow="Rejestracja"
+      title={eventName === "tym wydarzeniu" ? "Rejestracja" : eventName}
+      width="sm"
+    >
+      <Card className="shadow-lg">
         <CardHeader className="justify-items-center space-y-3 text-center">
           <div className="flex items-center justify-center gap-2">
             {isPending ? (
-              <Clock className="size-7 text-amber-600" />
+              <Clock className="size-7 text-amber-700" />
             ) : (
               <CheckCircle2 className="size-7 text-primary" />
             )}
@@ -64,6 +70,6 @@ export default async function WelcomePage({
           </Button>
         </CardContent>
       </Card>
-    </main>
+    </EventFormShell>
   );
 }
