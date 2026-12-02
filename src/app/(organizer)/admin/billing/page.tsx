@@ -361,7 +361,7 @@ export default async function BillingPage({
               <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               <p>
                 W czasie pilotażu masz dostęp do wszystkich funkcji — biletów płatnych, identyfikatorów,
-                grywalizacji, Business Mixera i galerii. O zmianach w cenniku poinformujemy z wyprzedzeniem.
+                grywalizacji, Business Mixera i galerii.
               </p>
             </div>
           )}
