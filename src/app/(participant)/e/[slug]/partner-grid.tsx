@@ -19,19 +19,21 @@ export function PartnerGrid({ partners, hrefFor }: { partners: Partner[]; hrefFo
                 {partnerTierLabel(g.tier) ?? "Partnerzy"}
               </h3>
             )}
-            <ul className={cn("grid gap-3", big ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 sm:grid-cols-3")}>
+            <ul className={cn("grid gap-3 sm:gap-4", big ? "grid-cols-2 lg:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4")}>
               {g.items.map((p) => (
                 <li key={p.id}>
                   <Link
                     href={hrefFor(p.id)}
-                    className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border bg-card p-4 text-center shadow-sm transition-colors hover:bg-muted/50"
+                    className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border bg-card p-4 text-center shadow-sm transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md sm:p-5"
                   >
-                    <span className={cn("flex w-full items-center justify-center", big ? "h-20" : "h-14")}>
+                    <span className={cn("flex w-full items-center justify-center", big ? "h-16 sm:h-20" : "h-12 sm:h-14")}>
                       {p.logo_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={p.logo_url} alt={p.name} className="max-h-full max-w-full object-contain" />
                       ) : (
-                        <Building2 className="size-8 text-muted-foreground" />
+                        <span className="flex size-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Building2 className="size-6" aria-hidden="true" />
+                        </span>
                       )}
                     </span>
                     <span className="text-sm font-medium">{p.name}</span>
