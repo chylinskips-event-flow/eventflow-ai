@@ -203,7 +203,7 @@ export function RegisterForm({
             </div>
             <div className="flex flex-col gap-4 border-t pt-4">
               <div className="flex items-start gap-3">
-                <Checkbox id="gdpr_consent" name="gdpr_consent" required className="mt-1" />
+                <Checkbox id="gdpr_consent" name="gdpr_consent" required />
                 <Label htmlFor="gdpr_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na przetwarzanie moich danych osobowych w celu
                   organizacji wydarzenia „{event.name}” zgodnie z RODO oraz{" "}
@@ -222,7 +222,6 @@ export function RegisterForm({
                 <Checkbox
                   id="marketing_consent"
                   name="marketing_consent"
-                  className="mt-1"
                 />
                 <Label htmlFor="marketing_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na otrzymywanie informacji marketingowych

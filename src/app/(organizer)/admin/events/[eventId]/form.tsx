@@ -643,7 +643,7 @@ export function EventEditForm({
                   name="registration_open"
                   checked={registrationOpen}
                   onCheckedChange={setRegistrationOpen}
-                  className="mt-1"
+                  className="-mt-0.5"
                 />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="registration_open" className="font-normal">
@@ -662,7 +662,7 @@ export function EventEditForm({
                   name="requires_approval"
                   checked={requiresApproval}
                   onCheckedChange={setRequiresApproval}
-                  className="mt-1"
+                  className="-mt-0.5"
                 />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="requires_approval" className="font-normal">
@@ -705,7 +705,7 @@ export function EventEditForm({
                   name="gamification_enabled"
                   checked={gamificationEnabled}
                   onCheckedChange={setGamificationEnabled}
-                  className="mt-1"
+                  className="-mt-0.5"
                 />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="gamification_enabled" className="font-normal">

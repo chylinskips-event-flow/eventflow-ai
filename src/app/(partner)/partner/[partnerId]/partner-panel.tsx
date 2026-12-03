@@ -195,8 +195,7 @@ export function PartnerPanel({
           role="tabpanel"
           id={panelId(active)}
           aria-labelledby={tabId(active)}
-          tabIndex={0}
-          className="flex flex-col gap-6 focus-visible:outline-none"
+          className="flex flex-col gap-6"
           onInput={() => (dirty.current = true)}
           onChange={() => (dirty.current = true)}
           onSubmit={() => (dirty.current = false)}

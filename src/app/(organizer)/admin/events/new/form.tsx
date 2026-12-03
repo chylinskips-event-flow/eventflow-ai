@@ -210,7 +210,7 @@ export function NewEventForm() {
               name="requires_approval"
               checked={requiresApproval}
               onCheckedChange={(checked) => setRequiresApproval(checked === true)}
-              className="mt-1"
+              className="-mt-0.5"
             />
             <div className="flex flex-col gap-1">
               <Label htmlFor="requires_approval" className="font-normal">
