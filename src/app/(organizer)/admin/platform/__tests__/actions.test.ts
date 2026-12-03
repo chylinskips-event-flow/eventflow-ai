@@ -82,6 +82,8 @@ describe("autoryzacja akcji panelu", () => {
     ["unsuspendOrganization", () => actions.unsuspendOrganization(ORG)],
     ["suspendEvent", () => actions.suspendEvent(EVENT, idle, form({ reason: "x" }))],
     ["unsuspendEvent", () => actions.unsuspendEvent(EVENT)],
+    ["setPlanSelection", () => actions.setPlanSelection(ORG, idle, form({ plan_key: "business" }))],
+    ["clearPlanSelection", () => actions.clearPlanSelection(ORG)],
   ];
 
   for (const [name, call] of calls) {
@@ -178,5 +180,63 @@ describe("zawieszenia", () => {
       "entitlement_overrides:delete",
       "super_admin_audit_log:insert",
     ]);
+  });
+});
+
+describe("wybór pakietu przez operatora", () => {
+  beforeEach(() => {
+    tables.plans = { key: "business", is_active: true };
+    delete process.env.BILLING_ENABLED;
+  });
+
+  it("ustawia pakiet w plan_selections (selected_by = operator) i zapisuje audyt z notatką", async () => {
+    tables.plan_selections = { plan_key: "pro", selected_by: "owner-uid" };
+    const res = await actions.setPlanSelection(ORG, idle, form({ plan_key: "business", note: "prośba mailem" }));
+    expect(res.status).toBe("success");
+    const upsert = ops.find((o) => o.op === "upsert");
+    expect(upsert).toMatchObject({
+      table: "plan_selections",
+      payload: { organization_id: ORG, plan_key: "business", selected_by: "admin-uid" },
+    });
+    expect(ops.some((o) => o.table === "subscriptions" || o.table === "entitlement_overrides")).toBe(false);
+    const audit = ops.find((o) => o.table === "super_admin_audit_log");
+    expect(audit?.payload).toMatchObject({
+      action: "set_plan_selection",
+      details: { before: { plan_key: "pro" }, after: { plan_key: "business" }, note: "prośba mailem" },
+    });
+  });
+
+  it("ten sam pakiet → bez zapisu i bez audytu", async () => {
+    tables.plan_selections = { plan_key: "business", selected_by: "owner-uid" };
+    const res = await actions.setPlanSelection(ORG, idle, form({ plan_key: "business" }));
+    expect(res.status).toBe("success");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("odrzuca brak pakietu i pakiet nieaktywny", async () => {
+    expect((await actions.setPlanSelection(ORG, idle, form({}))).status).toBe("error");
+    tables.plans = { key: "business", is_active: false };
+    expect((await actions.setPlanSelection(ORG, idle, form({ plan_key: "business" }))).status).toBe("error");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("przy włączonym billingu zmiana i usunięcie są zablokowane", async () => {
+    process.env.BILLING_ENABLED = "true";
+    try {
+      expect((await actions.setPlanSelection(ORG, idle, form({ plan_key: "business" }))).status).toBe("error");
+      expect((await actions.clearPlanSelection(ORG)).status).toBe("error");
+      expect(ops).toHaveLength(0);
+    } finally {
+      delete process.env.BILLING_ENABLED;
+    }
+  });
+
+  it("usunięcie wyboru: delete + audyt z poprzednim pakietem", async () => {
+    tables.plan_selections = { plan_key: "pro", selected_by: "owner-uid" };
+    const res = await actions.clearPlanSelection(ORG);
+    expect(res.status).toBe("success");
+    expect(ops.find((o) => o.op === "delete")?.table).toBe("plan_selections");
+    const audit = ops.find((o) => o.table === "super_admin_audit_log");
+    expect(audit?.payload).toMatchObject({ action: "clear_plan_selection", details: { before: { plan_key: "pro" } } });
   });
 });
