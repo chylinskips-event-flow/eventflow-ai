@@ -124,7 +124,7 @@ export function InquiryForm({ plan, defaultEmail }: { plan: string | null; defau
           <Checkbox name="consent" required aria-invalid={!!errorFor("consent")} className="mt-0.5" />
           <span>
             Zgadzam się na kontakt w sprawie tego zapytania. Szczegóły w{" "}
-            <Link href="/privacy" className="font-medium underline underline-offset-4">
+            <Link href="/privacy#formularz-kontaktowy" className="font-medium underline underline-offset-4">
               polityce prywatności
             </Link>
             .
