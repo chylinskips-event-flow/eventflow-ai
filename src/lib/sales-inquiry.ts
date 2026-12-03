@@ -81,3 +81,20 @@ export function isHoneypotFilled(form: FormData): boolean {
 export function needLabel(value: string): string {
   return INQUIRY_NEEDS.find((n) => n.value === value)?.label ?? value;
 }
+
+/** Zamknięte zapytania usuwamy automatycznie po tylu miesiącach od zamknięcia (polityka prywatności §7). */
+export const INQUIRY_RETENTION_MONTHS = 12;
+
+/** Data, od której zamknięte zapytanie podlega usunięciu (zamknięcie + 12 miesięcy). */
+export function inquiryDeleteAfter(closedAt: string | Date): Date {
+  const d = new Date(closedAt);
+  d.setUTCMonth(d.getUTCMonth() + INQUIRY_RETENTION_MONTHS);
+  return d;
+}
+
+/** Granica dla zadania nocnego: zamknięte przed tą datą są usuwane. */
+export function inquiryRetentionCutoff(now: Date = new Date()): Date {
+  const d = new Date(now);
+  d.setUTCMonth(d.getUTCMonth() - INQUIRY_RETENTION_MONTHS);
+  return d;
+}

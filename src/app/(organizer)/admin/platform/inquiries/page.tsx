@@ -2,11 +2,11 @@ import Link from "next/link";
 import { Building2, Inbox, Mail, Phone } from "lucide-react";
 import { requireSuperAdmin } from "@/lib/platform-admin";
 import { listSalesInquiries, type SalesInquiry } from "@/lib/platform-data";
-import { needLabel } from "@/lib/sales-inquiry";
+import { INQUIRY_RETENTION_MONTHS, inquiryDeleteAfter, needLabel } from "@/lib/sales-inquiry";
 import { Badge } from "@/components/ui/badge";
 import { PlatformActionForm } from "../action-form";
 import { setInquiryStatus } from "../actions";
-import { formatDateTime } from "../plan-badge";
+import { formatDate, formatDateTime } from "../plan-badge";
 import { PlatformHeading } from "../platform-heading";
 
 const STATUS: Record<SalesInquiry["status"], { label: string; variant: "warning" | "indigo" | "secondary" }> = {
@@ -34,7 +34,7 @@ export default async function PlatformInquiriesPage() {
       <PlatformHeading
         icon={Inbox}
         title="Zapytania"
-        description="Zgłoszenia z formularza /kontakt (np. pakiet Enterprise). Każde trafia też mailem na adres kontaktowy."
+        description={`Zgłoszenia z formularza /kontakt (np. pakiet Enterprise). Każde trafia też mailem na adres kontaktowy. Zamknięte usuwamy automatycznie po ${INQUIRY_RETENTION_MONTHS} miesiącach.`}
         aside={inquiries && inquiries.length > 0 ? <Badge variant={open ? "warning" : "secondary"}>Otwarte: {open}</Badge> : undefined}
       />
 
@@ -57,7 +57,12 @@ export default async function PlatformInquiriesPage() {
                     <Badge variant={STATUS[q.status].variant}>{STATUS[q.status].label}</Badge>
                     {q.plan_key && <Badge variant="outline">{q.plan_key}</Badge>}
                   </p>
-                  <p className="text-xs text-muted-foreground">{formatDateTime(q.created_at)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatDateTime(q.created_at)}
+                    {q.status === "closed" && q.handled_at && (
+                      <> · zamknięte {formatDate(q.handled_at)}, usunięcie {formatDate(inquiryDeleteAfter(q.handled_at).toISOString())}</>
+                    )}
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {NEXT[q.status].map((n) => (

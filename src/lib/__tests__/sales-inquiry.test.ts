@@ -60,3 +60,11 @@ describe("pomocnicze", () => {
     expect(needLabel("x")).toBe("x");
   });
 });
+
+describe("retencja zamkniętych zapytań", () => {
+  it("usunięcie 12 miesięcy po zamknięciu", async () => {
+    const { inquiryDeleteAfter, inquiryRetentionCutoff } = await import("@/lib/sales-inquiry");
+    expect(inquiryDeleteAfter("2026-12-03T10:00:00Z").toISOString()).toBe("2027-12-03T10:00:00.000Z");
+    expect(inquiryRetentionCutoff(new Date("2027-12-03T10:00:00Z")).toISOString()).toBe("2026-12-03T10:00:00.000Z");
+  });
+});

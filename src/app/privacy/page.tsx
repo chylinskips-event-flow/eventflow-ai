@@ -23,7 +23,7 @@ export default function PrivacyPage() {
   return (
     <LegalShell
       title="Polityka prywatności serwisu Eventro"
-      version="Wersja 1.1 · obowiązuje od: 3 grudnia 2026 r."
+      version="Wersja 1.2 · obowiązuje od: 3 grudnia 2026 r."
       toc={TOC}
       other={{ href: "/terms", label: "Regulamin" }}
     >
@@ -286,10 +286,11 @@ export default function PrivacyPage() {
           12 miesięcy po jego zakończeniu;
         </li>
         <li>
-          dane z formularza kontaktowego — przez czas potrzebny do obsługi
-          zapytania i prowadzenia rozmów, a jeśli dojdzie do zawarcia umowy —
-          przez okres jej obowiązywania i przedawnienia roszczeń; zapytanie
-          usuniemy wcześniej na Twoje żądanie;
+          dane z formularza kontaktowego — przez czas obsługi zapytania, a po
+          jego zamknięciu przez 12 miesięcy, po czym usuwamy je automatycznie;
+          wcześniej — na Twoje żądanie. Jeśli dojdzie do zawarcia umowy, dane
+          potrzebne do jej realizacji przechowujemy przez okres jej
+          obowiązywania i przedawnienia roszczeń;
         </li>
         <li>
           dane rozliczeniowe — przez okres wymagany przepisami prawa;
