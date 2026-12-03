@@ -113,3 +113,80 @@ export async function getDomainStatus(host: string): Promise<DomainStatus> {
     return null;
   }
 }
+
+export type DomainVerification = { type: string; domain: string; value: string };
+export type DomainDetails =
+  | { inProject: false }
+  | { inProject: true; verified: boolean; verification: DomainVerification[] };
+
+/**
+ * Szczegóły domeny w projekcie: czy jest dodana, czy zweryfikowana i — gdy nie — rekordy TXT,
+ * którymi organizator potwierdza własność (Vercel wymaga ich, gdy domena jest u kogoś innego).
+ * null = błąd albo brak konfiguracji.
+ */
+export async function getDomainDetails(host: string): Promise<DomainDetails | null> {
+  if (!vercelDomainsConfigured()) return null;
+  try {
+    const res = await fetch(`${BASE}${projectPathV9(`/domains/${encodeURIComponent(host)}`)}`, {
+      headers: headers(),
+      cache: "no-store",
+    });
+    if (res.status === 404) return { inProject: false };
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => null);
+    if (!body?.name) return null;
+    const verification = Array.isArray(body.verification)
+      ? (body.verification as DomainVerification[]).filter((v) => v && typeof v.value === "string")
+      : [];
+    return { inProject: true, verified: body.verified === true, verification };
+  } catch {
+    return null;
+  }
+}
+
+export type DomainConfig = { misconfigured: boolean; cname: string | null; ipv4: string | null };
+
+function firstRecommended(list: unknown): string | null {
+  if (!Array.isArray(list)) return null;
+  const sorted = [...list].sort((a, b) => (a?.rank ?? 0) - (b?.rank ?? 0));
+  const value = sorted[0]?.value;
+  if (Array.isArray(value)) return typeof value[0] === "string" ? value[0] : null;
+  return typeof value === "string" ? value.replace(/\.$/, "") : null;
+}
+
+/** Czy DNS domeny wskazuje na Vercel (misconfigured) i jakie rekordy Vercel zaleca. */
+export async function getDomainConfig(host: string): Promise<DomainConfig | null> {
+  if (!vercelDomainsConfigured()) return null;
+  try {
+    const res = await fetch(`${BASE}/v6/domains/${encodeURIComponent(host)}/config${teamQuery()}`, {
+      headers: headers(),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => null);
+    if (!body) return null;
+    return {
+      misconfigured: body.misconfigured !== false,
+      cname: firstRecommended(body.recommendedCNAME),
+      ipv4: firstRecommended(body.recommendedIPv4),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Prosi Vercel o ponowną weryfikację własności domeny (po dodaniu rekordu TXT). */
+export async function verifyDomain(host: string): Promise<boolean> {
+  if (!vercelDomainsConfigured()) return false;
+  try {
+    const res = await fetch(`${BASE}${projectPathV9(`/domains/${encodeURIComponent(host)}/verify`)}`, {
+      method: "POST",
+      headers: headers(),
+    });
+    if (!res.ok) return false;
+    const body = await res.json().catch(() => null);
+    return body?.verified === true;
+  } catch {
+    return false;
+  }
+}

@@ -174,3 +174,37 @@ export async function isEventSuspended(slug: string): Promise<boolean> {
     return false;
   }
 }
+
+export type CustomDomainRoute = { kind: "event"; slug: string } | { kind: "unavailable" } | { kind: "none" };
+
+const DOMAIN_CACHE_TTL_MS = 60_000;
+const domainCache = new Map<string, { value: CustomDomainRoute; expires: number }>();
+
+/**
+ * Własna domena wydarzenia → slug (RPC event_slug_for_domain, klucz anon). Krótki cache w pamięci
+ * instancji (60 s), żeby każde żądanie strony nie pytało bazy. Błąd bazy = „none” (zwykła strona).
+ */
+export async function getCustomDomainRoute(host: string): Promise<CustomDomainRoute> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key || !host) return { kind: "none" };
+  const cached = domainCache.get(host);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  let value: CustomDomainRoute = { kind: "none" };
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/event_slug_for_domain`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_domain: host }),
+      cache: "no-store",
+    });
+    if (!res.ok) return { kind: "none" };
+    const result: unknown = await res.json();
+    if (result === "gone" || result === "suspended") value = { kind: "unavailable" };
+    else if (typeof result === "string" && REDIRECT_SLUG.test(result)) value = { kind: "event", slug: result };
+  } catch {
+    return { kind: "none" };
+  }
+  domainCache.set(host, { value, expires: Date.now() + DOMAIN_CACHE_TTL_MS });
+  return value;
+}

@@ -128,7 +128,12 @@ export const PLAN_CATALOG: CatalogGroup[] = [
   {
     title: "Marka i integracje",
     features: [
-      { key: "custom_domain", short: "Własna domena", title: "Własna domena", description: "Strona wydarzenia pod domeną organizatora.", ready: false },
+      {
+        key: "custom_domain", short: "Własna domena",
+        title: "Własna domena",
+        description: "Strona wydarzenia pod adresem Twojej firmy (np. konferencja.twojafirma.pl), z certyfikatem HTTPS.",
+        ready: true,
+      },
       {
         key: "white_label", short: "White-label",
         title: "White-label",

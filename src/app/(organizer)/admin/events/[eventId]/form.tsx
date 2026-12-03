@@ -130,8 +130,11 @@ export function EventEditForm({
   publishMissing = [],
   generalExtra,
   badgesLockedMessage = null,
+  domainPanel,
   initialTab = SETTINGS_DEFAULT_TAB,
 }: {
+  /** Zakładka „Domena” (własna domena wydarzenia) — zbudowana na serwerze. */
+  domainPanel?: React.ReactNode;
   event: Event;
   attendeeCount: number;
   paidOrderCount: number;
@@ -852,6 +855,15 @@ export function EventEditForm({
               />
             </div>
           </div>
+        </SettingsSection>
+          ),
+          domena: (
+        <SettingsSection
+          id="domena"
+          title="Własna domena"
+          description="Podpięcie domeny, rekord DNS i status."
+        >
+          {domainPanel}
         </SettingsSection>
           ),
           "identyfikatory": (
