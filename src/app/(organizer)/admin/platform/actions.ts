@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AuditLogError, auditLog, requireSuperAdmin } from "@/lib/platform-admin";
+import { isBillingEnabled } from "@/lib/entitlements";
 
 // Każda akcja: requireSuperAdmin() → walidacja → zmiana (service_role) → audyt.
 // Plan organizacji zmieniamy WYŁĄCZNIE przez entitlement_overrides — nigdy subscriptions
-// (te są źródłem prawdy Stripe i nadpisuje je webhook).
+// (te są źródłem prawdy Stripe i nadpisuje je webhook). Wyjątek: przy wyłączonym billingu
+// operator może zmienić pakiet wybrany na czas testów (plan_selections) w imieniu organizatora.
 
 export type PlatformActionState = { status: "idle" | "success" | "error"; message?: string };
 
@@ -147,6 +149,92 @@ export async function removePlanOverride(organizationId: string): Promise<Platfo
     });
     revalidateOrg(organizationId);
   }, "Override zdjęty.");
+}
+
+const SELECTION_DISABLED: PlatformActionState = {
+  status: "error",
+  message: "Billing jest włączony — wybór pakietu na czas testów nie obowiązuje. Użyj override'u.",
+};
+
+/**
+ * Zmiana pakietu wybranego na czas testów (plan_selections) w imieniu organizatora.
+ * Działa tylko przy wyłączonym billingu — tak jak wybór w panelu organizatora.
+ */
+export async function setPlanSelection(
+  organizationId: string,
+  _prev: PlatformActionState,
+  formData: FormData,
+): Promise<PlatformActionState> {
+  const actor = await requireSuperAdmin();
+  if (!UUID.test(organizationId)) return { status: "error", message: "Nieprawidłowa organizacja." };
+  if (isBillingEnabled()) return SELECTION_DISABLED;
+
+  const planKey = text(formData, "plan_key", 50);
+  const note = text(formData, "note");
+  if (!planKey) return { status: "error", message: "Wybierz pakiet." };
+
+  const admin = createAdminClient();
+  const { data: plan } = await admin
+    .from("plans")
+    .select("key, is_active")
+    .eq("key", planKey)
+    .maybeSingle();
+  if (!plan || plan.is_active !== true) return { status: "error", message: "Nieznany lub nieaktywny pakiet." };
+  const { data: org } = await admin
+    .from("organizations")
+    .select("id")
+    .eq("id", organizationId)
+    .maybeSingle();
+  if (!org) return { status: "error", message: "Organizacja nie istnieje." };
+
+  return withAudit(async () => {
+    const { data: existing } = await admin
+      .from("plan_selections")
+      .select("plan_key, selected_by")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (existing?.plan_key === planKey) return;
+
+    const { error } = await admin.from("plan_selections").upsert(
+      { organization_id: organizationId, plan_key: planKey, selected_by: actor.userId },
+      { onConflict: "organization_id" },
+    );
+    if (error) throw new Error(error.message);
+
+    await auditLog(actor, "set_plan_selection", { type: "organization", id: organizationId }, {
+      before: existing ?? null,
+      after: { plan_key: planKey },
+      note,
+    });
+    revalidateOrg(organizationId);
+    revalidatePath("/admin", "layout");
+  }, "Pakiet zmieniony — obowiązuje od razu.");
+}
+
+/** Usunięcie wybranego pakietu → organizacja wraca do pełnego dostępu pilotażu. */
+export async function clearPlanSelection(organizationId: string): Promise<PlatformActionState> {
+  const actor = await requireSuperAdmin();
+  if (!UUID.test(organizationId)) return { status: "error", message: "Nieprawidłowa organizacja." };
+  if (isBillingEnabled()) return SELECTION_DISABLED;
+
+  const admin = createAdminClient();
+  return withAudit(async () => {
+    const { data: existing } = await admin
+      .from("plan_selections")
+      .select("plan_key, selected_by")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (!existing) return;
+
+    const { error } = await admin.from("plan_selections").delete().eq("organization_id", organizationId);
+    if (error) throw new Error(error.message);
+
+    await auditLog(actor, "clear_plan_selection", { type: "organization", id: organizationId }, {
+      before: existing,
+    });
+    revalidateOrg(organizationId);
+    revalidatePath("/admin", "layout");
+  }, "Wybór pakietu usunięty — pełny dostęp pilotażu.");
 }
 
 export async function suspendOrganization(

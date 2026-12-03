@@ -21,7 +21,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PlatformActionForm } from "../../action-form";
 import {
+  clearPlanSelection,
   removePlanOverride,
+  setPlanSelection,
   setPlanOverride,
   suspendOrganization,
   unsuspendOrganization,
@@ -101,6 +103,7 @@ export default async function PlatformOrganizationPage({
       </div>
 
       <SelectionCard
+        organizationId={org.id}
         selection={org.selection}
         plans={plans}
         billingEnabled={billingEnabled}
@@ -261,11 +264,13 @@ export default async function PlatformOrganizationPage({
 
 /** Pakiet wybrany przez organizatora na czas testów: co obowiązuje, kiedy i kto wybrał, limity, funkcje. */
 function SelectionCard({
+  organizationId,
   selection,
   plans,
   billingEnabled,
   effective,
 }: {
+  organizationId: string;
   selection: PlatformSelection | null;
   plans: PlanRow[];
   billingEnabled: boolean;
@@ -275,6 +280,10 @@ function SelectionCard({
   const description = billingEnabled
     ? "Billing włączony — wybór z okresu testów nie obowiązuje, liczy się plan efektywny poniżej."
     : "Billing wyłączony — organizator korzysta bezpłatnie z funkcji i limitów wybranego pakietu, bez prowizji od biletów.";
+
+  const changeForm = billingEnabled ? null : (
+    <SelectionForm organizationId={organizationId} selection={selection} plans={plans} />
+  );
 
   if (!selection) {
     return (
@@ -291,6 +300,7 @@ function SelectionCard({
             </>
           )}
         </p>
+        {changeForm}
       </PlatformCard>
     );
   }
@@ -377,7 +387,69 @@ function SelectionCard({
             </ul>
           </div>
         )}
+
+        {changeForm}
       </div>
     </PlatformCard>
+  );
+}
+
+/** Zmiana / usunięcie pakietu przez operatora (tylko przy wyłączonym billingu). */
+function SelectionForm({
+  organizationId,
+  selection,
+  plans,
+}: {
+  organizationId: string;
+  selection: PlatformSelection | null;
+  plans: PlanRow[];
+}) {
+  const active = plans.filter((p) => p.is_active);
+  const current = selection && selection.plan_active ? selection.plan_key : "";
+  return (
+    <div className="flex flex-col gap-4 border-t pt-4">
+      <PlatformActionForm
+        // Remount po zmianie — pole pokazuje aktualny pakiet, nie poprzedni wybór.
+        key={selection?.updated_at ?? "no-selection"}
+        action={setPlanSelection.bind(null, organizationId)}
+        submitLabel={selection ? "Zmień pakiet" : "Ustaw pakiet"}
+        confirm="Zmienić pakiet organizacji? Funkcje i limity zmienią się od razu, organizator zobaczy nowy pakiet w swoim panelu."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="selection_plan_key">{selection ? "Nowy pakiet" : "Pakiet"}</Label>
+            <select
+              id="selection_plan_key"
+              name="plan_key"
+              required
+              defaultValue={current}
+              className="h-9 rounded-md border bg-background px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <option value="" disabled>
+                — wybierz pakiet —
+              </option>
+              {active.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="selection_note">Notatka do audytu (opcjonalnie)</Label>
+            <Input id="selection_note" name="note" maxLength={500} placeholder="np. prośba organizatora mailem" />
+          </div>
+        </div>
+      </PlatformActionForm>
+
+      {selection && (
+        <PlatformActionForm
+          action={clearPlanSelection.bind(null, organizationId)}
+          submitLabel="Usuń wybór — pełny dostęp"
+          variant="outline"
+          confirm="Usunąć wybrany pakiet? Organizacja wróci do pełnego dostępu pilotażu (wszystkie funkcje, bez limitów)."
+        />
+      )}
+    </div>
   );
 }

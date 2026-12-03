@@ -12,6 +12,8 @@ const ACTION_LABELS: Record<string, string> = {
   view_organization: "Podgląd organizacji",
   set_plan_override: "Nadanie / zmiana override planu",
   remove_plan_override: "Zdjęcie override planu",
+  set_plan_selection: "Zmiana wybranego pakietu",
+  clear_plan_selection: "Usunięcie wybranego pakietu",
   suspend_organization: "Zawieszenie konta",
   unsuspend_organization: "Odwieszenie konta",
   suspend_event: "Zawieszenie eventu",
