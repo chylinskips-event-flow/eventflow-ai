@@ -23,7 +23,7 @@ export default function PrivacyPage() {
   return (
     <LegalShell
       title="Polityka prywatności serwisu Eventro"
-      version="Wersja 1.0 · obowiązuje od: 25 września 2026 r."
+      version="Wersja 1.1 · obowiązuje od: 3 grudnia 2026 r."
       toc={TOC}
       other={{ href: "/terms", label: "Regulamin" }}
     >
@@ -58,7 +58,7 @@ export default function PrivacyPage() {
         obsługi wydarzeń (rejestracja uczestników, agenda, networking,
         dopasowania (matchmaking) oparte na AI, grywalizacja, nagrody).
       </p>
-      <p>Dotyczy dwóch grup osób:</p>
+      <p>Dotyczy trzech grup osób:</p>
       <ul>
         <li>
           <strong>Organizatorów</strong> — osób zakładających i prowadzących
@@ -66,7 +66,11 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Uczestników</strong> — osób biorących udział w
-          wydarzeniach (rejestracja odbywa się bez instalowania aplikacji).
+          wydarzeniach (rejestracja odbywa się bez instalowania aplikacji);
+        </li>
+        <li>
+          <strong>Osób kontaktujących się z nami</strong> przez formularz
+          kontaktowy (strona „Kontakt”), np. w sprawie pakietu Enterprise.
         </li>
       </ul>
 
@@ -99,9 +103,37 @@ export default function PrivacyPage() {
           pliki cookies (§8).
         </li>
       </ul>
+      <p id="formularz-kontaktowy" className="scroll-mt-20">
+        <strong>Dane z formularza kontaktowego:</strong>
+      </p>
+      <ul>
+        <li>
+          imię i nazwisko, adres e‑mail, nazwa firmy lub organizacji;
+        </li>
+        <li>
+          opcjonalnie: numer telefonu, przewidywana liczba uczestników i
+          wydarzeń w roku, zaznaczone potrzeby (np. własna marka, własna
+          domena) oraz treść wiadomości;
+        </li>
+        <li>
+          jeśli formularz wysyła zalogowany organizator — powiązanie
+          zapytania z jego kontem i organizacją;
+        </li>
+        <li>
+          skrót (hash) adresu IP, wykorzystywany wyłącznie do ograniczenia
+          liczby zgłoszeń wysyłanych z jednego adresu — sam adres IP nie jest
+          zapisywany razem z zapytaniem.
+        </li>
+      </ul>
+      <p>
+        Treść zapytania zapisujemy w serwisie i przesyłamy e‑mailem na adres{" "}
+        <strong>kontakt@eventro.pl</strong>, aby na nie odpowiedzieć.
+      </p>
       <p>
         Podanie danych jest dobrowolne, ale niektóre dane (e‑mail, dane
-        profilu) są niezbędne do korzystania z funkcji serwisu.
+        profilu, a w formularzu kontaktowym — imię i nazwisko, e‑mail i nazwa
+        firmy) są niezbędne do korzystania z funkcji serwisu lub do udzielenia
+        odpowiedzi.
       </p>
 
       <h2 id="s4">4. Cele i podstawy prawne przetwarzania</h2>
@@ -148,6 +180,17 @@ export default function PrivacyPage() {
               </td>
               <td className="px-4 py-2.5 text-muted-foreground">
                 art. 6 ust. 1 lit. f (uzasadniony interes)
+              </td>
+            </tr>
+            <tr>
+              <td className="px-4 py-2.5">
+                Odpowiedź na zapytanie z formularza kontaktowego, w tym
+                przygotowanie oferty
+              </td>
+              <td className="px-4 py-2.5 text-muted-foreground">
+                art. 6 ust. 1 lit. b (działania na żądanie osoby przed
+                zawarciem umowy) oraz lit. f (uzasadniony interes —
+                odpowiedź na zapytanie)
               </td>
             </tr>
             <tr>
@@ -241,6 +284,12 @@ export default function PrivacyPage() {
         <li>
           dane związane z wydarzeniem — przez czas trwania wydarzenia i do
           12 miesięcy po jego zakończeniu;
+        </li>
+        <li>
+          dane z formularza kontaktowego — przez czas potrzebny do obsługi
+          zapytania i prowadzenia rozmów, a jeśli dojdzie do zawarcia umowy —
+          przez okres jej obowiązywania i przedawnienia roszczeń; zapytanie
+          usuniemy wcześniej na Twoje żądanie;
         </li>
         <li>
           dane rozliczeniowe — przez okres wymagany przepisami prawa;
