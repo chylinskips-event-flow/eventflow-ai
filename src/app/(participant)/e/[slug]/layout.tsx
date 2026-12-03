@@ -8,6 +8,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventBasePath } from "@/lib/event-url";
 import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
+import { PendingContent } from "@/components/navigation-progress";
+import { ParticipantPageSkeleton } from "@/components/page-skeletons";
 
 export default async function ParticipantEventLayout({
   params,
@@ -37,7 +39,11 @@ export default async function ParticipantEventLayout({
   if (!attendee) {
     return (
       <div style={themeStyle} className="flex min-h-full flex-col">
-        <div className="flex-1">{children}</div>
+        <div className="flex-1">
+          <PendingContent scope={basePath} skeleton={<ParticipantPageSkeleton />}>
+            {children}
+          </PendingContent>
+        </div>
         <LegalFooter baseUrl={legalBaseUrl} />
       </div>
     );
@@ -49,7 +55,9 @@ export default async function ParticipantEventLayout({
   return (
     <div style={themeStyle} className="flex min-h-full flex-col">
       <div className="flex-1 pb-16 md:pb-0">
-        {children}
+        <PendingContent scope={basePath} skeleton={<ParticipantPageSkeleton />}>
+          {children}
+        </PendingContent>
         <LegalFooter baseUrl={legalBaseUrl} />
       </div>
       <BottomNav

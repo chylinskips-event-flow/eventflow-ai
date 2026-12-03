@@ -173,3 +173,26 @@
     font-weight: 600;
   }
 }
+
+/* Pasek przejścia między stronami (NavigationProgress). Pojawia się po ~150 ms, żeby szybkie
+   przejścia nie migały; po zakończeniu dobiega do końca i gaśnie. */
+.nav-progress {
+  transform-origin: left;
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform 0.2s ease-out, opacity 0.3s ease 0.2s;
+}
+.nav-progress[data-pending="true"] {
+  opacity: 1;
+  transition: none;
+  animation: nav-progress 8s cubic-bezier(0.08, 0.6, 0.2, 1) forwards;
+}
+@keyframes nav-progress {
+  0% { transform: scaleX(0); opacity: 0; }
+  2% { opacity: 0; }
+  3% { transform: scaleX(0.15); opacity: 1; }
+  100% { transform: scaleX(0.92); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress[data-pending="true"] { animation: none; transform: scaleX(1); opacity: 0.7; }
+}

@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EventSidebar } from "./event-sidebar";
 import { ShareEventDialog } from "@/components/share-event-dialog";
+import { PendingContent } from "@/components/navigation-progress";
+import { AdminPageSkeleton } from "@/components/page-skeletons";
 
 const STATUS_LABELS: Record<string, string> = {
   draft:     "Szkic",
@@ -119,7 +121,9 @@ export default async function EventLayout({
 
         {/* Treść strony */}
         <div className="flex-1 px-4 sm:px-0">
-          {children}
+          <PendingContent scope={`/admin/events/${eventId}`} skeleton={<AdminPageSkeleton />}>
+            {children}
+          </PendingContent>
         </div>
       </div>
     </div>
