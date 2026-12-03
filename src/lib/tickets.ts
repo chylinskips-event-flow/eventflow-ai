@@ -204,6 +204,26 @@ export async function getOrders(
   return (data ?? []) as Order[];
 }
 
+export type OrderWithItems = Order & {
+  order_items: Pick<OrderItem, "ticket_type_id" | "quantity" | "unit_price" | "line_total">[];
+};
+
+/** Zamówienia wydarzenia z pozycjami (zakładka „Zamówienia” w panelu organizatora), najnowsze na górze. */
+export async function getEventOrdersWithItems(
+  eventId: string,
+  limit = 500,
+): Promise<OrderWithItems[]> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*, order_items(ticket_type_id, quantity, unit_price, line_total)")
+    .eq("event_id", eventId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) console.error("[orders] list failed:", error.message);
+  return (data ?? []).map((o) => ({ ...o, order_items: o.order_items ?? [] })) as OrderWithItems[];
+}
+
 export async function getOrderWithItems(
   orderId: string,
 ): Promise<{ order: Order; items: OrderItem[] } | null> {

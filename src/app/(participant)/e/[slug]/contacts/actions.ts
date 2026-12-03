@@ -242,3 +242,47 @@ export async function updateContactNote(
   revalidatePath(`/e/${slug}/contacts`);
   return { status: "success", message: "Zapisano ✓" };
 }
+
+/**
+ * Przypomnienie o kontakcie: uczestnik oznacza, że już się odezwał (albo cofa oznaczenie).
+ *
+ * BEZPIECZEŃSTWO jak przy notatce: tożsamość z getCurrentAttendee, kontakt musi być
+ * zaakceptowany i dotyczyć pytającego, a zapis idzie wyłącznie do JEGO kolumny.
+ */
+export async function setContactFollowedUp(
+  slug: string,
+  requestId: string,
+  done: boolean,
+): Promise<ContactActionState> {
+  const attendee = await getCurrentAttendee(slug);
+  if (!attendee) {
+    return { status: "error", message: SESSION_EXPIRED };
+  }
+
+  const supabase = createAdminClient();
+  const { data: row } = await supabase
+    .from("contact_requests")
+    .select("id, requester_id, recipient_id")
+    .eq("id", requestId)
+    .eq("status", "accepted")
+    .or(`requester_id.eq.${attendee.id},recipient_id.eq.${attendee.id}`)
+    .maybeSingle();
+
+  if (!row) {
+    return { status: "error", message: "Nie znaleziono tego kontaktu." };
+  }
+
+  const column = row.requester_id === attendee.id ? "requester_followed_up_at" : "recipient_followed_up_at";
+  const { error } = await supabase
+    .from("contact_requests")
+    .update({ [column]: done ? new Date().toISOString() : null })
+    .eq("id", requestId);
+
+  if (error) {
+    return { status: "error", message: "Nie udało się zapisać. Spróbuj ponownie." };
+  }
+
+  revalidatePath(`/e/${slug}/contacts`);
+  revalidatePath(`/e/${slug}`);
+  return { status: "success", message: done ? "Oznaczono ✓" : "Cofnięto" };
+}

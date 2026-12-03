@@ -1,37 +1,48 @@
 import { BRAND_NAME } from "@/lib/brand";
 import { sendAppEmail } from "@/lib/email/send";
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+import { emailButton, emailFallbackLink, emailSmallPrint, emailText, escapeHtml, renderEmail, type EmailLogo } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 
 /** Zaproszenie do panelu partnera — link prowadzi na stronę zaproszenia (logowanie magic link). */
+export function buildPartnerInviteEmail(params: {
+  partnerName: string;
+  eventName: string;
+  inviteUrl: string;
+  logo?: EmailLogo | null;
+}): { subject: string; html: string } {
+  const partner = escapeHtml(params.partnerName);
+  const event = escapeHtml(params.eventName);
+  const url = escapeHtml(params.inviteUrl);
+  const html = renderEmail({
+    title: event,
+    eyebrow: "Zaproszenie do panelu partnera",
+    heading: "Zaproszenie do panelu partnera",
+    logo: params.logo,
+    contentHtml: [
+      emailText(
+        `Organizator wydarzenia <strong>${event}</strong> zaprasza firmę <strong>${partner}</strong> do panelu partnera w ${BRAND_NAME}.`,
+      ),
+      emailText(
+        "W panelu uzupełnisz wizytówkę firmy, ofertę dla uczestników i materiały do pobrania. Zmiany pojawią się na stronie wydarzenia po akceptacji organizatora.",
+      ),
+      emailButton("Przyjmij zaproszenie", url),
+      emailFallbackLink(url),
+      emailSmallPrint(
+        "Logowanie bez hasła — wyślemy jednorazowy link na ten adres e-mail. Zaproszenie jest ważne 14 dni. Jeśli nie spodziewasz się tej wiadomości, zignoruj ją.",
+      ),
+    ].join("\n      "),
+  });
+  return { subject: `Zaproszenie do panelu partnera — ${params.eventName}`, html };
+}
+
 export async function sendPartnerInviteEmail(params: {
   to: string;
   partnerName: string;
   eventName: string;
   inviteUrl: string;
+  eventLogoUrl?: string | null;
 }) {
-  const partner = escapeHtml(params.partnerName);
-  const event = escapeHtml(params.eventName);
-  const url = escapeHtml(params.inviteUrl);
-  const html = `<div style="font-family: system-ui, sans-serif; max-width: 560px; line-height: 1.5;">
-  <h1 style="font-size: 20px;">Panel partnera — ${event}</h1>
-  <p>Organizator wydarzenia <strong>${event}</strong> zaprasza firmę <strong>${partner}</strong> do panelu partnera w ${BRAND_NAME}.</p>
-  <p>W panelu uzupełnisz wizytówkę firmy, ofertę dla uczestników i materiały do pobrania. Zmiany pojawią się na stronie wydarzenia po akceptacji organizatora.</p>
-  <p style="margin: 24px 0;"><a href="${url}" style="background: #4f46e5; color: #fff; padding: 12px 20px; border-radius: 8px; text-decoration: none; display: inline-block;">Przyjmij zaproszenie</a></p>
-  <p style="font-size: 13px; color: #666;">Logowanie bez hasła — wyślemy jednorazowy link na ten adres e-mail. Zaproszenie jest ważne 14 dni. Jeśli nie spodziewasz się tej wiadomości, zignoruj ją.</p>
-  <p style="font-size: 12px; color: #999; word-break: break-all;">${url}</p>
-</div>`;
-
-  await sendAppEmail({
-    to: params.to,
-    subject: `Zaproszenie do panelu partnera — ${params.eventName}`,
-    html,
-  });
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
+  const { subject, html } = buildPartnerInviteEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }

@@ -22,7 +22,7 @@ export async function savePaymentConfig(
   formData: FormData,
 ): Promise<PaymentConfigState> {
   const event = await getOwnEvent(eventId);
-  if (!event) return { status: "error", message: "Brak dostepu." };
+  if (!event) return { status: "error", message: "Brak dostępu." };
   const gate = await featureGate(event.organization_id, "tickets_paid");
   if (!gate.ok) return { status: "error", message: gate.message };
 
@@ -68,7 +68,7 @@ export async function savePaymentConfig(
       return { status: "error", message: "CRC jest wymagane przy pierwszym zapisie." };
     }
   } catch {
-    return { status: "error", message: "Brak P24_ENCRYPTION_KEY — skontaktuj sie z administratorem." };
+    return { status: "error", message: "Brak P24_ENCRYPTION_KEY — skontaktuj się z administratorem." };
   }
 
   const { error } = await supabase
@@ -89,7 +89,7 @@ export async function savePaymentConfig(
     );
 
   if (error)
-    return { status: "error", message: "Nie udalo sie zapisac konfiguracji." };
+    return { status: "error", message: "Nie udało się zapisać konfiguracji." };
 
   revalidatePath(`/admin/events/${eventId}/payments`);
   return { status: "success", message: "Konfiguracja P24 zapisana." };
@@ -104,7 +104,7 @@ export async function testP24Connection(
   eventId: string,
 ): Promise<TestConnectionState> {
   const event = await getOwnEvent(eventId);
-  if (!event) return { status: "error", message: "Brak dostepu." };
+  if (!event) return { status: "error", message: "Brak dostępu." };
 
   const cfg = await getPaymentConfig(event.organization_id);
   if (!cfg) return { status: "error", message: "Brak konfiguracji P24." };

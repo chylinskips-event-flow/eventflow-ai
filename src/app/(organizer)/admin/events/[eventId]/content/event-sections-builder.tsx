@@ -25,9 +25,10 @@ import {
   Trash2,
   Plus,
   ChevronDown,
+  LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { EmptyList } from "@/components/admin-section";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -115,11 +116,11 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {sections.length === 0 ? (
-        <Card className="flex flex-col items-center gap-2 py-12 text-center">
-          <p className="text-muted-foreground text-sm">
-            Brak dodanych sekcji. Kliknij „Dodaj sekcję”, aby dodać pierwszą.
-          </p>
-        </Card>
+        <EmptyList
+          icon={LayoutGrid}
+          title="Brak dodanych sekcji. Kliknij „Dodaj sekcję”, aby dodać pierwszą."
+          text="Do wyboru: opis, FAQ, wezwanie do działania, dojazd, noclegi, galeria i „Dlaczego warto”."
+        />
       ) : (
         <DndContext
           sensors={sensors}
@@ -147,8 +148,8 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
 
       <div className="relative">
         <Button
-          variant="outline"
           onClick={() => setShowTypeMenu((v) => !v)}
+          aria-expanded={showTypeMenu}
           className="flex items-center gap-1"
         >
           <Plus className="size-4" />
@@ -156,13 +157,13 @@ export function EventSectionsBuilder({ eventId, initialSections }: Props) {
           <ChevronDown className="size-4 ml-1" />
         </Button>
         {showTypeMenu && (
-          <div className="absolute left-0 top-full z-20 mt-1 w-56 rounded-lg border bg-popover shadow-md overflow-hidden">
+          <div className="absolute left-0 top-full z-20 mt-1 w-60 overflow-hidden rounded-xl border bg-popover p-1 shadow-lg">
             {ALL_SECTION_TYPES.map((type) => (
               <button
                 key={type}
                 type="button"
                 onClick={() => handleAdd(type)}
-                className="w-full px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground transition-colors"
+                className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 {SECTION_TYPE_LABELS[type]}
               </button>
@@ -206,7 +207,7 @@ function SortableSectionRow({ section, onEdit, onToggle, onDelete }: RowProps) {
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm"
+      className={`flex items-center gap-2 rounded-2xl border bg-card px-3 py-2.5 shadow-xs ${section.enabled ? "" : "bg-muted/40"}`}
     >
       <button
         type="button"
@@ -220,9 +221,10 @@ function SortableSectionRow({ section, onEdit, onToggle, onDelete }: RowProps) {
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="text-xs shrink-0">
+          <Badge variant="secondary" className="shrink-0 text-xs">
             {SECTION_TYPE_LABELS[section.type]}
           </Badge>
+          {!section.enabled && <span className="shrink-0 text-xs text-muted-foreground">ukryta</span>}
           <SectionPreview section={section} />
         </div>
       </div>

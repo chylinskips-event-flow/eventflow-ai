@@ -33,9 +33,9 @@ export default async function BoothLogisticsPrintPage({ params }: { params: Prom
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6 print:max-w-none print:p-0">
       <div className="flex items-center justify-between print:hidden">
-        <Button asChild variant="ghost" size="sm">
+        <Button asChild variant="outline" size="sm">
           <Link href={`/admin/events/${eventId}/partners/logistics`}>
-            <ArrowLeft className="size-4" /> Powrót
+            <ArrowLeft className="size-4" aria-hidden="true" /> Logistyka stoisk
           </Link>
         </Button>
         <PrintButton />

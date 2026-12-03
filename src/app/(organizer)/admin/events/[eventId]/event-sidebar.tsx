@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  LayoutDashboard,
   Settings,
   Mic,
   CalendarDays,
@@ -20,11 +21,14 @@ import {
   ScanLine,
   ShoppingBag,
   UtensilsCrossed,
+  DoorOpen,
   CreditCard,
   ChevronLeft,
   Images,
+  LogOut,
   Menu,
   X,
+  ChartColumn,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -32,17 +36,25 @@ import { Logo } from "@/components/logo";
 type NavItem = { href: string; icon: LucideIcon; label: string };
 export type NavSection = { id: string; label: string; items: NavItem[] };
 
-/** Menu wydarzenia w sekcjach. Etykiety pozycji i adresy bez zmian — zmienia się tylko układ. */
+/** Menu wydarzenia w sekcjach: Pulpit (strona główna wydarzenia) i Ustawienia na górze. */
 export function buildNavSections(
   base: string,
   { gamificationEnabled, hasLottery }: { gamificationEnabled: boolean; hasLottery: boolean },
 ): NavSection[] {
   return [
     {
+      id: "home",
+      label: "Wydarzenie",
+      items: [
+        { href: base,               icon: LayoutDashboard, label: "Pulpit"     },
+        { href: `${base}/settings`, icon: Settings,        label: "Ustawienia" },
+        { href: `${base}/raport`,   icon: ChartColumn,     label: "Raport"     },
+      ],
+    },
+    {
       id: "prep",
       label: "Przygotowanie",
       items: [
-        { href: base,               icon: Settings,     label: "Ustawienia" },
         { href: `${base}/content`,  icon: FileText,     label: "Treść"      },
         { href: `${base}/speakers`, icon: Mic,          label: "Prelegenci" },
         { href: `${base}/sessions`, icon: CalendarDays, label: "Agenda"     },
@@ -62,6 +74,7 @@ export function buildNavSections(
       label: "Dzień eventu",
       items: [
         { href: `${base}/reception`,  icon: ScanLine,              label: "Recepcja"      },
+        { href: `${base}/access`,     icon: DoorOpen,              label: "Wejścia"       },
         { href: `${base}/meals`,      icon: UtensilsCrossed,       label: "Posiłki"       },
         { href: `${base}/moderator`,  icon: Presentation,          label: "Prowadzący"    },
         { href: `${base}/engagement`, icon: MessageCircleQuestion, label: "Q&A i ankiety" },
@@ -91,18 +104,47 @@ export function buildNavSections(
   ];
 }
 
+export type SidebarEvent = {
+  name: string;
+  status: string;
+  primaryColor: string | null;
+  logoUrl: string | null;
+};
+
+const STATUS_DOT: Record<string, { label: string; className: string }> = {
+  draft: { label: "Szkic", className: "bg-ev-sidebar-muted" },
+  published: { label: "Opublikowane", className: "bg-emerald-400" },
+  live: { label: "Na żywo", className: "bg-rose-400 animate-pulse" },
+  completed: { label: "Zakończone", className: "bg-ev-sidebar-muted" },
+  archived: { label: "Zarchiwizowane", className: "bg-ev-sidebar-muted" },
+};
+
+function eventInitials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter((w) => /\p{L}/u.test(w[0] ?? ""))
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "E"
+  );
+}
+
 export function EventSidebar({
   eventId,
   gamificationEnabled,
   hasLottery,
   userEmail,
   signOut,
+  event,
 }: {
   eventId: string;
   gamificationEnabled: boolean;
   hasLottery: boolean;
   userEmail: string | null;
   signOut: () => Promise<void>;
+  /** Karta bieżącego wydarzenia na górze menu (nazwa, kolor, logo, status). */
+  event?: SidebarEvent | null;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
@@ -134,9 +176,35 @@ export function EventSidebar({
   const sidebarContent = (variant: "desktop" | "mobile") => (
     <div className="flex h-full flex-col overflow-hidden bg-ev-sidebar">
       {/* Logo */}
-      <div className="flex h-16 shrink-0 items-center border-b border-ev-sidebar-border px-5">
+      <div className="flex h-14 shrink-0 items-center px-5">
         <Logo variant="onDark" />
       </div>
+
+      {event && (
+        <div className="mx-3 mb-1 flex shrink-0 items-center gap-3 rounded-xl border border-ev-sidebar-border bg-ev-sidebar-hover/60 p-2.5">
+          <span
+            className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ev-sidebar-active text-xs font-bold text-white"
+            style={event.primaryColor ? { backgroundColor: event.primaryColor } : undefined}
+            aria-hidden="true"
+          >
+            {event.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={event.logoUrl} alt="" className="size-full bg-white object-contain p-0.5" />
+            ) : (
+              eventInitials(event.name)
+            )}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold text-ev-sidebar-fg" title={event.name}>
+              {event.name}
+            </span>
+            <span className="flex items-center gap-1.5 text-xs text-ev-sidebar-muted">
+              <span className={`size-1.5 rounded-full ${(STATUS_DOT[event.status] ?? STATUS_DOT.draft).className}`} aria-hidden="true" />
+              {(STATUS_DOT[event.status] ?? STATUS_DOT.draft).label}
+            </span>
+          </span>
+        </div>
+      )}
 
       {/* Nav — sekcje z etykietami jako nagłówki, przewijane */}
       <nav aria-label="Menu wydarzenia" className="flex-1 overflow-y-auto px-3 py-3">
@@ -146,7 +214,7 @@ export function EventSidebar({
             <div key={section.id} className="mb-3 last:mb-0">
               <h2
                 id={headingId}
-                className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ev-sidebar-muted"
+                className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-ev-sidebar-muted/80"
               >
                 {section.label}
               </h2>
@@ -160,13 +228,18 @@ export function EventSidebar({
                         ref={active ? (el) => { activeRefs.current[variant] = el; } : undefined}
                         aria-current={active ? "page" : undefined}
                         onClick={() => setIsOpen(false)}
-                        className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ev-sidebar-active-fg md:py-2 ${
+                        className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ev-sidebar-active-fg md:py-1.5 ${
                           active
-                            ? "bg-ev-sidebar-active text-ev-sidebar-active-fg"
-                            : "text-ev-sidebar-fg hover:bg-ev-sidebar-hover"
+                            ? "bg-ev-sidebar-active text-ev-sidebar-active-fg shadow-sm shadow-black/20"
+                            : "text-ev-sidebar-fg/85 hover:bg-ev-sidebar-hover hover:text-ev-sidebar-fg"
                         }`}
                       >
-                        <item.icon className="size-4 shrink-0" />
+                        <item.icon
+                          className={`size-4 shrink-0 transition-colors ${
+                            active ? "" : "text-ev-sidebar-muted group-hover:text-ev-sidebar-fg"
+                          }`}
+                          aria-hidden="true"
+                        />
                         {item.label}
                       </Link>
                     </li>
@@ -187,19 +260,27 @@ export function EventSidebar({
           <ChevronLeft className="size-4 shrink-0" />
           Wszystkie wydarzenia
         </Link>
-        {userEmail && (
-          <p className="mt-2 truncate px-3 text-xs text-ev-sidebar-muted">
-            {userEmail}
-          </p>
-        )}
-        <form action={signOut} className="mt-1">
-          <button
-            type="submit"
-            className="w-full rounded-lg px-3 py-2 text-left text-sm text-ev-sidebar-muted transition-colors hover:bg-ev-sidebar-hover hover:text-ev-sidebar-fg"
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg px-2.5 py-1.5">
+          <span
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ev-sidebar-hover text-xs font-semibold uppercase text-ev-sidebar-fg"
+            aria-hidden="true"
           >
-            Wyloguj
-          </button>
-        </form>
+            {userEmail?.[0] ?? "?"}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-xs text-ev-sidebar-muted" title={userEmail ?? undefined}>
+            {userEmail ?? "Organizator"}
+          </span>
+          <form action={signOut}>
+            <button
+              type="submit"
+              title="Wyloguj"
+              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-ev-sidebar-muted transition-colors hover:bg-ev-sidebar-hover hover:text-ev-sidebar-fg"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="sr-only">Wyloguj</span>
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

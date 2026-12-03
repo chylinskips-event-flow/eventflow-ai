@@ -34,6 +34,8 @@ export type AttendeeListItem = {
 };
 
 const ALL_INDUSTRIES = "__all__";
+/** Ile tagów (branża + zainteresowania) pokazać w wierszu; resztę zwija „+N". */
+const MAX_TAGS = 4;
 
 export function AttendeeList({
   slug,
@@ -115,7 +117,7 @@ export function AttendeeList({
   if (isAlone) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+        <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
           <p className="text-muted-foreground">
             Jesteś tu pierwszy – gdy dołączą kolejni uczestnicy, zobaczysz ich
             na tej liście.
@@ -195,14 +197,14 @@ export function AttendeeList({
 
       {filtered.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
             <p className="text-muted-foreground">
               Brak uczestników spełniających wybrane filtry.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="flex flex-col divide-y overflow-hidden rounded-2xl border bg-card">
           {filtered.map((a) => {
             const fullName = [a.first_name, a.last_name]
               .filter(Boolean)
@@ -212,80 +214,98 @@ export function AttendeeList({
               .join("");
             const role = [a.job_title, a.company].filter(Boolean).join(" · ");
             const isSelf = a.id === currentAttendeeId;
+            const tags = [
+              ...(a.industry ? [a.industry] : []),
+              ...(a.interests ?? []),
+            ];
+            const shownTags = tags.slice(0, MAX_TAGS);
+            const hiddenTags = tags.length - shownTags.length;
+            const level =
+              gamificationEnabled && a.points !== undefined && a.points > 0
+                ? LEVEL_LABELS[computeLevel(a.points)]
+                : null;
 
             return (
-              <Card
+              <li
                 key={a.id}
-                className={cn(isSelf && "border-primary bg-primary/5")}
+                data-slot="card"
+                className={cn("flex gap-3 px-4 py-3", isSelf && "bg-primary/5")}
               >
-                <CardContent className="flex flex-col items-center gap-2 py-6 text-center">
-                  {isSelf && <Badge className="mb-1">Mój profil</Badge>}
-                  <Avatar className="h-16 w-16">
-                    {a.avatar_url && (
-                      <AvatarImage src={a.avatar_url} alt={fullName} />
-                    )}
-                    <AvatarFallback className="text-lg">
-                      {initials || "?"}
-                    </AvatarFallback>
-                  </Avatar>
-                  {gamificationEnabled && a.points !== undefined && a.points > 0 && (
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                      {LEVEL_LABELS[computeLevel(a.points)]}
-                    </span>
+                <Avatar className="size-11 shrink-0">
+                  {a.avatar_url && (
+                    <AvatarImage src={a.avatar_url} alt="" />
                   )}
-                  <span className="font-semibold">
-                    {fullName || "Uczestnik"}
-                  </span>
-                  {role && (
-                    <span className="text-sm text-muted-foreground">
-                      {role}
-                    </span>
-                  )}
-                  {a.industry && (
-                    <Badge variant="secondary">{a.industry}</Badge>
-                  )}
-                  {a.interests && a.interests.length > 0 && (
-                    <div className="flex flex-wrap justify-center gap-1">
-                      {a.interests.map((interest) => (
-                        <span
-                          key={interest}
-                          className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                        >
-                          {interest}
+                  <AvatarFallback className="bg-primary/10 text-sm font-semibold text-accent-foreground">
+                    {initials || "?"}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-semibold leading-tight">
+                        {fullName || "Uczestnik"}
+                      </span>
+                      {isSelf && (
+                        <Badge className="h-5 px-1.5 text-[11px]">Mój profil</Badge>
+                      )}
+                      {level && (
+                        <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
+                          {level}
                         </span>
-                      ))}
+                      )}
                     </div>
-                  )}
-                  {a.looking_for && (
-                    <p className="text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">Szuka:</span>{" "}
-                      {a.looking_for}
-                    </p>
-                  )}
-                  {isSelf ? (
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="sm"
-                      className="mt-2"
-                    >
-                      <Link href={`${basePath}/profile`}>Edytuj profil</Link>
-                    </Button>
-                  ) : (
-                    <div className="mt-2 w-full">
+                    {role && (
+                      <span className="truncate text-sm text-muted-foreground">
+                        {role}
+                      </span>
+                    )}
+                    {shownTags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {shownTags.map((tag, index) => (
+                          <span
+                            key={`${tag}-${index}`}
+                            className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                        {hiddenTags > 0 && (
+                          <span
+                            className="px-1 py-0.5 text-xs text-muted-foreground"
+                            title={tags.slice(MAX_TAGS).join(", ")}
+                          >
+                            +{hiddenTags}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {a.looking_for && (
+                      <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">Szuka:</span>{" "}
+                        {a.looking_for}
+                      </p>
+                    )}
+                  </div>
+                  <div className="shrink-0 self-start sm:self-center">
+                    {isSelf ? (
+                      <Button asChild variant="outline" size="sm" className="rounded-full">
+                        <Link href={`${basePath}/profile`}>Edytuj profil</Link>
+                      </Button>
+                    ) : (
                       <ContactRequestButton
                         slug={slug}
                         recipientId={a.id}
                         state={contactStates[a.id] ?? { kind: "none" }}
                         basePath={basePath}
+                        compact
                       />
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                    )}
+                  </div>
+                </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -55,7 +55,7 @@ export function RegisterForm({
 
   if (state.status === "already_registered") {
     return (
-      <Card className="w-full max-w-2xl">
+      <Card className="w-full shadow-lg">
         <CardHeader>
           <CardTitle>Jesteś już zarejestrowany(-a)</CardTitle>
         </CardHeader>
@@ -69,9 +69,9 @@ export function RegisterForm({
   }
 
   return (
-    <Card className="w-full max-w-2xl">
+    <Card className="w-full shadow-lg">
         <CardHeader>
-          <CardTitle>Dane uczestnika</CardTitle>
+          <CardTitle className="text-xl">Dane uczestnika</CardTitle>
           <CardDescription>Pola oznaczone * są wymagane.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -85,6 +85,7 @@ export function RegisterForm({
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   required
+                  autoComplete="given-name"
                   className="h-12 text-base"
                 />
               </div>
@@ -96,12 +97,13 @@ export function RegisterForm({
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                   required
+                  autoComplete="family-name"
                   className="h-12 text-base"
                 />
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email">Email *</Label>
+              <Label htmlFor="email">E-mail *</Label>
               <Input
                 id="email"
                 name="email"
@@ -109,6 +111,8 @@ export function RegisterForm({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                autoComplete="email"
+                inputMode="email"
                 className="h-12 text-base"
               />
             </div>
@@ -119,6 +123,7 @@ export function RegisterForm({
                 name="company"
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
+                autoComplete="organization"
                 className="h-12 text-base"
               />
             </div>
@@ -129,6 +134,7 @@ export function RegisterForm({
                 name="job_title"
                 value={jobTitle}
                 onChange={(e) => setJobTitle(e.target.value)}
+                autoComplete="organization-title"
                 className="h-12 text-base"
               />
             </div>
@@ -142,8 +148,8 @@ export function RegisterForm({
                 className="h-12 text-base"
               />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label>Zainteresowania (opcjonalnie)</Label>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium leading-none">Zainteresowania (opcjonalnie)</legend>
               <div className="flex flex-wrap gap-2">
                 {interestOptions.map((option) => {
                   const selected = interests.includes(option);
@@ -151,12 +157,13 @@ export function RegisterForm({
                     <button
                       key={option}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => toggleInterest(option)}
                       className={cn(
                         "rounded-full border px-4 py-2 text-sm transition-colors",
                         selected
                           ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input bg-background text-foreground",
+                          : "border-input bg-background text-foreground hover:border-primary/50",
                       )}
                     >
                       {option}
@@ -172,7 +179,7 @@ export function RegisterForm({
                   value={interest}
                 />
               ))}
-            </div>
+            </fieldset>
             <div className="flex flex-col gap-2">
               <Label htmlFor="goal">Cel udziału (opcjonalnie)</Label>
               <input
@@ -196,8 +203,8 @@ export function RegisterForm({
             </div>
             <div className="flex flex-col gap-4 border-t pt-4">
               <div className="flex items-start gap-3">
-                <Checkbox id="gdpr_consent" name="gdpr_consent" required className="mt-1" />
-                <Label htmlFor="gdpr_consent" className="text-sm leading-snug font-normal">
+                <Checkbox id="gdpr_consent" name="gdpr_consent" required />
+                <Label htmlFor="gdpr_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na przetwarzanie moich danych osobowych w celu
                   organizacji wydarzenia „{event.name}” zgodnie z RODO oraz{" "}
                   <a
@@ -215,17 +222,20 @@ export function RegisterForm({
                 <Checkbox
                   id="marketing_consent"
                   name="marketing_consent"
-                  className="mt-1"
                 />
-                <Label htmlFor="marketing_consent" className="text-sm leading-snug font-normal">
+                <Label htmlFor="marketing_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na otrzymywanie informacji marketingowych
                   (opcjonalnie).
                 </Label>
               </div>
             </div>
-            {state.status === "error" && (
-              <p className="text-sm text-destructive">{state.message}</p>
-            )}
+            <div aria-live="assertive">
+              {state.status === "error" && (
+                <p role="alert" className="text-sm text-destructive">
+                  {state.message}
+                </p>
+              )}
+            </div>
             <Button type="submit" size="lg" disabled={isPending} className="h-12 text-base">
               {isPending ? "Rejestrowanie..." : "Zarejestruj się"}
             </Button>

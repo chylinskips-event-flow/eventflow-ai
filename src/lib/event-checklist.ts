@@ -62,7 +62,7 @@ export function computeChecklist(d: ChecklistData): Checklist {
       // Tylko to, czego wymaga formularz „Nowy event” — lokalizacja jest opcjonalna.
       done: !!d.startsAt && !!d.endsAt,
       optional: false,
-      href: `${base}?tab=ogolne`,
+      href: `${base}/settings?tab=ogolne`,
     },
     {
       key: "wyglad",
@@ -70,7 +70,7 @@ export function computeChecklist(d: ChecklistData): Checklist {
       description: "Logo lub własny kolor akcentu na stronie wydarzenia.",
       done: !!d.logoUrl || customColor,
       optional: false,
-      href: `${base}?tab=branding`,
+      href: `${base}/settings?tab=branding`,
     },
     {
       key: "bilety",
@@ -109,7 +109,7 @@ export function computeChecklist(d: ChecklistData): Checklist {
         : "Opublikuj wydarzenie, żeby uczestnicy mogli wejść na stronę i się zapisać.",
       done: published,
       optional: false,
-      href: `${base}?tab=ogolne`,
+      href: `${base}/settings?tab=ogolne`,
       extraLink: published ? { href: d.publicUrl, label: "Zobacz stronę" } : undefined,
     },
   ];

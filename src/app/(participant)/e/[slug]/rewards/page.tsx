@@ -116,8 +116,9 @@ export default async function RewardsPage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
       <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
         headline="Nagrody"
-        headlineAccent={event.name}
         subtitle="Wymień zebrane punkty na nagrody u organizatora."
         callout="Małe punkty. Wielkie możliwości."
         imageSrc="/hero/hero-nagrody.webp"
@@ -170,7 +171,7 @@ export default async function RewardsPage({
       {/* Siatka nagród */}
       {filtered.length === 0 && rewards.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <Gift className="size-10 text-muted-foreground" />
             <p className="text-muted-foreground">
               Organizator nie zdefiniował jeszcze nagród dla tego wydarzenia.

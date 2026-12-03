@@ -50,9 +50,9 @@ export function LiveNow({
   const todayKey = getDateGroupKey(new Date(now).toISOString(), timezone);
 
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Teraz trwa</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Teraz trwa</h2>
         {ongoing.length > 0 ? (
           ongoing.map((session) => {
             const speaker = formatSessionSpeakers(session.speakers);
@@ -66,7 +66,7 @@ export function LiveNow({
             return (
               <Card
                 key={session.id}
-                className="border-l-4 border-l-primary border-primary bg-primary/5"
+                className="gap-0 rounded-2xl border-l-4 border-l-primary border-primary bg-primary/5 py-0"
               >
                 <CardContent className="flex flex-col gap-1 py-4">
                   <div className="flex flex-wrap items-center gap-2">
@@ -93,7 +93,7 @@ export function LiveNow({
             );
           })
         ) : (
-          <Card className="border-l-4 border-l-muted bg-muted/30">
+          <Card className="gap-0 rounded-2xl border-l-4 border-l-muted bg-muted/30 py-0">
             <CardContent className="py-4">
               <p className="text-sm text-muted-foreground">
                 {nextStart
@@ -107,7 +107,7 @@ export function LiveNow({
 
       {upcoming.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Za chwilę</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Za chwilę</h2>
           {upcoming.map((session) => {
             const timeRange = formatTimeRange(
               session.starts_at,
@@ -125,7 +125,7 @@ export function LiveNow({
               .join(" · ");
 
             return (
-              <Card key={session.id}>
+              <Card key={session.id} className="gap-0 rounded-2xl py-0">
                 <CardContent className="flex flex-col gap-1 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link

@@ -1,7 +1,5 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
@@ -11,7 +9,7 @@ import {
 } from "@/lib/events";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SectionHero } from "@/components/participant/section-hero";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ContactQr } from "../contact-qr";
 import { NetworkingToggle } from "./networking-toggle";
@@ -60,12 +58,14 @@ export default async function ProfilePage({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
-      <Button asChild variant="outline" size="sm" className="w-fit">
-        <Link href={buildEventInternalPath(slug, "/attendees", origin)}>
-          <ArrowLeft className="size-4" /> Powrót
-        </Link>
-      </Button>
-      <h1 className="text-2xl font-semibold">Twój profil</h1>
+      <SectionHero
+        eyebrow={event?.name}
+        backgroundSrc={event?.banner_url}
+        headline="Twój profil"
+        subtitle="Tak widzą Cię inni uczestnicy. Uzupełnij dane, żeby łatwiej nawiązać kontakt."
+        backHref={buildEventInternalPath(slug, "/attendees", origin)}
+        backLabel="Uczestnicy"
+      />
 
       {/* Wizytówka — podgląd "jak widzą mnie inni". Tylko wyświetla dane, które
           i tak są na stronie; edycja niżej. Mobile: kolumna wyśrodkowana,

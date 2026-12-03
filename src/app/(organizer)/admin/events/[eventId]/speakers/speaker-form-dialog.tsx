@@ -5,9 +5,11 @@ import { createSpeaker, updateSpeaker, type SpeakerFormState } from "./actions";
 import type { Speaker } from "@/lib/speakers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FileInput } from "@/components/ui/file-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -61,7 +63,6 @@ export function SpeakerFormDialog({
 
         <form
           action={formAction}
-          encType="multipart/form-data"
           className="flex flex-col gap-4"
         >
           <div className="grid grid-cols-2 gap-4">
@@ -99,12 +100,7 @@ export function SpeakerFormDialog({
           {!speaker && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="photo">Zdjęcie (opcjonalnie)</Label>
-              <Input
-                id="photo"
-                name="photo"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-              />
+              <FileInput id="photo" name="photo" accept="image/jpeg,image/png,image/webp" />
             </div>
           )}
           {state.status === "error" && (
@@ -118,9 +114,11 @@ export function SpeakerFormDialog({
           {state.status === "success" && speaker && !state.warning && (
             <p className="text-sm text-muted-foreground">{state.message}</p>
           )}
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Zapisywanie..." : speaker ? "Zapisz zmiany" : "Dodaj prelegenta"}
-          </Button>
+          <DialogActions className={speaker ? "static mx-0 mb-0 border-t-0 bg-transparent px-0 sm:mx-0 sm:mb-0 sm:px-0" : undefined}>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Zapisywanie..." : speaker ? "Zapisz zmiany" : "Dodaj prelegenta"}
+            </Button>
+          </DialogActions>
         </form>
 
         {speaker && <SpeakerPhotoUpload eventId={eventId} speakerId={speaker.id} />}

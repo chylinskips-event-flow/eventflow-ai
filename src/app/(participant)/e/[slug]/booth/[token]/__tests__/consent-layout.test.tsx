@@ -32,6 +32,9 @@ describe("układ zdania zgody przy stoisku", () => {
         quest={null}
         initialAttemptsUsed={0}
         legacyLeadConsent
+        eventName="Expo"
+        bannerSrc={null}
+        backHref="/e/expo"
       />,
     );
     const { classes, inner } = labelFor(html, "lead_consent");

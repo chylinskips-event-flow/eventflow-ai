@@ -6,7 +6,6 @@ import type { RewardForEdit } from "./reward-form-dialog";
 import type { CheckInResult } from "@/lib/reception";
 import { QrScanner } from "@/components/qr-scanner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -23,7 +22,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { QrCode, UserRound } from "lucide-react";
+import { CheckCircle2, Gift, QrCode, UserRound } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type AttendeeOption = {
   id: string;
@@ -94,162 +94,193 @@ export function RedeemSection({
     [eventId, qrRewardId],
   );
 
+  const modes = [
+    { key: "manual" as const, label: "Ręcznie", icon: UserRound },
+    { key: "qr" as const, label: "Skanuj QR", icon: QrCode },
+  ];
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <CardTitle className="text-base">Wydaj nagrodę uczestnikowi</CardTitle>
-            {/* Przełącznik trybu */}
-            <div className="flex rounded-lg border p-0.5 text-sm">
-              <button
-                onClick={() => { setMode("manual"); setError(null); setSuccessMsg(null); }}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition-colors ${
-                  mode === "manual"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <UserRound className="size-3.5" />
-                Ręcznie
-              </button>
-              <button
-                onClick={() => { setMode("qr"); setError(null); setSuccessMsg(null); }}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1 transition-colors ${
-                  mode === "qr"
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <QrCode className="size-3.5" />
-                Skanuj QR
-              </button>
+      <section data-slot="card" className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden="true">
+              <Gift className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-semibold leading-tight">Wydaj nagrodę uczestnikowi</h2>
+              <p className="text-xs text-muted-foreground">Każdą nagrodę uczestnik może odebrać jeden raz.</p>
             </div>
           </div>
-        </CardHeader>
+          {/* Przełącznik trybu */}
+          <div className="flex rounded-full bg-muted p-1 text-sm max-sm:w-full" role="group" aria-label="Sposób wydania">
+            {modes.map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={mode === key}
+                onClick={() => { setMode(key); setError(null); setSuccessMsg(null); }}
+                className={cn(
+                  "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 font-medium transition-colors",
+                  mode === key
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className="size-3.5" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-        <CardContent className="flex flex-col gap-4">
-          {/* ── Tryb ręczny ── */}
-          {mode === "manual" && (
-            <>
+        {/* ── Tryb ręczny ── */}
+        {mode === "manual" && (
+          <>
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-medium">Uczestnik</label>
+              <Select
+                value={selectedAttendeeId}
+                onValueChange={(v) => {
+                  setSelectedAttendeeId(v);
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Wybierz uczestnika…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {attendees.map((a) => {
+                    const name =
+                      [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
+                    return (
+                      <SelectItem key={a.id} value={a.id}>
+                        {name}
+                        {a.company ? ` · ${a.company}` : ""} — {a.points} pkt
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {selectedAttendee && (
               <div className="flex flex-col gap-2">
-                <label className="text-sm font-medium">Uczestnik</label>
-                <Select
-                  value={selectedAttendeeId}
-                  onValueChange={(v) => {
-                    setSelectedAttendeeId(v);
-                    setError(null);
-                    setSuccessMsg(null);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wybierz uczestnika…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {attendees.map((a) => {
-                      const name =
-                        [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
-                      return (
-                        <SelectItem key={a.id} value={a.id}>
-                          {name}
-                          {a.company ? ` · ${a.company}` : ""} — {a.points} pkt
-                        </SelectItem>
+                <p className="text-xs text-muted-foreground">
+                  Na koncie: <span className="font-semibold text-foreground">{selectedAttendee.points} pkt</span>
+                  {" · "}nagrody w zasięgu: {affordableRewards.length} z {rewards.length}
+                </p>
+                {affordableRewards.length === 0 ? (
+                  <p className="rounded-xl border border-dashed px-4 py-3 text-sm text-muted-foreground">
+                    Uczestnik nie ma wystarczającej liczby punktów na żadną nagrodę.
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {affordableRewards.map((r) => {
+                      const alreadyRedeemed = redemptionSet.has(
+                        `${r.id}::${selectedAttendee.id}`,
                       );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
+                      const outOfStock = r.stock !== null && r.stock <= 0;
+                      const disabled = alreadyRedeemed || outOfStock || isPending;
 
-              {selectedAttendee && (
-                <div className="flex flex-col gap-2">
-                  {affordableRewards.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      Uczestnik nie ma wystarczającej liczby punktów na żadną nagrodę.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {affordableRewards.map((r) => {
-                        const alreadyRedeemed = redemptionSet.has(
-                          `${r.id}::${selectedAttendee.id}`,
-                        );
-                        const outOfStock = r.stock !== null && r.stock <= 0;
-                        const disabled = alreadyRedeemed || outOfStock || isPending;
-
-                        return (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
-                          >
+                      return (
+                        <div
+                          key={r.id}
+                          className={cn(
+                            "flex items-center justify-between gap-3 rounded-md border px-3 py-2.5",
+                            (alreadyRedeemed || outOfStock) && "bg-muted/40",
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={cn(
+                                "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                                alreadyRedeemed
+                                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                  : "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+                              )}
+                              aria-hidden="true"
+                            >
+                              {alreadyRedeemed ? <CheckCircle2 className="size-4" /> : <Gift className="size-4" />}
+                            </span>
                             <div className="flex min-w-0 flex-col gap-0.5">
-                              <span className="text-sm font-medium">{r.name}</span>
+                              <span className="text-sm font-medium leading-snug">{r.name}</span>
                               <span className="text-xs text-muted-foreground">
                                 {r.points_required} pkt
                                 {r.stock !== null ? ` · Magazyn: ${r.stock} szt.` : ""}
                                 {alreadyRedeemed ? " · Już odebrana" : ""}
                               </span>
                             </div>
-                            <Button
-                              size="sm"
-                              variant={alreadyRedeemed ? "outline" : "default"}
-                              disabled={disabled}
-                              onClick={() => setConfirmRewardId(r.id)}
-                            >
-                              {alreadyRedeemed ? "Odebrana" : outOfStock ? "Brak" : "Wydaj"}
-                            </Button>
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {error && <p className="text-sm text-destructive">{error}</p>}
-              {successMsg && (
-                <p className="text-sm text-green-600 dark:text-green-400">{successMsg}</p>
-              )}
-            </>
-          )}
-
-          {/* ── Tryb QR ── */}
-          {mode === "qr" && (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-medium">Nagroda do wydania</label>
-                <Select
-                  value={qrRewardId}
-                  onValueChange={setQrRewardId}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Wybierz nagrodę…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {rewards.map((r) => (
-                      <SelectItem key={r.id} value={r.id}>
-                        {r.name}
-                        {r.stock !== null ? ` (magazyn: ${r.stock})` : ""}
-                        {" — "}{r.points_required} pkt
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                          <Button
+                            size="sm"
+                            variant={alreadyRedeemed ? "outline" : "default"}
+                            disabled={disabled}
+                            onClick={() => setConfirmRewardId(r.id)}
+                            className="shrink-0"
+                          >
+                            {alreadyRedeemed ? "Odebrana" : outOfStock ? "Brak" : "Wydaj"}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <Button
-                onClick={() => setScannerOpen(true)}
-                disabled={!qrRewardId}
-                className="w-full"
-              >
-                <QrCode className="mr-2 size-4" />
-                Otwórz skaner
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Wybierz nagrodę, a następnie zeskanuj kod QR uczestnika (ten sam kod co przy
-                wejściu). System zidentyfikuje uczestnika i wyda nagrodę.
+            )}
+
+            {error && (
+              <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>
+            )}
+            {successMsg && (
+              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                {successMsg}
               </p>
+            )}
+          </>
+        )}
+
+        {/* ── Tryb QR ── */}
+        {mode === "qr" && (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-medium">Nagroda do wydania</label>
+              <Select
+                value={qrRewardId}
+                onValueChange={setQrRewardId}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Wybierz nagrodę…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {rewards.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name}
+                      {r.stock !== null ? ` (magazyn: ${r.stock})` : ""}
+                      {" — "}{r.points_required} pkt
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <Button
+              onClick={() => setScannerOpen(true)}
+              disabled={!qrRewardId}
+              size="lg"
+              className="w-full"
+            >
+              <QrCode className="size-4" aria-hidden="true" />
+              Otwórz skaner
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Wybierz nagrodę, a następnie zeskanuj kod QR uczestnika (ten sam kod co przy
+              wejściu). System zidentyfikuje uczestnika i wyda nagrodę.
+            </p>
+          </div>
+        )}
+      </section>
 
       {/* Potwierdzenie wydania (tryb ręczny) */}
       <AlertDialog
@@ -262,7 +293,7 @@ export function RedeemSection({
           <AlertDialogHeader>
             <AlertDialogTitle>Wydać nagrodę?</AlertDialogTitle>
             <AlertDialogDescription>
-              Nagroda „{confirmReward?.name}" zostanie wydana uczestnikowi{" "}
+              Nagroda „{confirmReward?.name}” zostanie wydana uczestnikowi{" "}
               {[selectedAttendee?.first_name, selectedAttendee?.last_name]
                 .filter(Boolean)
                 .join(" ")}

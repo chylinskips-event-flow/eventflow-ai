@@ -1,22 +1,47 @@
-import { notFound } from "next/navigation";
-import { Handshake, Users, Target } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  ExternalLink,
+  FileUp,
+  Globe,
+  Handshake,
+  LayoutDashboard,
+  MapPin,
+  Megaphone,
+  MessageCircleQuestion,
+  ScanLine,
+  Settings,
+  Target,
+  Truck,
+  UserCheck,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
-import { getPaidOrderCount } from "@/lib/orders";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
-import { EventEditForm } from "./form";
-import { ChecklistRestoreButton, EventChecklist } from "./event-checklist";
-import { computeChecklist, missingBeforePublish } from "@/lib/event-checklist";
+import { formatDateTimeRange, pluralizePl } from "@/lib/format";
+import { computeChecklist } from "@/lib/event-checklist";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
-import { headers } from "next/headers";
-import { Card, CardContent } from "@/components/ui/card";
-import { SubdomainStatus } from "./subdomain-status";
-import { featureGate } from "@/lib/entitlements";
-import { SETTINGS_DEFAULT_TAB, SETTINGS_TAB_KEYS } from "@/lib/organizer-tabs";
-import { resolveTabKey } from "@/lib/url-tabs";
+import { eventTimingLabel } from "@/lib/event-timing";
+import { getPendingReviewCounts } from "@/lib/partner-portal";
+import { getPendingQuestionCounts, isPartnerLeadsEnabled } from "@/lib/partner-leads";
+import { getBoothRequestStatuses, loadBoothData } from "@/lib/booth-requests";
+import { SETTINGS_TAB_KEYS } from "@/lib/organizer-tabs";
+import { PageShell } from "@/components/page-shell";
+import { StatTile } from "@/components/admin-section";
+import { Button } from "@/components/ui/button";
+import { EventChecklist } from "./event-checklist";
+import { EventOverview } from "./event-overview";
+import { cn } from "@/lib/utils";
 
-export default async function EventDetailPage({
+/** Pulpit wydarzenia: termin i adres, liczby, sprawy do decyzji, checklista startowa i skróty. */
+export default async function EventDashboardPage({
   params,
   searchParams,
 }: {
@@ -24,51 +49,56 @@ export default async function EventDetailPage({
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const [{ eventId }, { tab }] = await Promise.all([params, searchParams]);
+
+  // Dawne linki do Ustawień (`/admin/events/[id]?tab=branding`) — Ustawienia są teraz pod /settings.
+  const legacyTab = Array.isArray(tab) ? tab[0] : tab;
+  if (legacyTab && (SETTINGS_TAB_KEYS as string[]).includes(legacyTab)) {
+    redirect(`/admin/events/${eventId}/settings?tab=${legacyTab}`);
+  }
+
   const event = await getOwnEvent(eventId);
-
-  if (!event) {
-    notFound();
-  }
-
-  const isPublished = event.status === "published" || event.status === "live";
-  const [subdomainsGate, badgesGate] = await Promise.all([
-    featureGate(event.organization_id, "subdomains"),
-    featureGate(event.organization_id, "badges"),
-  ]);
-  const rootDomain = process.env.ROOT_DOMAIN ?? "eventro.pl";
-  let subdomainInitialState: "active" | "activating" | "error" | "unknown" = "unknown";
-
-  if (isPublished && subdomainsGate.ok && vercelDomainsConfigured()) {
-    const domainStatus = await getDomainStatus(`${event.slug}.${rootDomain}`);
-    if (domainStatus === "missing") {
-      // Domeny nie ma w projekcie Vercel — subdomena celowo nieaktywna (neutralna linia, bez „Ponów”).
-      subdomainInitialState = "unknown";
-    } else if (domainStatus === null) {
-      subdomainInitialState = "error";
-    } else if (domainStatus.verified) {
-      subdomainInitialState = "active";
-    } else {
-      subdomainInitialState = "activating";
-    }
-  }
+  if (!event) notFound();
 
   const admin = createAdminClient();
-
-  // Liczniki do checklisty startowej — lekkie zapytania count (head), równolegle, bez N+1.
   const countFor = (table: "ticket_types" | "sessions" | "speakers" | "partners") =>
     admin.from(table).select("id", { count: "exact", head: true }).eq("event_id", eventId);
-  const [{ count: attendeeCount }, paidOrderCount, ticketTypes, sessions, speakers, partners, origin] = await Promise.all([
-    admin
-      .from("attendees")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", eventId),
-    getPaidOrderCount(eventId),
+  const attendeeCount = (filter?: "pending" | "checked_in") => {
+    const q = admin.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", eventId);
+    if (filter === "pending") return q.eq("status", "pending");
+    if (filter === "checked_in") return q.not("checked_in_at", "is", null);
+    return q;
+  };
+  const leadsV2 = isPartnerLeadsEnabled();
+
+  const [
+    { count: attendees },
+    { count: pending },
+    { count: checkedIn },
+    { data: orderRows },
+    ticketTypes,
+    sessions,
+    speakers,
+    partners,
+    pendingReviews,
+    pendingQuestions,
+    booth,
+    origin,
+  ] = await Promise.all([
+    attendeeCount(),
+    attendeeCount("pending"),
+    attendeeCount("checked_in"),
+    admin.from("orders").select("status, total_amount").eq("event_id", eventId),
     countFor("ticket_types"),
     countFor("sessions"),
     countFor("speakers"),
     countFor("partners"),
+    getPendingReviewCounts(eventId),
+    leadsV2 ? getPendingQuestionCounts(eventId) : Promise.resolve({} as Record<string, number>),
+    loadBoothData(() => getBoothRequestStatuses(eventId)),
     headers().then(getOrigin),
   ]);
+
+  const publicUrl = buildEventApexUrl(event.slug, origin);
   const checklist = computeChecklist({
     eventId,
     status: event.status,
@@ -82,21 +112,68 @@ export default async function EventDetailPage({
     sessions: sessions.count ?? 0,
     speakers: speakers.count ?? 0,
     partners: partners.count ?? 0,
-    publicUrl: buildEventApexUrl(event.slug, origin),
+    publicUrl,
   });
 
-  let stats: {
-    totalCheckins: number;
-    activePlayers: number;
-    completedQuests: number;
-  } | null = null;
+  const paidOrders = (orderRows ?? []).filter((o) => o.status === "paid" || o.status === "paid_overbooked");
+  const revenue = paidOrders.reduce((sum, o) => sum + (o.total_amount ?? 0), 0);
+  const overbooked = (orderRows ?? []).filter((o) => o.status === "paid_overbooked").length;
+  const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
+  const boothPending = booth.ok ? Object.values(booth.value).filter((s) => s.kind === "pending").length : 0;
 
+  const base = `/admin/events/${eventId}`;
+  const todos: Todo[] = [
+    {
+      count: pending ?? 0,
+      icon: UserCheck,
+      label: pluralizePl(pending ?? 0, ["zgłoszenie czeka", "zgłoszenia czekają", "zgłoszeń czeka"]) + " na akceptację",
+      href: `${base}/attendees?tab=oczekujacy`,
+    },
+    {
+      count: sum(pendingReviews),
+      icon: Handshake,
+      label: pluralizePl(sum(pendingReviews), ["zmiana", "zmiany", "zmian"]) + " od partnerów do przejrzenia",
+      href: `${base}/partners`,
+    },
+    {
+      count: sum(pendingQuestions),
+      icon: MessageCircleQuestion,
+      label: pluralizePl(sum(pendingQuestions), ["pytanie", "pytania", "pytań"]) + " partnerów do zatwierdzenia",
+      href: `${base}/partners`,
+    },
+    {
+      count: boothPending,
+      icon: Truck,
+      label: pluralizePl(boothPending, [
+        "wniosek logistyczny czeka na decyzję",
+        "wnioski logistyczne czekają na decyzję",
+        "wniosków logistycznych czeka na decyzję",
+      ]),
+      href: `${base}/partners/logistics?tab=stoiska`,
+    },
+    {
+      count: overbooked,
+      icon: AlertTriangle,
+      label: pluralizePl(overbooked, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"]) + " bez miejsca",
+      href: `${base}/tickets?tab=zamowienia`,
+      urgent: true,
+    },
+  ].filter((t) => t.count > 0);
+
+  const timing = event.status === "draft" ? null : eventTimingLabel(event);
+  const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone);
+  const isDraft = event.status === "draft";
+  const registration = isDraft
+    ? "Rejestracja ruszy po publikacji"
+    : !event.registration_open
+      ? "Rejestracja zamknięta"
+      : event.requires_approval
+        ? "Rejestracja otwarta · z akceptacją"
+        : "Rejestracja otwarta";
+
+  let gamification: { checkins: number; players: number; quests: number } | null = null;
   if (event.gamification_enabled) {
-    const [
-      { count: checkinsCount },
-      { count: activePlayersCount },
-      { count: completedQuestsCount },
-    ] = await Promise.all([
+    const [{ count: checkins }, { count: players }, { count: quests }] = await Promise.all([
       admin
         .from("checkins")
         .select("id, partners!inner(event_id)", { count: "exact", head: true })
@@ -112,67 +189,180 @@ export default async function EventDetailPage({
         .select("id, quests!inner(event_id)", { count: "exact", head: true })
         .eq("quests.event_id" as never, eventId),
     ]);
-
-    stats = {
-      totalCheckins: checkinsCount ?? 0,
-      activePlayers: activePlayersCount ?? 0,
-      completedQuests: completedQuestsCount ?? 0,
-    };
+    gamification = { checkins: checkins ?? 0, players: players ?? 0, quests: quests ?? 0 };
   }
 
+  const shortcuts: { href: string; icon: LucideIcon; label: string; hint: string; external?: boolean }[] = [
+    { href: `${base}/reception`, icon: ScanLine, label: "Recepcja", hint: "Skanuj bilety przy wejściu" },
+    { href: `${base}/messages`, icon: Megaphone, label: "Komunikaty", hint: "Napisz do uczestników" },
+    { href: `${base}/attendees/import`, icon: FileUp, label: "Import gości", hint: "Dodaj listę z pliku" },
+    { href: isDraft ? `/e/${event.slug}?preview=1` : publicUrl, icon: Globe, label: "Strona wydarzenia", hint: isDraft ? "Podgląd szkicu" : "Tak widzą ją goście", external: true },
+  ];
+
   return (
-    <EventEditForm
-      event={event}
-      initialTab={resolveTabKey(tab, SETTINGS_TAB_KEYS, SETTINGS_DEFAULT_TAB)}
-      attendeeCount={attendeeCount ?? 0}
-      paidOrderCount={paidOrderCount ?? 0}
-      badgesLockedMessage={badgesGate.ok ? null : badgesGate.message}
-      checklist={<EventChecklist eventId={eventId} checklist={checklist} />}
-      publishMissing={missingBeforePublish(checklist)}
-      generalExtra={<ChecklistRestoreButton eventId={eventId} />}
-      subdomainStatus={
-        isPublished && !subdomainsGate.ok ? (
-          <p className="text-sm text-muted-foreground">{subdomainsGate.message}</p>
-        ) : isPublished ? (
-          <SubdomainStatus
-            eventId={eventId}
-            slug={event.slug}
-            initialState={subdomainInitialState}
-          />
-        ) : null
-      }
-      summary={
-        stats ? (
-          <div>
-            <h2 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-              Grywalizacja
-            </h2>
-            <div className="grid grid-cols-3 gap-3">
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Handshake className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.totalCheckins}</span>
-                  <span className="text-xs text-muted-foreground">Wizyty u partnerów</span>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Users className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.activePlayers}</span>
-                  <span className="text-xs text-muted-foreground">Aktywnych graczy</span>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
-                  <Target className="mb-1 size-5 text-primary" />
-                  <span className="text-2xl font-bold text-primary">{stats.completedQuests}</span>
-                  <span className="text-xs text-muted-foreground">Ukończonych questów</span>
-                </CardContent>
-              </Card>
+    <PageShell icon={LayoutDashboard} wide title="Pulpit" description="Najważniejsze liczby i sprawy do załatwienia.">
+      {/* Termin, miejsce, adres i stan rejestracji */}
+      <section
+        aria-label="Wydarzenie"
+        className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-5"
+      >
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <CalendarClock className="size-5" aria-hidden="true" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-semibold">{when ?? "Termin do ustalenia"}</p>
+              {timing && (
+                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{timing}</span>
+              )}
             </div>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{event.location || "Miejsce do ustalenia"}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    !isDraft && event.registration_open ? "bg-emerald-500" : "bg-muted-foreground/50",
+                  )}
+                  aria-hidden="true"
+                />
+                {registration}
+              </span>
+            </p>
+            <a
+              href={publicUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-fit max-w-full items-center gap-1.5 truncate text-sm text-primary hover:underline"
+            >
+              <span className="truncate">{publicUrl.replace(/^https?:\/\//, "")}</span>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+            </a>
           </div>
-        ) : null
-      }
-    />
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2 max-sm:pl-14">
+          {isDraft && (
+            <Button asChild size="sm">
+              <Link href={`${base}/settings?tab=ogolne`}>Opublikuj</Link>
+            </Button>
+          )}
+          <Button asChild size="sm" variant="outline">
+            <Link href={`${base}/settings`}>
+              <Settings aria-hidden="true" /> Ustawienia
+            </Link>
+          </Button>
+        </div>
+      </section>
+
+      <EventChecklist eventId={eventId} checklist={checklist} />
+
+      <EventOverview
+        eventId={eventId}
+        stats={{
+          attendees: attendees ?? 0,
+          pending: pending ?? 0,
+          checkedIn: checkedIn ?? 0,
+          paidOrders: paidOrders.length,
+          revenue: new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(
+            revenue / 100,
+          ),
+          sessions: sessions.count ?? 0,
+          speakers: speakers.count ?? 0,
+          partners: partners.count ?? 0,
+        }}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <section aria-labelledby="todo-title" className="flex flex-col gap-3 lg:col-span-3">
+          <h2 id="todo-title" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Do zrobienia
+          </h2>
+          {todos.length === 0 ? (
+            <div className="flex items-center gap-3 rounded-2xl border border-dashed bg-card/50 p-4 text-sm">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                <CheckCircle2 className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="font-medium">Wszystko na bieżąco.</p>
+                <p className="text-muted-foreground">Nic nie czeka na Twoją decyzję.</p>
+              </div>
+            </div>
+          ) : (
+            <ul className="flex flex-col divide-y overflow-hidden rounded-2xl border bg-card shadow-xs">
+              {todos.map((t) => (
+                <li key={t.href + t.label}>
+                  <Link
+                    href={t.href}
+                    className="group flex items-center gap-3 px-3 py-3 text-sm transition-colors hover:bg-muted/40 sm:px-4"
+                  >
+                    <span
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                        t.urgent
+                          ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300"
+                          : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+                      )}
+                    >
+                      <t.icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="font-semibold tabular-nums">{t.count}</span> {t.label}
+                    </span>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="shortcuts-title" className="flex flex-col gap-3 lg:col-span-2">
+          <h2 id="shortcuts-title" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Skróty
+          </h2>
+          <ul className="grid grid-cols-2 gap-2">
+            {shortcuts.map((s) => (
+              <li key={s.label}>
+                <Link
+                  href={s.href}
+                  {...(s.external ? { target: "_blank", rel: "noreferrer" } : {})}
+                  className="flex h-full flex-col gap-2 rounded-2xl border bg-card p-3 shadow-xs transition-colors hover:border-primary/40"
+                >
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <s.icon className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium">{s.label}</span>
+                    <span className="text-xs text-muted-foreground">{s.hint}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      {gamification && (
+        <section aria-labelledby="gamification-summary" className="flex flex-col gap-3">
+          <h2 id="gamification-summary" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Grywalizacja
+          </h2>
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <StatTile icon={Handshake} label="Wizyty u partnerów" value={gamification.checkins} />
+            <StatTile icon={Users} label="Aktywni gracze" value={gamification.players} />
+            <StatTile icon={Target} label="Ukończone questy" value={gamification.quests} />
+          </div>
+        </section>
+      )}
+    </PageShell>
   );
 }
+
+type Todo = { count: number; icon: LucideIcon; label: string; href: string; urgent?: boolean };

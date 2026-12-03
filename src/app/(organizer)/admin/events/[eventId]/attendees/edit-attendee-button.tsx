@@ -2,15 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { updateAttendeeAsOrganizer } from "./actions";
 import type { Attendee } from "@/lib/attendees";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -53,8 +54,8 @@ export function EditAttendeeButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" variant="ghost">
-          Edytuj
+        <Button size="icon-sm" variant="ghost" aria-label="Edytuj" title="Edytuj dane">
+          <Pencil aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -112,7 +113,7 @@ export function EditAttendeeButton({
             />
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
+          <DialogActions showCancel={false}>
             <Button
               type="button"
               variant="outline"
@@ -124,7 +125,7 @@ export function EditAttendeeButton({
             <Button type="submit" disabled={isPending}>
               {isPending ? "Zapisywanie..." : "Zapisz"}
             </Button>
-          </DialogFooter>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

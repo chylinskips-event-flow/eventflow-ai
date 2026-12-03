@@ -1,3 +1,4 @@
+import { UtensilsCrossed } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
@@ -18,6 +19,7 @@ export default async function MealsPage({ params }: { params: Promise<{ eventId:
 
   return (
     <PageShell
+      icon={UtensilsCrossed}
       title="Posiłki"
       description="Wydawanie po kodzie QR z biletu. Jeden bilet to jedno wydanie na posiłek."
     >

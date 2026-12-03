@@ -94,7 +94,7 @@ export async function saveLogisticsSettings(
  * Zwraca liczbę nowo oznaczonych wniosków. Błąd wysyłki nie cofa zapisu.
  */
 async function flagRequestsOutsideWindows(
-  event: { id: string; name: string; timezone: string | null },
+  event: { id: string; name: string; timezone: string | null; logo_url?: string | null },
   settings: LogisticsSettings,
 ): Promise<number> {
   const outside = (start: string | null, end: string | null, windows: LogisticsSettings["setup_windows"]) => {
@@ -126,6 +126,7 @@ async function flagRequestsOutsideWindows(
           to,
           partnerName: (partner?.name as string | undefined) ?? "",
           eventName: event.name,
+          eventLogoUrl: event.logo_url,
           setupWindows: settings.setup_windows,
           teardownWindows: settings.teardown_windows,
           panelUrl: `${origin}/partner/${r.partner_id}?tab=stoisko`,

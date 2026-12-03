@@ -2,163 +2,143 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HeroBackdrop } from "./hero-backdrop";
 
-function ConnectionLineDeco() {
-  return (
-    <svg
-      viewBox="0 0 200 160"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="pointer-events-none absolute right-0 top-0 h-full w-[50%]"
-      aria-hidden
-    >
-      <line
-        x1="175" y1="22" x2="78" y2="82"
-        stroke="url(#shdeco-g1)" strokeWidth="13" strokeLinecap="round"
-      />
-      <line
-        x1="78" y1="82" x2="148" y2="138"
-        stroke="url(#shdeco-g2)" strokeWidth="13" strokeLinecap="round"
-      />
-      <circle cx="175" cy="22"  r="30" fill="#5146E5" opacity="0.92" />
-      <circle cx="78"  cy="82"  r="23" fill="#18B8A5" opacity="0.92" />
-      <circle cx="148" cy="138" r="19" fill="#FF6B5E" opacity="0.88" />
-      <defs>
-        <linearGradient id="shdeco-g1" x1="175" y1="22" x2="78" y2="82" gradientUnits="userSpaceOnUse">
-          <stop offset="0%"   stopColor="#5146E5" />
-          <stop offset="100%" stopColor="#18B8A5" />
-        </linearGradient>
-        <linearGradient id="shdeco-g2" x1="78" y1="82" x2="148" y2="138" gradientUnits="userSpaceOnUse">
-          <stop offset="0%"   stopColor="#18B8A5" />
-          <stop offset="100%" stopColor="#FF6B5E" />
-        </linearGradient>
-      </defs>
-    </svg>
-  );
-}
-
-/** Ikona sekcji w miękkim gradientowym kafelku. Przekaż jako `media` do SectionHero. */
+/** Ikona sekcji w półprzezroczystym kafelku. Przekaż jako `media` do SectionHero. */
 export function SectionHeroMedia({ icon: Icon }: { icon: LucideIcon }) {
   return (
-    <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 ring-1 ring-primary/10">
-      <Icon className="size-7 text-primary" />
+    <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/20 backdrop-blur-sm">
+      <Icon className="size-7" />
     </div>
   );
 }
 
+/**
+ * Nagłówek podstrony panelu uczestnika — kolorowa karta w barwach wydarzenia,
+ * spójna z nagłówkiem panelu i formularzy. Jeden wzór dla wszystkich podstron.
+ */
 export function SectionHero({
   headline,
   headlineAccent,
+  eyebrow,
   subtitle,
   media,
   callout,
   imageSrc,
   imageAlt,
   backHref,
+  backLabel = "Wróć",
+  actions,
+  backgroundSrc,
   className,
 }: {
   headline: string;
-  headlineAccent: string;
+  /** Druga część tytułu, lekko przygaszona (np. „Poznaj" + „prelegentów"). */
+  headlineAccent?: string;
+  /** Mała linia nad tytułem — zwykle nazwa wydarzenia. */
+  eyebrow?: string;
   subtitle?: string;
-  /** Opcjonalna grafika (np. <SectionHeroMedia icon={Gift} />) — zastępuje Connection Line. */
+  /** Opcjonalna ikona po prawej (np. <SectionHeroMedia icon={Gift} />). */
   media?: React.ReactNode;
-  /** Mały pill-dymek nad nagłówkiem (np. „Małe punkty. Wielkie możliwości."). */
+  /** Mały pill nad tytułem (np. „Małe punkty. Wielkie możliwości."). */
   callout?: string;
-  /** Zdjęcie-panel flush po prawej (1:1, WebP). Gdy ustawione, zastępuje ConnectionLineDeco i media. */
+  /** Zdjęcie wtapiane w prawą krawędź karty (od sm). */
   imageSrc?: string;
   imageAlt?: string;
-  /** Link „← Wróć" widoczny tylko na md+ (mobile ma dolny pasek nawigacji). */
   backHref?: string;
+  backLabel?: string;
+  /** Przyciski pod opisem (np. link do powiązanej podstrony). */
+  actions?: React.ReactNode;
+  /** Grafika wydarzenia (banner) jako tło zamiast koloru — z przyciemnieniem dla czytelności. */
+  backgroundSrc?: string | null;
   className?: string;
 }) {
-  if (imageSrc) {
-    return (
-      <div
-        className={cn(
-          "flex min-h-[200px] items-stretch overflow-hidden rounded-2xl border bg-card",
-          className,
-        )}
-      >
-        {/* Lewa kolumna — tekst */}
-        <div className="flex flex-1 flex-col justify-center p-6 min-w-0">
-          {backHref && (
-            <Link
-              href={backHref}
-              className="mb-2 hidden md:inline-flex items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="size-4" />
-              Wróć
-            </Link>
-          )}
-          {callout && (
-            <span className="mb-2 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-              {callout}
-            </span>
-          )}
-          <h1 className="text-xl font-bold leading-snug text-foreground sm:text-2xl">
-            {headline}{" "}
-            <span className="text-primary">{headlineAccent}</span>
-          </h1>
-          {subtitle && (
-            <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>
-          )}
-        </div>
+  return (
+    <header
+      className={cn(
+        "relative isolate overflow-hidden rounded-3xl shadow-sm",
+        backgroundSrc ? "bg-neutral-900 text-white" : "bg-primary text-primary-foreground",
+        className,
+      )}
+    >
+      {backgroundSrc ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={backgroundSrc} alt="" aria-hidden="true" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/60 to-black/30"
+          />
+        </>
+      ) : (
+        <HeroBackdrop />
+      )}
 
-        {/* Prawy panel — zdjęcie flush */}
-        <div className="relative w-[42%] shrink-0 self-stretch overflow-hidden sm:w-[44%]">
+      {imageSrc && !backgroundSrc && (
+        <div className="absolute inset-y-0 right-0 hidden w-[40%] sm:block" aria-hidden={imageAlt ? undefined : true}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={imageSrc}
             alt={imageAlt ?? ""}
             loading="lazy"
-            className="absolute inset-0 h-full w-full object-cover"
+            className="absolute inset-0 h-full w-full object-cover opacity-90"
             style={{
-              maskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
-              WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 35%)",
+              maskImage: "linear-gradient(to right, transparent 0%, #000 60%)",
+              WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 60%)",
             }}
           />
         </div>
-      </div>
-    );
-  }
+      )}
 
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-2xl border bg-card px-6 py-7",
-        className,
-      )}
-    >
-      {media ? (
-        <div className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2">
-          {media}
+      <div className="relative flex items-center gap-4 px-5 py-6 sm:px-7 sm:py-7">
+        <div className={cn("flex min-w-0 flex-1 flex-col", imageSrc && !backgroundSrc && "sm:max-w-[60%]")}>
+          {backHref && (
+            <Link
+              href={backHref}
+              className="mb-3 -ml-1 inline-flex w-fit items-center gap-0.5 rounded-md px-1 text-sm font-medium opacity-85 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-current"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+              {backLabel}
+            </Link>
+          )}
+          {callout && (
+            <span className="mb-2 inline-flex w-fit items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-medium">
+              {callout}
+            </span>
+          )}
+          {eyebrow && (
+            <p className="mb-1 truncate text-xs font-semibold uppercase tracking-wider opacity-80">
+              {eyebrow}
+            </p>
+          )}
+          <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+            {headline}
+            {headlineAccent && (
+              <>
+                {" "}
+                <span className="opacity-80">{headlineAccent}</span>
+              </>
+            )}
+          </h1>
+          {subtitle && (
+            <p className="mt-2 max-w-prose text-sm leading-relaxed opacity-90">{subtitle}</p>
+          )}
+          {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
         </div>
-      ) : (
-        <ConnectionLineDeco />
-      )}
-      <div className="relative z-10 max-w-[62%]">
-        {backHref && (
-          <Link
-            href={backHref}
-            className="mb-2 hidden md:inline-flex items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <ChevronLeft className="size-4" />
-            Wróć
-          </Link>
-        )}
-        {callout && (
-          <span className="mb-2 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-            {callout}
-          </span>
-        )}
-        <h1 className="text-xl font-bold leading-snug text-foreground sm:text-2xl">
-          {headline}{" "}
-          <span className="text-primary">{headlineAccent}</span>
-        </h1>
-        {subtitle && (
-          <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>
-        )}
+        {media && (!imageSrc || backgroundSrc) && <div className="hidden shrink-0 sm:block">{media}</div>}
       </div>
-    </div>
+    </header>
+  );
+}
+
+/** Przycisk-link na kolorowym tle SectionHero. */
+export function SectionHeroAction({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-sm font-medium ring-1 ring-white/25 transition-colors hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-current"
+    >
+      {children}
+    </Link>
   );
 }

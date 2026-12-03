@@ -31,6 +31,7 @@ export function TicketTypeToggle({
 
   return (
     <Switch
+      aria-label="Sprzedaż włączona"
       checked={enabled}
       onCheckedChange={(v: boolean) => {
         startTransition(() => {
@@ -55,7 +56,12 @@ export function DeleteTicketTypeButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-destructive hover:text-destructive">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Usuń typ biletu: ${name}`}
+          className="size-8 text-destructive hover:text-destructive"
+        >
           <Trash2 className="size-3.5" />
         </Button>
       </AlertDialogTrigger>
@@ -101,7 +107,12 @@ export function DeleteDiscountCodeButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-8 text-destructive hover:text-destructive">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Usuń kod rabatowy: ${code}`}
+          className="size-8 text-destructive hover:text-destructive"
+        >
           <Trash2 className="size-3.5" />
         </Button>
       </AlertDialogTrigger>

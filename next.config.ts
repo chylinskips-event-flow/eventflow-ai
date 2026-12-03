@@ -2,10 +2,10 @@ import type { NextConfig } from "next";
 
 // Panel organizatora nie trafia do wyszukiwarek — nagłówek działa także dla przekierowań (np. /admin → /login),
 // niezależnie od meta robots ustawionych w layoutach.
-// Strony wydarzenia z tokenem/kodem w adresie (bilet, recepcja, posiłek, stoisko, kontakt, płatność)
+// Strony wydarzenia z tokenem/kodem w adresie (bilet, recepcja, posiłek, dodatkowe wejście, stoisko, kontakt, płatność)
 // też dostają noindex — pod /e/{slug}/… i na subdomenie wydarzenia ({slug}.domena/…), bo nagłówki
 // są dopasowywane do ścieżki żądania przed przepisaniem jej przez middleware.
-export const EVENT_PRIVATE_SEGMENTS = ["a", "recepcja", "posilek", "booth", "connect", "checkout"];
+export const EVENT_PRIVATE_SEGMENTS = ["a", "recepcja", "posilek", "wejscie", "booth", "connect", "checkout"];
 
 export const NOINDEX_PATHS = [
   "/admin",

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -57,9 +58,11 @@ export function CreateMixerDialog({
               Mixer utworzony.
             </p>
           )}
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Tworzenie..." : "Utwórz mixer"}
-          </Button>
+          <DialogActions>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Tworzenie..." : "Utwórz mixer"}
+            </Button>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

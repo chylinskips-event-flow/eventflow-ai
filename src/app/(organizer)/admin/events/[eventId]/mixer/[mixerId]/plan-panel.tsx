@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition, useMemo, useEffect } from "react";
-import { Pencil, RefreshCw, Check, X, Search, Users, ArrowLeftRight, FileSpreadsheet } from "lucide-react";
+import { useState, useTransition, useMemo } from "react";
+import { Pencil, RefreshCw, Check, X, Search, Users, ArrowLeftRight, FileSpreadsheet, MessageCircle, Coffee, Network } from "lucide-react";
+import { EmptyList } from "@/components/admin-section";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -39,25 +40,23 @@ function QualityReport({ quality }: { quality: QualityJson }) {
   ];
 
   return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium text-muted-foreground">Raport jakości</h3>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {metrics.map((m) => (
-          <div
-            key={m.label}
-            className={`flex flex-col items-center rounded-xl border px-3 py-3 text-center ${
-              m.bad
-                ? "border-destructive/40 bg-destructive/5"
-                : m.good
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+      {metrics.map((m) => (
+        <div
+          key={m.label}
+          className={cn(
+            "flex flex-col gap-0.5 rounded-2xl border px-3 py-2.5",
+            m.bad
+              ? "border-destructive/40 bg-destructive/5"
+              : m.good
                 ? "border-green-200 bg-green-50 dark:border-green-800/40 dark:bg-green-950/20"
-                : "bg-muted/30"
-            }`}
-          >
-            <span className="text-2xl font-bold tabular-nums">{m.value}</span>
-            <span className="mt-0.5 text-xs text-muted-foreground">{m.label}</span>
-          </div>
-        ))}
-      </div>
+                : "bg-card",
+          )}
+        >
+          <span className="text-xs leading-tight text-muted-foreground">{m.label}</span>
+          <span className="text-xl font-semibold tabular-nums">{m.value}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -112,16 +111,18 @@ function IcebreakerEdit({
   }
 
   return (
-    <div className="flex items-start gap-2">
-      <p className="flex-1 text-sm text-muted-foreground">{question}</p>
-      <div className="flex shrink-0 gap-0.5">
-        {isCustom && <Badge variant="outline" className="text-[10px] px-1 py-0">custom</Badge>}
+    <div className="flex items-start gap-2 rounded-xl bg-muted/50 py-2 pr-1 pl-3">
+      <MessageCircle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <p className="flex-1 text-sm">{question}</p>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {isCustom && <Badge variant="outline" className="bg-card px-1.5 py-0 text-[10px]">własne</Badge>}
         <Button
           size="sm"
           variant="ghost"
           className="size-7 p-0"
           onClick={() => setEditing(true)}
           title="Edytuj pytanie"
+          aria-label="Edytuj pytanie"
         >
           <Pencil className="size-3" />
         </Button>
@@ -132,6 +133,7 @@ function IcebreakerEdit({
           onClick={handleReplace}
           disabled={isPending}
           title="Wymień na inne pytanie z banku"
+          aria-label="Wymień na inne pytanie z banku"
         >
           <RefreshCw className="size-3" />
         </Button>
@@ -186,11 +188,6 @@ function SwapDialog({
 }) {
   const [targetPid, setTargetPid] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  // Reset targetPid when dialog opens
-  useEffect(() => {
-    if (open) setTargetPid(null);
-  }, [open]);
 
   const delta = useMemo(() => {
     if (!targetPid) return null;
@@ -260,7 +257,7 @@ function SwapDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !isPending) onClose(); }}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Zamień {sourceName}</DialogTitle>
           <DialogDescription>
@@ -354,31 +351,45 @@ function RoundsView({
   return (
     <div className="flex flex-col gap-6">
       {plan.map((round) => (
-        <div key={round.roundNumber}>
-          <div className="mb-3 flex items-center gap-2">
+        <section key={round.roundNumber} className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground" aria-hidden="true">
+              {round.roundNumber}
+            </span>
             <h3 className="font-semibold">Runda {round.roundNumber}</h3>
+            <span className="text-xs text-muted-foreground">
+              · {round.tables.length} {round.tables.length === 1 ? "stolik" : round.tables.length < 5 ? "stoliki" : "stolików"}
+            </span>
             {breakAfterRound === round.roundNumber && (
-              <Badge variant="warning">Przerwa po tej rundzie</Badge>
+              <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                <Coffee className="size-3.5" aria-hidden="true" />
+                Przerwa po tej rundzie
+              </span>
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {round.tables.map((table) => (
-              <div key={table.tableNumber} className="rounded-xl border bg-card p-4 flex flex-col gap-2">
+              <div key={table.tableNumber} className="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Stół {table.tableNumber}</span>
-                  <span className="text-xs text-muted-foreground">{table.participants.length} os.</span>
+                  <span className="text-sm font-semibold">Stół {table.tableNumber}</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{table.participants.length} os.</span>
                 </div>
-                <ul className="text-sm space-y-0.5">
+                <ul className="-mx-1 flex flex-col text-sm">
                   {table.participants.map((p) => (
-                    <li key={p.id} className="group flex items-center gap-1.5 text-muted-foreground">
-                      <span className="size-1 rounded-full bg-muted-foreground/40 shrink-0" />
-                      {p.display_name}
-                      {p.company && <span className="text-xs opacity-60">· {p.company}</span>}
+                    <li key={p.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-muted/50">
+                      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary" aria-hidden="true">
+                        {p.display_name.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {p.display_name}
+                        {p.company && <span className="text-xs text-muted-foreground"> · {p.company}</span>}
+                      </span>
                       {canSwap && (
                         <button
                           type="button"
-                          className="ml-auto opacity-0 group-hover:opacity-100 transition-opacity rounded p-0.5 hover:bg-accent"
+                          className="shrink-0 rounded-md p-1 text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                           title="Zamień uczestnika"
+                          aria-label={`Zamień uczestnika: ${p.display_name}`}
                           onClick={() =>
                             setSwapTarget({
                               pid: p.id,
@@ -388,31 +399,31 @@ function RoundsView({
                             })
                           }
                         >
-                          <ArrowLeftRight className="size-3.5" />
+                          <ArrowLeftRight className="size-3.5" aria-hidden="true" />
                         </button>
                       )}
                     </li>
                   ))}
                 </ul>
                 {table.icebreakerId && (
-                  <div className="border-t pt-2 mt-1">
-                    <IcebreakerEdit
-                      icebreakerId={table.icebreakerId}
-                      mixerId={mixerId}
-                      eventId={eventId}
-                      question={table.question ?? ""}
-                      isCustom={table.icebreakerIsCustom}
-                    />
-                  </div>
+                  <IcebreakerEdit
+                    icebreakerId={table.icebreakerId}
+                    mixerId={mixerId}
+                    eventId={eventId}
+                    question={table.question ?? ""}
+                    isCustom={table.icebreakerIsCustom}
+                  />
                 )}
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ))}
 
       {swapTarget && (
         <SwapDialog
+          // Nowy wybór = świeży dialog (bez wybranego celu z poprzedniej zamiany).
+          key={`${swapTarget.round.roundNumber}:${swapTarget.pid}`}
           open={!!swapTarget}
           onClose={() => setSwapTarget(null)}
           sourcePid={swapTarget.pid}
@@ -478,13 +489,13 @@ function ParticipantPathView({ plan }: { plan: PlanRound[] }) {
           {filtered.map(([id, name]) => {
             const path = pathMap.get(id) ?? [];
             return (
-              <div key={id} className="rounded-xl border bg-card p-4">
-                <p className="font-medium mb-2">{name}</p>
+              <div key={id} className="rounded-2xl border bg-card p-4 shadow-xs">
+                <p className="mb-2 font-medium">{name}</p>
                 <div className="flex flex-wrap gap-2">
                   {path.map((p) => (
-                    <Badge key={p.roundNumber} variant="outline">
-                      R{p.roundNumber} → Stół {p.tableNumber}
-                    </Badge>
+                    <span key={p.roundNumber} className="rounded-full bg-muted px-2.5 py-1 text-xs">
+                      <span className="font-semibold">R{p.roundNumber}</span> → Stół {p.tableNumber}
+                    </span>
                   ))}
                 </div>
               </div>
@@ -499,23 +510,27 @@ function ParticipantPathView({ plan }: { plan: PlanRound[] }) {
 export function PlanPanel({ eventId, mixerId, plan, quality, breakAfterRound, mixerStatus }: Props) {
   if (plan.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-        Plan nie został jeszcze wygenerowany.
-      </div>
+      <EmptyList
+        icon={Network}
+        title="Plan nie został jeszcze wygenerowany."
+        text="Dodaj uczestników, ustaw parametry i kliknij „Generuj plan”."
+      />
     );
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {quality && <QualityReport quality={quality} />}
-
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" asChild>
-          <a href={`/admin/events/${eventId}/mixer/${mixerId}/export`}>
-            <FileSpreadsheet className="size-4" />
-            Eksportuj do arkusza
-          </a>
-        </Button>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">{quality ? "Raport jakości" : "Plan rozsadzenia"}</h3>
+          <Button variant="outline" size="sm" asChild>
+            <a href={`/admin/events/${eventId}/mixer/${mixerId}/export`}>
+              <FileSpreadsheet className="size-4" aria-hidden="true" />
+              Eksportuj do arkusza
+            </a>
+          </Button>
+        </div>
+        {quality && <QualityReport quality={quality} />}
       </div>
 
       <Tabs defaultValue="rundy">
@@ -523,7 +538,7 @@ export function PlanPanel({ eventId, mixerId, plan, quality, breakAfterRound, mi
           <TabsTrigger value="rundy">Rundy</TabsTrigger>
           <TabsTrigger value="uczestnicy">
             <Users className="size-3.5 mr-1" />
-            Uczestnicy
+            Ścieżki uczestników
           </TabsTrigger>
         </TabsList>
         <TabsContent value="rundy" className="mt-4">

@@ -67,7 +67,7 @@ test.describe("panel organizatora", () => {
     const oldSlug = ev.slug;
     const newSlug = `e2e-20-nowy-${RUN}`;
 
-    await page.goto(`/admin/events/${ev.id}`);
+    await page.goto(`/admin/events/${ev.id}/settings`);
     await expect(page.getByText(/będą przekierowywać/)).toHaveCount(0);
     const field = page.locator("#slug");
     await field.fill(newSlug);
@@ -91,12 +91,12 @@ test.describe("panel organizatora", () => {
 
     // Inne wydarzenie nie może wziąć dawnego adresu.
     const other = await createEvent("inne");
-    await page.goto(`/admin/events/${other.id}`);
+    await page.goto(`/admin/events/${other.id}/settings`);
     await page.locator("#slug").fill(oldSlug);
     await expect(page.getByText("Ten adres jest zajęty")).toBeVisible();
 
     // Powrót do starego adresu: działa wprost, a nowy (już dawny) przekierowuje na niego.
-    await page.goto(`/admin/events/${ev.id}`);
+    await page.goto(`/admin/events/${ev.id}/settings`);
     await page.locator("#slug").fill(oldSlug);
     await expect(page.getByText("Ten adres jest zajęty")).toHaveCount(0);
     page.once("dialog", (d) => d.accept());
@@ -115,7 +115,7 @@ test.describe("panel organizatora", () => {
 
   test("jasny kolor akcentu: ostrzeżenie i ciemniejsza propozycja", async ({ page }) => {
     const ev = await createEvent("kontrast");
-    await page.goto(`/admin/events/${ev.id}?tab=branding`);
+    await page.goto(`/admin/events/${ev.id}/settings?tab=branding`);
     const color = page.locator("#primary_color");
     await expect(page.getByText(/słabo widoczny jako tekst/)).toHaveCount(0);
     await color.fill("#ffeb3b");
@@ -132,7 +132,7 @@ test.describe("panel organizatora", () => {
 
   test("publikacja bez agendy i wyglądu: ostrzeżenie z listą braków, można opublikować mimo to", async ({ page }) => {
     const ev = await createEvent("publikacja", { status: "draft" });
-    await page.goto(`/admin/events/${ev.id}`);
+    await page.goto(`/admin/events/${ev.id}/settings`);
     await page.getByRole("button", { name: "Opublikuj event" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText("Strona nie jest jeszcze gotowa. Brakuje:")).toBeVisible();
@@ -147,7 +147,7 @@ test.describe("panel organizatora", () => {
   test("gotowe wydarzenie publikuje się bez ostrzeżenia", async ({ page }) => {
     const ev = await createEvent("gotowe", { status: "draft", logo_url: "https://example.com/logo.png" });
     await admin().from("sessions").insert({ event_id: ev.id, title: "Otwarcie", starts_at: at(14, 9), ends_at: at(14, 10) });
-    await page.goto(`/admin/events/${ev.id}`);
+    await page.goto(`/admin/events/${ev.id}/settings`);
     await page.getByRole("button", { name: "Opublikuj event" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText(/Brakuje:/)).toHaveCount(0);

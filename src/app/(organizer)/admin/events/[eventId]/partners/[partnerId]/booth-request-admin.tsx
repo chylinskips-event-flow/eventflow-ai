@@ -16,7 +16,7 @@ import {
 } from "@/lib/booth-requests-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyList } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
 import {
   approveBoothItemsInPackage,
@@ -64,27 +64,27 @@ export function BoothRequestAdmin({
   const status = requestStatus(request?.items ?? null);
 
   return (
-    <Card id="stoisko" className="scroll-mt-20">
-      <CardHeader>
+    <section id="stoisko" className="flex scroll-mt-20 flex-col gap-4">
+      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Zapotrzebowanie na stoisko</CardTitle>
+          <h2 className="text-base font-semibold">Zapotrzebowanie na stoisko</h2>
           <Badge variant={STATUS_VARIANT[status.kind]}>{requestStatusLabel(status)}</Badge>
         </div>
-        <CardDescription>
+        <p className="max-w-prose text-sm text-muted-foreground">
           Zatwierdź, zmień ilość albo odrzuć każdą pozycję. Gdy nic nie zostanie do akceptacji, partner dostanie
           e-mail z decyzjami. Katalog, limity w pakiecie i terminy:{" "}
           <Link href={`/admin/events/${eventId}/partners/logistics`} className="font-medium text-primary hover:underline">
             Logistyka stoisk
           </Link>
           .
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+        </p>
+      </div>
+      <div className="flex flex-col gap-4">
         {!request ? (
-          <p className="text-sm text-muted-foreground">Partner nie złożył jeszcze wniosku.</p>
+          <EmptyList icon={Truck} title="Partner nie złożył jeszcze wniosku." />
         ) : (
           <>
-            <dl className="grid gap-x-6 gap-y-2 rounded-lg border p-3 text-sm sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-3 rounded-2xl border bg-card p-3 text-sm shadow-xs sm:grid-cols-2 sm:p-4">
               <Info label="Osoby obsługi" value={request.crewCount !== null ? String(request.crewCount) : null} />
               {request.timesNeedFix && (
                 <p className="sm:col-span-2">
@@ -132,8 +132,8 @@ export function BoothRequestAdmin({
             </ul>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -171,7 +171,7 @@ function ItemRow({ eventId, partnerId, item }: { eventId: string; partnerId: str
   const decided = item.status !== "pending";
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+    <li className="flex flex-col gap-2 rounded-2xl border bg-card p-3 text-sm shadow-xs sm:p-4">
       <div className="min-w-0">
         <p className="font-medium">
           {item.label}
@@ -194,7 +194,7 @@ function ItemRow({ eventId, partnerId, item }: { eventId: string; partnerId: str
       </div>
 
       {mode === "view" ? (
-        <div className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-muted/40 p-2">
+        <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-muted/50 p-2.5">
           <div className="flex flex-col gap-1">
             <p className="flex flex-wrap items-center gap-2">
               <Badge variant={s.variant}>{s.label}</Badge>

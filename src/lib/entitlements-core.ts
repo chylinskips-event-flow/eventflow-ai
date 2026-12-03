@@ -82,6 +82,7 @@ export type EntitlementSource =
   | "billing_disabled"
   | "override"
   | "subscription"
+  | "selection"
   | "default";
 
 export type Entitlements = {
@@ -213,6 +214,34 @@ export function computeEntitlements(
       ...pickLimits(plan.limits),
       ...pickLimits(override?.limits),
     },
+  };
+}
+
+/**
+ * Pakiet wybrany przez organizatora na czas testów (billing wyłączony, tabela plan_selections):
+ * funkcje i limity dokładnie tego pakietu — bez override'ów i subskrypcji, żeby test pokazywał
+ * pakiet taki, jaki jest — i bez prowizji od biletów (wybór jest bezpłatny).
+ * Nieznany lub nieaktywny pakiet = pełny dostęp pilotażu.
+ */
+export function computeSelectionEntitlements(
+  plans: PlanRow[],
+  planKey: string,
+  now: Date = new Date(),
+): Entitlements {
+  const plan = plans.find((p) => p.key === planKey && p.is_active);
+  if (!plan) return computeEntitlements({ billingEnabled: false });
+  const e = computeEntitlements({
+    billingEnabled: true,
+    plans,
+    subscription: { plan_key: plan.key, status: "active" },
+    override: null,
+    now,
+  });
+  return {
+    ...e,
+    billingEnabled: false,
+    source: "selection",
+    limits: { ...e.limits, ticket_commission_pct: 0 },
   };
 }
 

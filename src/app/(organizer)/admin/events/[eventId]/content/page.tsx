@@ -1,9 +1,10 @@
+import { FileText, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getEventContentSections } from "@/lib/event-content";
 import { getEventSections } from "@/lib/event-sections";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyList, SectionIntro } from "@/components/admin-section";
 import { BannerUpload } from "./banner-upload";
 import { SectionFormDialog } from "./section-form-dialog";
 import { SectionCard } from "./section-card";
@@ -40,40 +41,50 @@ export default async function EventContentPage({
     <>
       <BannerUpload eventId={eventId} bannerUrl={event.banner_url} />
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-lg font-medium">Sekcje opisu</h2>
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <h2 className="font-semibold">Sekcje opisu</h2>
+          <p className="text-sm text-muted-foreground">
+            Bloki tekstu pod banerem — np. o wydarzeniu, dla kogo, co zyskasz. Kolejność zmienisz strzałkami.
+          </p>
+        </div>
         <SectionFormDialog
           eventId={eventId}
-          trigger={<Button>Dodaj sekcję</Button>}
+          trigger={
+            <Button>
+              <Plus className="size-4" aria-hidden="true" />
+              Dodaj sekcję
+            </Button>
+          }
         />
       </div>
 
       {sections.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-            <p className="text-muted-foreground">
-              Nie masz jeszcze żadnych sekcji opisu tego wydarzenia.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyList
+          icon={FileText}
+          title="Nie masz jeszcze żadnych sekcji opisu tego wydarzenia."
+          text="Dodaj choć jedną sekcję — opis to pierwsze, co uczestnicy czytają na stronie wydarzenia."
+        />
       ) : (
-        <div className="flex flex-col gap-3">
+        <ol className="flex flex-col gap-2">
           {sections.map((section, index) => (
-            <SectionCard
-              key={section.id}
-              eventId={eventId}
-              section={section}
-              isFirst={index === 0}
-              isLast={index === sections.length - 1}
-            />
+            <li key={section.id}>
+              <SectionCard
+                eventId={eventId}
+                section={section}
+                index={index}
+                isFirst={index === 0}
+                isLast={index === sections.length - 1}
+              />
+            </li>
           ))}
-        </div>
+        </ol>
       )}
     </>
   );
 
   return (
-    <PageShell title="Treść" description="Baner, opis wydarzenia i dodatkowe sekcje strony publicznej.">
+    <PageShell icon={FileText} title="Treść" description="Baner, opis wydarzenia i dodatkowe sekcje strony publicznej.">
       {!pageBuilderGate.ok && <UpgradeNotice message={pageBuilderGate.message} />}
 
       <TabbedSections
@@ -86,7 +97,10 @@ export default async function EventContentPage({
           opis: descriptionPanel,
           strona: (
             <>
-              <p className="text-sm text-muted-foreground">Na stronie wydarzenia te sekcje stoją po partnerach (albo po agendzie, gdy nie ma partnerów), przed rejestracją. Kolejność zmienisz, przeciągając wiersze.</p>
+              <SectionIntro>
+                Na stronie wydarzenia te sekcje stoją po partnerach (albo po agendzie, gdy nie ma partnerów), przed
+                rejestracją. Kolejność zmienisz, przeciągając wiersze.
+              </SectionIntro>
               <EventSectionsBuilder eventId={eventId} initialSections={eventSections} />
             </>
           ),

@@ -1,11 +1,14 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  DEFAULT_EMAIL_THEME,
   emailButton,
   emailFallbackLink,
   emailParagraphs,
   emailQrBlock,
-  renderAttendeeEmail,
-} from "@/lib/email/attendee-layout";
+  renderEmail,
+  type EmailLogo,
+  type EmailTheme,
+} from "@/lib/email/layout";
 
 export type MessageTemplateType =
   | "registration_confirmed"
@@ -88,6 +91,14 @@ const HAS_QR = new Set<MessageTemplateType>([
   "registration_approved",
 ]);
 
+/** Napis nad nazwą wydarzenia w pasku maila — rodzaj wiadomości. */
+const EYEBROW: Partial<Record<MessageTemplateType, string>> = {
+  registration_confirmed: "Potwierdzenie rejestracji",
+  registration_approved: "Potwierdzenie rejestracji",
+  registration_pending: "Zgłoszenie przyjęte",
+  registration_rejected: "Rejestracja",
+};
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
@@ -101,6 +112,8 @@ export function buildStructuredHtml(
   heading: string | null,
   main: string | null,
   footer: string | null,
+  theme: EmailTheme = DEFAULT_EMAIL_THEME,
+  logo: EmailLogo | null = null,
 ): string {
   if (type.startsWith("welcome_")) {
     return main ?? "";
@@ -111,20 +124,21 @@ export function buildStructuredHtml(
   const headingHtml = heading ? escapeHtml(heading) : null;
   const mainHtml = emailParagraphs(main);
 
+  const frame = { title: "{nazwa_eventu}", eyebrow: EYEBROW[type] ?? null, heading: headingHtml, theme, logo };
+
   if (HAS_QR.has(type)) {
-    return renderAttendeeEmail({
-      eventName: "{nazwa_eventu}",
-      heading: headingHtml,
+    return renderEmail({
+      ...frame,
       contentHtml: [
         mainHtml,
         emailQrBlock(footer ? escapeHtml(footer) : null),
-        emailButton("Otwórz mój panel", "{link_dostępu}"),
-        emailFallbackLink("{link_dostępu}"),
+        emailButton("Otwórz mój panel", "{link_dostępu}", theme),
+        emailFallbackLink("{link_dostępu}", theme),
       ].join("\n      "),
     });
   }
 
-  return renderAttendeeEmail({ eventName: "{nazwa_eventu}", heading: headingHtml, contentHtml: mainHtml });
+  return renderEmail({ ...frame, contentHtml: mainHtml });
 }
 
 /**
@@ -176,6 +190,10 @@ export function applySubjectVariables(
 export async function getTemplate(
   eventId: string,
   type: MessageTemplateType,
+  /** Motyw maila (kolor wydarzenia) dla treści w trybie strukturalnym. */
+  theme?: EmailTheme,
+  /** Logo wydarzenia w nagłówku (treść strukturalna). */
+  logo?: EmailLogo | null,
 ): Promise<MessageTemplate> {
   const supabase = createAdminClient();
   const { data } = await supabase
@@ -193,6 +211,8 @@ export async function getTemplate(
             data.body_heading as string | null,
             data.body_main as string | null,
             data.body_footer as string | null,
+            theme,
+            logo,
           )
         : (data.body as string);
     return {
@@ -208,7 +228,7 @@ export async function getTemplate(
   const def = DEFAULT_TEMPLATES[type];
   return {
     subject: def.subject,
-    body: buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer),
+    body: buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme, logo),
     body_mode: "structured",
     body_heading: def.body_heading,
     body_main: def.body_main,

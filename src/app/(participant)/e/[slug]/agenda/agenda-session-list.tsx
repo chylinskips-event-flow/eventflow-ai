@@ -45,7 +45,7 @@ function SpeakerChip({ entry }: { entry: SpeakerEntry }) {
           className="size-5 rounded-full object-cover"
         />
       ) : (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/20 text-[9px] font-bold text-primary">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-accent-foreground">
           {initials}
         </span>
       )}
@@ -95,7 +95,7 @@ export function AgendaSessionList({
   if (entries.length === 0) {
     return (
       <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+        <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
           <CalendarDays className="size-10 text-muted-foreground" />
           <p className="text-sm text-muted-foreground">
             Brak sesji w wybranym dniu.

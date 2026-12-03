@@ -19,19 +19,23 @@ export function ContactRequestButton({
   recipientId,
   state,
   basePath = `/e/${slug}`,
+  compact = false,
 }: {
   slug: string;
   recipientId: string;
   state: ContactCardState;
   basePath?: string;
+  /** Mały przycisk w wierszu listy zamiast pełnej szerokości karty. */
+  compact?: boolean;
 }) {
+  const width = compact ? "rounded-full" : "w-full";
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   if (state.kind === "accepted") {
     return (
-      <Button asChild size="sm" variant="secondary" className="w-full">
+      <Button asChild size="sm" variant="secondary" className={width}>
         <Link href={`${basePath}/contacts`}>Kontakt nawiązany</Link>
       </Button>
     );
@@ -39,7 +43,7 @@ export function ContactRequestButton({
 
   if (state.kind === "incoming_pending") {
     return (
-      <Button asChild size="sm" className="w-full">
+      <Button asChild size="sm" className={width}>
         <Link href={`${basePath}/contacts`}>Odpowiedz</Link>
       </Button>
     );
@@ -49,7 +53,7 @@ export function ContactRequestButton({
   // a wyłączony przycisk blokuje ponawianie.
   if (state.kind === "outgoing_pending") {
     return (
-      <Button size="sm" variant="outline" className="w-full" disabled>
+      <Button size="sm" variant="outline" className={width} disabled>
         Wysłano
       </Button>
     );
@@ -73,10 +77,10 @@ export function ContactRequestButton({
   }
 
   return (
-    <div className="flex w-full flex-col gap-1">
+    <div className={compact ? "flex flex-col gap-1" : "flex w-full flex-col gap-1"}>
       <Button
         size="sm"
-        className="w-full"
+        className={width}
         onClick={handleClick}
         disabled={isPending}
       >

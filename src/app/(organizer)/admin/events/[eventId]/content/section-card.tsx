@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { deleteSection, moveSection } from "./actions";
 import type { EventContentSection } from "@/lib/event-content";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { SectionFormDialog } from "./section-form-dialog";
 import {
   AlertDialog,
@@ -21,11 +21,14 @@ import {
 export function SectionCard({
   eventId,
   section,
+  index,
   isFirst,
   isLast,
 }: {
   eventId: string;
   section: EventContentSection;
+  /** Pozycja na liście (od 0) — numer przy sekcji. */
+  index: number;
   isFirst: boolean;
   isLast: boolean;
 }) {
@@ -61,54 +64,64 @@ export function SectionCard({
   }
 
   return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-4 py-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={isFirst || isMoving}
-              onClick={() => handleMove("up")}
-            >
-              ↑
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={isLast || isMoving}
-              onClick={() => handleMove("down")}
-            >
-              ↓
-            </Button>
-          </div>
+    <div
+      data-slot="card"
+      className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs transition-colors hover:border-primary/30 sm:flex-row sm:items-center sm:gap-4 sm:p-4"
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="flex shrink-0 flex-col items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={isFirst || isMoving}
+            onClick={() => handleMove("up")}
+            aria-label={`Przesuń wyżej: ${section.title}`}
+          >
+            <ArrowUp className="size-4" aria-hidden="true" />
+          </Button>
+          <span className="text-xs font-semibold tabular-nums text-muted-foreground">{index + 1}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={isLast || isMoving}
+            onClick={() => handleMove("down")}
+            aria-label={`Przesuń niżej: ${section.title}`}
+          >
+            <ArrowDown className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+
+        {section.image_url && (
+          // eslint-disable-next-line @next/next/no-img-element -- zdjęcie z publicznego bucketu
+          <img
+            src={section.image_url}
+            alt={section.title}
+            className="size-16 shrink-0 rounded-xl border object-cover"
+          />
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
+          <span className="font-medium leading-snug">{section.title}</span>
+          <span className="line-clamp-2 text-sm text-muted-foreground">
+            {section.body}
+          </span>
           {moveError && (
             <p className="text-xs text-destructive">{moveError}</p>
           )}
         </div>
+      </div>
 
-        {section.image_url && (
-          <img
-            src={section.image_url}
-            alt={section.title}
-            className="h-12 w-12 shrink-0 rounded border object-cover"
-          />
-        )}
-
-        <div className="flex flex-1 flex-col gap-1">
-          <span className="font-medium">{section.title}</span>
-          <span className="line-clamp-2 text-sm text-muted-foreground">
-            {section.body}
-          </span>
-        </div>
-
-        <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 items-center gap-1 max-sm:pl-11">
           <SectionFormDialog
             eventId={eventId}
             section={section}
-            trigger={<Button variant="outline" size="sm">Edytuj</Button>}
+            trigger={
+              <Button variant="ghost" size="icon" aria-label={`Edytuj sekcję: ${section.title}`} title="Edytuj">
+                <Pencil className="size-4" aria-hidden="true" />
+              </Button>
+            }
           />
           <AlertDialog
             open={isDeleteOpen}
@@ -118,8 +131,14 @@ export function SectionCard({
             }}
           >
             <AlertDialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10">
-                Usuń
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label={`Usuń sekcję: ${section.title}`}
+                title="Usuń"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
@@ -146,8 +165,7 @@ export function SectionCard({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

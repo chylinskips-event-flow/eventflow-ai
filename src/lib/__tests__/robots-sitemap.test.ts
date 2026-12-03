@@ -58,17 +58,19 @@ describe("robots.txt", () => {
     "/e/konf/a/tok",
     "/e/konf/recepcja/tok",
     "/e/konf/posilek/tok",
+    "/e/konf/wejscie/tok",
     "/e/konf/booth/tok",
     "/e/konf/connect/kod",
     "/e/konf/checkout",
     "/a/tok",
     "/recepcja/tok",
     "/posilek/tok",
+    "/wejscie/tok",
   ])("nie blokuje strony z noindex %s", (path) => {
     expect(blocked(path, disallowOf())).toBe(false);
   });
 
-  it.each(["/", "/privacy", "/terms", "/e/konf", "/e/konf/agenda", "/e/konf/register", "/partners", "/agenda"])(
+  it.each(["/", "/funkcje", "/cennik", "/privacy", "/terms", "/e/konf", "/e/konf/agenda", "/e/konf/register", "/partners", "/agenda"])(
     "nie blokuje %s",
     (path) => {
       expect(blocked(path, disallowOf())).toBe(false);
@@ -84,6 +86,8 @@ describe("sitemap.xml", () => {
   it("tylko strony marketingowe na adresie kanonicznym", () => {
     expect(sitemap().map((e) => e.url)).toEqual([
       "https://eventro.pl",
+      "https://eventro.pl/funkcje",
+      "https://eventro.pl/cennik",
       "https://eventro.pl/privacy",
       "https://eventro.pl/terms",
     ]);

@@ -187,6 +187,8 @@ export function PhotoUploader({
           multiple
           accept={PHOTO_ACCEPT}
           className="sr-only"
+          tabIndex={-1}
+          aria-label="Wybierz zdjęcia"
           id="photo-uploader-input"
           disabled={inputDisabled}
           data-ready={hydrated ? "true" : undefined}

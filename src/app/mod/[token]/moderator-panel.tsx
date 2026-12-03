@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bell, Check, ChevronUp, EyeOff, MonitorPlay, Plus, Undo2, X } from "lucide-react";
+import { Bell, Check, ChevronUp, Clock, EyeOff, MapPin, Mic, MonitorPlay, Plus, Radio, Undo2, X } from "lucide-react";
+import { getEventThemeStyle } from "@/lib/event-theme";
 import type { ModeratorEngagement, PollView } from "@/lib/engagement";
 import type { ModeratorPartner } from "@/lib/moderator";
 import { POLL_MAX_OPTIONS, POLL_MIN_OPTIONS, type QuestionStatus } from "@/lib/engagement-core";
@@ -81,9 +82,12 @@ export function ModeratorPanel({
   alerts,
   script,
   partnerGroups,
+  primaryColor,
 }: {
   token: string;
   eventName: string;
+  /** Kolor wydarzenia — nagłówek i akcenty panelu. */
+  primaryColor: string | null;
   linkLabel: string;
   room: string | null;
   canProject: boolean;
@@ -111,14 +115,22 @@ export function ModeratorPanel({
   };
 
   return (
-    <div className="min-h-screen bg-muted/40">
-      <header className="sticky top-0 z-10 border-b bg-background/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{eventName}</p>
-            <p className="truncate font-semibold">Panel prowadzącego · {linkLabel}</p>
+    <div style={getEventThemeStyle(primaryColor)} className="min-h-screen bg-muted/40">
+      <header className="sticky top-0 z-10 bg-primary text-primary-foreground shadow-sm">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <Mic className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-medium tracking-wide text-primary-foreground/80 uppercase">{eventName}</p>
+              <p className="truncate font-semibold">Panel prowadzącego · {linkLabel}</p>
+            </div>
           </div>
-          <Badge variant="secondary" className="shrink-0">{room ?? "Wszystkie sale"}</Badge>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium">
+            <MapPin className="size-3.5" aria-hidden="true" />
+            {room ?? "Wszystkie sale"}
+          </span>
         </div>
       </header>
 
@@ -168,11 +180,11 @@ export function ModeratorPanel({
 }
 
 function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <section className={cn("rounded-xl border bg-background p-4", className)}>{children}</section>;
+  return <section className={cn("rounded-2xl border bg-background p-4 shadow-sm", className)}>{children}</section>;
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-dashed bg-background p-6 text-center text-sm text-muted-foreground">{children}</p>;
+  return <p className="rounded-2xl border border-dashed bg-background p-8 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
 // ── Komunikaty ─────────────────────────────────────────────────────────────
@@ -259,27 +271,41 @@ function NowNext({ sessions, onSelect }: { sessions: PanelSession[]; onSelect: (
   if (!current && !next) return null;
 
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className={cn("grid gap-3", current && next && "sm:grid-cols-2")}>
       {current && (
         <button
           type="button"
           onClick={() => onSelect(current.id)}
-          className="rounded-xl border border-green-300 bg-green-50 p-3 text-left dark:bg-green-950/30"
+          className="flex items-start gap-3 rounded-2xl border border-green-300 bg-green-50 p-4 text-left shadow-sm transition-colors hover:bg-green-100/70 dark:border-green-900 dark:bg-green-950/30"
         >
-          <p className="text-xs font-semibold uppercase tracking-wide text-green-700 dark:text-green-400">
-            Teraz{current.ends_at ? ` · koniec ${formatCountdown(new Date(current.ends_at).getTime() - now)}` : ""}
-          </p>
-          <p className="mt-1 line-clamp-2 font-medium">{current.title}</p>
-          <p className="text-xs text-muted-foreground">{current.time}{current.room ? ` · ${current.room}` : ""}</p>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-green-600 text-white">
+            <Radio className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold tracking-wide text-green-700 uppercase dark:text-green-400">
+              Teraz{current.ends_at ? ` · koniec ${formatCountdown(new Date(current.ends_at).getTime() - now)}` : ""}
+            </span>
+            <span className="mt-0.5 line-clamp-2 block font-semibold">{current.title}</span>
+            <span className="block text-xs text-muted-foreground">{current.time}{current.room ? ` · ${current.room}` : ""}</span>
+          </span>
         </button>
       )}
       {next && (
-        <button type="button" onClick={() => onSelect(next.id)} className="rounded-xl border bg-background p-3 text-left">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Następna · {formatCountdown(new Date(next.starts_at as string).getTime() - now)}
-          </p>
-          <p className="mt-1 line-clamp-2 font-medium">{next.title}</p>
-          <p className="text-xs text-muted-foreground">{next.time}{next.room ? ` · ${next.room}` : ""}</p>
+        <button
+          type="button"
+          onClick={() => onSelect(next.id)}
+          className="flex items-start gap-3 rounded-2xl border bg-background p-4 text-left shadow-sm transition-colors hover:bg-accent/40"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Clock className="size-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Następna · {formatCountdown(new Date(next.starts_at as string).getTime() - now)}
+            </span>
+            <span className="mt-0.5 line-clamp-2 block font-semibold">{next.title}</span>
+            <span className="block text-xs text-muted-foreground">{next.time}{next.room ? ` · ${next.room}` : ""}</span>
+          </span>
         </button>
       )}
     </div>

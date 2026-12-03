@@ -22,7 +22,7 @@ import { pluralizePl } from "@/lib/format";
 import { partnerTierLabel } from "@/lib/partner-options";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { PartnerFormDialog } from "./partner-form-dialog";
 import {
   AlertDialog,
@@ -46,7 +46,7 @@ const TIER_BADGE_CLASSES: Record<string, string> = {
   silver: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   bronze:
     "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300",
-  partner: "bg-muted text-muted-foreground",
+  partner: "bg-primary/10 text-primary",
 };
 
 type PortalStatus =
@@ -125,9 +125,12 @@ export function PartnerCard({
   const panelHref = `/admin/events/${eventId}/partners/${partner.id}`;
 
   return (
-    <Card>
-      <CardContent className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 py-4">
-        <div className="col-start-1 row-start-1 flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-background">
+    <div
+      data-slot="card"
+      className="flex h-full flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs transition-colors hover:border-primary/30 sm:p-4"
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background p-1.5">
           {partner.logo_url ? (
             // eslint-disable-next-line @next/next/no-img-element -- logo w Storage; next/image wymaga konfiguracji domen
             <img
@@ -136,128 +139,130 @@ export function PartnerCard({
               className="size-full object-contain"
             />
           ) : (
-            <Building2 className="size-5 text-muted-foreground" />
+            <span className="flex size-full items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Building2 className="size-5" aria-hidden="true" />
+            </span>
           )}
         </div>
 
-        <div className="col-start-2 row-start-1 flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-medium" title={partner.name}>
+            <span className="truncate font-semibold" title={partner.name}>
               {partner.name}
             </span>
             {tierLabel && (
-              <Badge className={TIER_BADGE_CLASSES[partner.tier ?? ""]}>
+              <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", TIER_BADGE_CLASSES[partner.tier ?? ""])}>
                 {tierLabel}
-              </Badge>
+              </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="outline" className="font-normal text-muted-foreground">
-              {checkinCount} {pluralizePl(checkinCount, ["wizyta", "wizyty", "wizyt"])}
-            </Badge>
-            <Badge variant="outline" className="font-normal text-muted-foreground">
-              {leadCount} {pluralizePl(leadCount, ["lead", "leady", "leadów"])}
-            </Badge>
-            {partner.booth_location && (
-              <Badge
-                variant="outline"
-                className="max-w-full font-normal text-muted-foreground"
-              >
-                <MapPin />
-                <span className="truncate">{partner.booth_location}</span>
-              </Badge>
-            )}
-          </div>
-          {/* flex-wrap + max-w-full/truncate: na wąskim ekranie plakietki zawijają się do
-              kolejnej linii (a bardzo długie skracają), zamiast wystawać poza kartę. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {status.kind === "pending" ? (
-              <Badge asChild variant="warning" className="max-w-full">
-                <Link href={panelHref} className="hover:underline">
-                  <AlertCircle /> <span className="truncate">Do akceptacji ({status.count})</span>
-                </Link>
-              </Badge>
-            ) : (
-              <Badge variant={STATUS_BADGE[status.kind].variant} className="max-w-full">
-                <span className="truncate">{STATUS_BADGE[status.kind].label}</span>
-              </Badge>
-            )}
-            {boothStatus && (boothStatus.kind !== "none" || portalAccess === "active") && (
-              <Badge asChild variant={BOOTH_BADGE[boothStatus.kind]} className="max-w-full">
-                <Link href={panelHref} className="hover:underline">
-                  <Truck /> <span className="truncate">Stoisko: {requestStatusLabel(boothStatus)}</span>
-                </Link>
-              </Badge>
-            )}
-          </div>
+          <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{partner.booth_location || "Stoisko bez lokalizacji"}</span>
+          </p>
         </div>
 
-        <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-1">
-          <Button asChild variant="outline" size="sm">
-            <Link href={panelHref}>
-              <UserCog /> Panel partnera
-            </Link>
-          </Button>
-          <Button asChild variant="ghost" size="sm">
-            <a
-              href={`/admin/events/${eventId}/partners/${partner.id}/booth-qr`}
-              target="_blank"
-              rel="noopener noreferrer"
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Więcej akcji: ${partner.name}`}
             >
-              <QrCode /> QR stoiska
-            </a>
-          </Button>
-          <PartnerFormDialog
-            eventId={eventId}
-            partner={partner}
-            trigger={
-              <Button variant="ghost" size="sm">
-                <Pencil /> Edytuj
-              </Button>
-            }
-          />
-        </div>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {/* Stary eksport (zgody z check-inu). Przy Fazie B nowe leady pobiera partner
+                w swoim panelu; tu zostaje archiwum, jeśli istnieje. */}
+            {(leadsV2 ? legacyLeadCount : leadCount) > 0 && (
+              <>
+                <DropdownMenuItem asChild>
+                  <a
+                    href={`/admin/events/${eventId}/partners/${partner.id}/leads.csv`}
+                    download
+                  >
+                    <Download />
+                    {leadsV2 ? `Leady CSV — archiwum (${legacyLeadCount})` : "Leady CSV"}
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                setDeleteError(null);
+                setIsDeleteOpen(true);
+              }}
+            >
+              <Trash2 /> Usuń
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
-        <div className="col-start-3 row-start-1">
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Więcej akcji: ${partner.name}`}
-              >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {/* Stary eksport (zgody z check-inu). Przy Fazie B nowe leady pobiera partner
-                  w swoim panelu; tu zostaje archiwum, jeśli istnieje. */}
-              {(leadsV2 ? legacyLeadCount : leadCount) > 0 && (
-                <>
-                  <DropdownMenuItem asChild>
-                    <a
-                      href={`/admin/events/${eventId}/partners/${partner.id}/leads.csv`}
-                      download
-                    >
-                      <Download />
-                      {leadsV2 ? `Leady CSV — archiwum (${legacyLeadCount})` : "Leady CSV"}
-                    </a>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => {
-                  setDeleteError(null);
-                  setIsDeleteOpen(true);
-                }}
-              >
-                <Trash2 /> Usuń
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-muted/50 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">Wizyty na stoisku</dt>
+          <dd className="text-lg leading-tight font-semibold tabular-nums">{checkinCount}</dd>
         </div>
+        <div className="rounded-xl bg-muted/50 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
+            {pluralizePl(leadCount, ["Lead", "Leady", "Leady"])}
+          </dt>
+          <dd className="text-lg leading-tight font-semibold tabular-nums">{leadCount}</dd>
+        </div>
+      </dl>
+
+      {/* flex-wrap + max-w-full/truncate: na wąskim ekranie plakietki zawijają się do
+          kolejnej linii (a bardzo długie skracają), zamiast wystawać poza kartę. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {status.kind === "pending" ? (
+          <Badge asChild variant="warning" className="max-w-full">
+            <Link href={panelHref} className="hover:underline">
+              <AlertCircle /> <span className="truncate">Do akceptacji ({status.count})</span>
+            </Link>
+          </Badge>
+        ) : (
+          <Badge variant={STATUS_BADGE[status.kind].variant} className="max-w-full">
+            <span className="truncate">Panel: {STATUS_BADGE[status.kind].label.toLowerCase()}</span>
+          </Badge>
+        )}
+        {boothStatus && (boothStatus.kind !== "none" || portalAccess === "active") && (
+          <Badge asChild variant={BOOTH_BADGE[boothStatus.kind]} className="max-w-full">
+            <Link href={panelHref} className="hover:underline">
+              <Truck /> <span className="truncate">Stoisko: {requestStatusLabel(boothStatus)}</span>
+            </Link>
+          </Badge>
+        )}
+      </div>
+
+      <div className="mt-auto flex items-center gap-1 border-t pt-3">
+        <Button asChild variant="outline" size="sm" className="flex-1 sm:flex-none">
+          <Link href={panelHref}>
+            <UserCog /> Panel partnera
+          </Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
+          <a
+            href={`/admin/events/${eventId}/partners/${partner.id}/booth-qr`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <QrCode /> QR stoiska
+          </a>
+        </Button>
+        <PartnerFormDialog
+          eventId={eventId}
+          partner={partner}
+          trigger={
+            <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={`Edytuj partnera: ${partner.name}`}>
+              <Pencil />
+            </Button>
+          }
+        />
+      </div>
 
         <AlertDialog
           open={isDeleteOpen}
@@ -291,7 +296,6 @@ export function PartnerCard({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </CardContent>
-    </Card>
+    </div>
   );
 }

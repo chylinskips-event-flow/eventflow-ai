@@ -3,6 +3,8 @@
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getOrigin } from "@/lib/request-origin";
+import { findPublicPlan } from "@/lib/plans-public";
+import { startNextPath } from "@/lib/start-flow";
 
 export type MagicLinkState = {
   status: "idle" | "sent" | "error";
@@ -22,11 +24,15 @@ export async function signInWithMagicLink(
   const headersList = await headers();
   const origin = getOrigin(headersList);
 
+  // Pakiet wybrany na cenniku przechodzi przez link logowania (/start dokończy ścieżkę).
+  const plan = await findPublicPlan(formData.get("plan"));
+  const next = startNextPath(plan?.key ?? null);
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      emailRedirectTo: `${origin}/auth/callback?next=/admin`,
+      emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 

@@ -49,6 +49,8 @@ export type EstablishedContact = {
   email: string | null;
   /** Notatka NALEŻĄCA DO PYTAJĄCEGO (jego własna kolumna), nigdy cudza. */
   myNote: string | null;
+  /** Kiedy pytający oznaczył, że się odezwał (jego własna kolumna); null = przypomnienie. */
+  followedUpAt: string | null;
   party: ContactParty;
 };
 
@@ -63,6 +65,8 @@ type Row = {
   status: ContactRequestStatus;
   requester_note: string | null;
   recipient_note: string | null;
+  requester_followed_up_at?: string | null;
+  recipient_followed_up_at?: string | null;
   created_at: string;
   responded_at: string | null;
   requester: (ContactParty & { email: string | null }) | null;
@@ -198,6 +202,7 @@ export async function getContactSections(
         responded_at: row.responded_at,
         email: other.email,
         myNote: outgoing ? row.requester_note : row.recipient_note,
+        followedUpAt: (outgoing ? row.requester_followed_up_at : row.recipient_followed_up_at) ?? null,
         party: toParty(other),
       });
     } else if (outgoing) {
@@ -320,4 +325,30 @@ export async function getEventFollowupRecipients(
   }
 
   return Array.from(byOwner.values());
+}
+
+/**
+ * Ile nawiązanych kontaktów uczestnik ma jeszcze „do odezwania się” (bez własnego znacznika).
+ * Błąd odczytu (np. migracja niezastosowana) = 0 — przypomnienie po prostu się nie pokaże.
+ */
+export async function countContactsToFollowUp(eventId: string, attendeeId: string): Promise<number> {
+  const supabase = createAdminClient();
+  const [asRequester, asRecipient] = await Promise.all([
+    supabase
+      .from("contact_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("status", "accepted")
+      .eq("requester_id", attendeeId)
+      .is("requester_followed_up_at", null),
+    supabase
+      .from("contact_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("status", "accepted")
+      .eq("recipient_id", attendeeId)
+      .is("recipient_followed_up_at", null),
+  ]);
+  if (asRequester.error || asRecipient.error) return 0;
+  return (asRequester.count ?? 0) + (asRecipient.count ?? 0);
 }

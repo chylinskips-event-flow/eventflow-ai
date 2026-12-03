@@ -67,7 +67,7 @@ function emailFor(first: string, last: string) {
 
 /** Karta typu biletu na publicznej stronie wydarzenia. */
 function ticketCard(page: Page, name: string) {
-  return page.locator("div.rounded-xl.p-5.shadow-sm").filter({ has: page.getByText(name, { exact: true }) });
+  return page.locator('[data-slot="ticket-card"]').filter({ has: page.getByText(name, { exact: true }) });
 }
 
 async function addAttendee(
@@ -210,7 +210,7 @@ test.describe("zalogowany organizator", () => {
     await expect(card.getByText("49,99 PLN")).toBeVisible();
     await card.getByRole("link", { name: "Kup bilet" }).click();
     await expect(p).toHaveURL(new RegExp(`/checkout\\?ticket=${paidTicketId}`));
-    await expect(p.getByText("KUP BILET", { exact: true })).toBeVisible();
+    await expect(p.getByText("Kup bilet", { exact: true })).toBeVisible();
 
     await fillBuyer(p, { first: "Krystian", last: "Kupujący", email });
     await p.getByText("Mam kod rabatowy").click();
@@ -371,7 +371,7 @@ test.describe("zalogowany organizator", () => {
       (await db.from("events").select("reception_token").eq("id", eventId).single()).data?.reception_token as string | null;
 
     await page.goto(`/admin/events/${eventId}/reception`);
-    await page.getByRole("button", { name: "Link recepcji" }).click();
+    await page.getByRole("button", { name: "Link recepcji", exact: true }).click();
     const copy = page.getByRole("button", { name: "Kopiuj link" });
     await expect(copy).toBeVisible();
 
@@ -401,7 +401,7 @@ test.describe("zalogowany organizator", () => {
 
     // Odwołanie z panelu: w bazie brak tokenu, przycisk wraca do „Link recepcji”, link nieaktywny.
     await page.getByTitle("Odwołaj link recepcji").click();
-    await expect(page.getByRole("button", { name: "Link recepcji" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Link recepcji", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Kopiuj link" })).toHaveCount(0);
     await expect.poll(readToken, { message: "token odwołany" }).toBeNull();
     await s.reload();
@@ -410,7 +410,7 @@ test.describe("zalogowany organizator", () => {
 
     // Po przeładowaniu panelu organizatora nadal brak linku.
     await page.reload();
-    await expect(page.getByRole("button", { name: "Link recepcji" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Link recepcji", exact: true })).toBeVisible();
     await staffCtx.close();
   });
 });

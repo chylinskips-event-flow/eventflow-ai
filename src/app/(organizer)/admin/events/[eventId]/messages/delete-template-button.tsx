@@ -1,5 +1,6 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
 import { useTransition } from "react";
 import { deleteTemplate } from "./actions";
 import type { MessageTemplateType } from "@/lib/message-templates";
@@ -33,8 +34,9 @@ export function DeleteTemplateButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={isPending}>
-          Przywróć domyślny
+        <Button variant="ghost" size="sm" disabled={isPending} className="text-muted-foreground" title="Przywróć domyślny">
+          <RotateCcw className="size-4" aria-hidden="true" />
+          <span className="max-sm:sr-only">Przywróć domyślny</span>
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>

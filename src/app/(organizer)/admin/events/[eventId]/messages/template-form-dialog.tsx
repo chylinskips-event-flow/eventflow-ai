@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { Pencil } from "lucide-react";
 import { upsertTemplate, type TemplateFormState } from "./actions";
 import type { MessageTemplateType } from "@/lib/message-templates";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -53,14 +55,13 @@ export type TemplateFormDialogProps = {
   currentBodyHeading: string | null;
   currentBodyMain: string | null;
   currentBodyFooter: string | null;
-  trigger: React.ReactNode;
 };
 
 const initialState: TemplateFormState = { status: "idle" };
 
 // Outer component: owns open/close state and forces inner remount on each open.
 export function TemplateFormDialog(props: TemplateFormDialogProps) {
-  const { label, trigger } = props;
+  const { label } = props;
   const [open, setOpen] = useState(false);
   const [epoch, setEpoch] = useState(0);
 
@@ -72,9 +73,16 @@ export function TemplateFormDialog(props: TemplateFormDialogProps) {
         if (o) setEpoch((e) => e + 1);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-xl">
-        <DialogHeader className="shrink-0 px-6 pb-4 pt-6">
+      {/* Przycisk tworzony tu, nie przekazywany z serwera: element z RSC przy większej stronie
+          bywa leniwy (lazy) i Slot z Radix nie potrafi się do niego podpiąć — błąd 500. */}
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Pencil className="size-4" aria-hidden="true" />
+          Edytuj
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
           <DialogTitle>Edytuj szablon – {label}</DialogTitle>
         </DialogHeader>
         <TemplateFormContent
@@ -175,7 +183,7 @@ function TemplateFormContent({
   return (
     <form
       action={formAction}
-      className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6"
+      className="flex flex-col gap-4"
     >
       {hasSubject && (
         <div className="flex flex-col gap-2">
@@ -356,7 +364,7 @@ function TemplateFormContent({
         <p className="text-sm text-destructive">{state.message}</p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <DialogActions showCancel={false}>
         <Button
           type="button"
           variant="outline"
@@ -368,7 +376,7 @@ function TemplateFormContent({
         <Button type="submit" disabled={isPending}>
           {isPending ? "Zapisywanie..." : "Zapisz"}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   );
 }

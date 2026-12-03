@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -431,9 +432,11 @@ export function SessionFormDialog({
           {state.status === "success" && session && (
             <p className="text-sm text-muted-foreground">{state.message}</p>
           )}
-          <Button type="submit" disabled={isPending}>
-            {isPending ? "Zapisywanie..." : session ? "Zapisz zmiany" : "Dodaj sesję"}
-          </Button>
+          <DialogActions>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Zapisywanie..." : session ? "Zapisz zmiany" : "Dodaj sesję"}
+            </Button>
+          </DialogActions>
         </form>
       </DialogContent>
     </Dialog>

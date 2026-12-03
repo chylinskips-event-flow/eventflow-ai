@@ -401,7 +401,7 @@ test.describe("Business Mixer", () => {
     await expect(screen.locator("header")).toContainText("1/3");
 
     for (const t of [1, 2]) {
-      const card = screen.locator("div.rounded-2xl").filter({ has: screen.getByText(`Stół ${t}`, { exact: true }) });
+      const card = screen.locator('[data-slot="mixer-table"]').filter({ has: screen.getByText(`Stół ${t}`, { exact: true }) });
       await expect(card).toBeVisible();
       for (const name of plan.tables.get(`1:${t}`)!) {
         await expect(card.getByText(name, { exact: true })).toBeVisible();

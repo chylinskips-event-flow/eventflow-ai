@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { Ticket } from "lucide-react";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { LotteryClient } from "./lottery-client";
@@ -44,14 +46,11 @@ export default async function LotteryPage({
     );
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Loteria</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          1 bilet za każde {pointsPerTicket} pkt. Uczestnicy z większą liczbą
-          punktów mają proporcjonalnie więcej szans.
-        </p>
-      </div>
+    <PageShell
+      icon={Ticket}
+      title="Loteria"
+      description={`1 bilet za każde ${pointsPerTicket} pkt. Uczestnicy z większą liczbą punktów mają proporcjonalnie więcej szans.`}
+    >
 
       <LotteryClient
         eventId={eventId}
@@ -59,6 +58,6 @@ export default async function LotteryPage({
         eligible={eligible}
         initialExcludedIds={excludedIds}
       />
-    </main>
+    </PageShell>
   );
 }

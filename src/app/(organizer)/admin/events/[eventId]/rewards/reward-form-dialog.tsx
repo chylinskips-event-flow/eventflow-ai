@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DialogActions,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -138,14 +139,14 @@ function RewardFormContent({
         <p className="text-sm text-destructive">{state.message}</p>
       )}
 
-      <div className="flex justify-end gap-2">
+      <DialogActions showCancel={false}>
         <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
           Anuluj
         </Button>
         <Button type="submit" disabled={isPending}>
           {isPending ? "Zapisywanie..." : reward ? "Zapisz zmiany" : "Dodaj nagrodę"}
         </Button>
-      </div>
+      </DialogActions>
     </form>
   );
 }

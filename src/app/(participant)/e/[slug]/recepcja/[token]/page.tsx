@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { ClipboardCheck } from "lucide-react";
+import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getEventByReceptionToken, getReceptionList } from "@/lib/reception";
 import { hasFeature } from "@/lib/entitlements";
 import { ReceptionPanel } from "@/components/reception-panel";
@@ -13,16 +14,7 @@ export default async function StaffReceptionPage({
 
   const event = await getEventByReceptionToken(token);
   if (!event) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center">
-          <p className="text-sm font-semibold">Link nieaktywny</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ten link recepcji wygasł lub został odwołany przez organizatora.
-          </p>
-        </div>
-      </main>
-    );
+    return <StaffLinkInactive message="Ten link recepcji wygasł lub został odwołany przez organizatora." />;
   }
 
   const [attendees, badgesEnabled] = await Promise.all([
@@ -37,22 +29,17 @@ export default async function StaffReceptionPage({
 
   return (
     <main>
-      {/* Nagłówek eventu — widoczny tylko przed scrollem */}
-      <div className="px-4 pt-4 pb-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Recepcja
-        </p>
-        <h1 className="text-lg font-semibold leading-tight">{event.name}</h1>
+      <StaffHeader icon={ClipboardCheck} kind="Recepcja" title={event.name} />
+      <div className="mx-auto w-full max-w-2xl">
+        <ReceptionPanel
+          attendees={attendees}
+          checkInByQrAction={checkInByQr}
+          checkInByIdAction={checkInById}
+          undoCheckInAction={undoCheckIn}
+          badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
+          stickyTopClass="top-0"
+        />
       </div>
-
-      <ReceptionPanel
-        attendees={attendees}
-        checkInByQrAction={checkInByQr}
-        checkInByIdAction={checkInById}
-        undoCheckInAction={undoCheckIn}
-        badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
-        stickyTopClass="top-0"
-      />
     </main>
   );
 }

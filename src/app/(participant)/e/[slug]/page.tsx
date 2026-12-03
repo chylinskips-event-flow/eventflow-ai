@@ -7,7 +7,7 @@ import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
 import {
   Calendar, MapPin,
-  CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images,
+  CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
 } from "lucide-react";
 import {
   getEventBySlugForRegistration,
@@ -15,7 +15,10 @@ import {
   isCurrentUserEventOwner,
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cn } from "@/lib/utils";
+import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
+import { getAttendeeAccessNames } from "@/lib/access-levels";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getEventSessionsForParticipant } from "@/lib/sessions";
@@ -27,6 +30,8 @@ import {
 } from "@/lib/event-content";
 import { getEnabledEventSections } from "@/lib/event-sections";
 import { EventSectionsRenderer } from "@/components/event-sections";
+import { SectionHeading } from "@/components/participant/section-heading";
+import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
   eventUsesTickets,
   getPublicTicketTypes,
@@ -38,9 +43,9 @@ import {
 import { hasFeature } from "@/lib/entitlements";
 import { computeLevel, computeNextLevelThreshold, LEVEL_LABELS } from "@/lib/gamification";
 import { formatDate, formatDateTimeRange, formatLastSeats, pluralizePl } from "@/lib/format";
+import { countContactsToFollowUp } from "@/lib/contact-requests";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { AgendaSessionList } from "./agenda/agenda-session-list";
@@ -115,7 +120,7 @@ export default async function ParticipantEventPage({
   // parametrem URL (?deleted=1), więc znika przy odświeżeniu bez parametru.
   const deletedBanner =
     deleted === "1" ? (
-      <div className="bg-emerald-600 px-4 py-2 text-center text-sm font-medium text-white">
+      <div className="bg-emerald-700 px-4 py-2 text-center text-sm font-medium text-white">
         Twoje dane zostały usunięte.
       </div>
     ) : null;
@@ -149,7 +154,7 @@ export default async function ParticipantEventPage({
     // Dane grywalizacji — tylko gdy włączona
     let gamificationBar: React.ReactNode = null;
     let hasRewards = false;
-    const [hasMixer, hasGallery, partnerCount] = await Promise.all([
+    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp] = await Promise.all([
       hasActiveMixerForAttendee(attendee.id),
       canSeeGallery(event, attendee),
       createAdminClient()
@@ -157,6 +162,8 @@ export default async function ParticipantEventPage({
         .select("id", { count: "exact", head: true })
         .eq("event_id", event.id)
         .then((r) => r.count ?? 0),
+      getAttendeeAccessNames(attendee.id),
+      countContactsToFollowUp(event.id, attendee.id),
     ]);
     if (event.gamification_enabled) {
       const adminSupabase = createAdminClient();
@@ -195,7 +202,11 @@ export default async function ParticipantEventPage({
                   </span>
                 )}
               </div>
-              <Progress value={progressPct} className="h-2" />
+              <Progress
+                value={progressPct}
+                className="h-2"
+                aria-label={nextThreshold ? `Postęp do poziomu ${LEVEL_LABELS[computeLevel(nextThreshold)]}` : "Postęp poziomu"}
+              />
               <p className="text-xs text-muted-foreground">
                 {nextThreshold
                   ? `Pozostało do ${LEVEL_LABELS[computeLevel(nextThreshold)]}: ${nextThreshold - pts} pkt`
@@ -209,56 +220,124 @@ export default async function ParticipantEventPage({
 
     const roleInfo = [attendee.job_title, attendee.company].filter(Boolean).join(" · ");
 
-    const checkinCard = (
-      <Card>
-        <CardContent className="flex items-center gap-4 px-4 py-4">
-          <CheckinQr
-            checkInToken={attendee.check_in_token}
-            size={96}
-            className="shrink-0 rounded-lg border bg-white p-1"
-          />
-          <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-semibold">Kod wejścia</span>
-            <span className="text-xs text-muted-foreground">
-              Pokaż przy wejściu na wydarzenie
-            </span>
+    const timing = eventTimingLabel(event);
+
+    // Nagłówek panelu: wydarzenie, powitanie i czas do startu. Karta biletu nachodzi na jego dół.
+    const panelHeader = (
+      <header className="relative overflow-hidden bg-primary text-primary-foreground">
+        <HeroBackdrop />
+        <div className="relative mx-auto flex w-full max-w-2xl flex-col gap-3 px-4 pt-8 pb-24 md:pt-12">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground/80">
+              {event.name}
+            </p>
+            {timing && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold">
+                {event.status === "live" && (
+                  <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden="true" />
+                )}
+                {timing}
+              </span>
+            )}
           </div>
-        </CardContent>
-      </Card>
+          <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
+            Cześć, {attendee.first_name}! 👋
+          </h1>
+          {(event.starts_at || event.location) && (
+            <ul className="flex flex-col gap-1 text-sm text-primary-foreground/85 sm:flex-row sm:flex-wrap sm:gap-x-5">
+              {event.starts_at && (
+                <li className="inline-flex items-center gap-2">
+                  <Calendar className="size-4 shrink-0" aria-hidden="true" />
+                  {formatDateTimeRange(event.starts_at, event.ends_at, event.timezone)}
+                </li>
+              )}
+              {event.location && (
+                <li className="inline-flex items-center gap-2">
+                  <MapPin className="size-4 shrink-0" aria-hidden="true" />
+                  {event.location}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+      </header>
     );
 
+    // Bilet: kod wejścia jest najważniejszy w dniu wydarzenia, więc jest duży i na górze.
+    const checkinCard = (
+      <section aria-labelledby="ticket-title" className="overflow-hidden rounded-2xl border bg-card shadow-lg">
+        <div className="flex flex-col items-center gap-5 p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
+          <CheckinQr
+            checkInToken={attendee.check_in_token}
+            size={200}
+            className="size-[200px] shrink-0 rounded-xl border bg-white p-2"
+          />
+          <div className="flex min-w-0 flex-col items-center gap-1 text-center sm:items-start sm:text-left">
+            <h2 id="ticket-title" className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              Twój kod wejścia
+            </h2>
+            <p className="text-xl font-bold leading-snug">{fullName || "Uczestnik"}</p>
+            {roleInfo && <p className="text-sm text-muted-foreground">{roleInfo}</p>}
+            <p className="mt-2 text-sm text-muted-foreground">Pokaż ten kod obsłudze przy wejściu.</p>
+            {extraAccess.length > 0 && (
+              <ul className="mt-2 flex flex-wrap justify-center gap-1.5 sm:justify-start" aria-label="Kod obowiązuje też na">
+                <li className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">Wejście główne</li>
+                {extraAccess.map((name) => (
+                  <li key={name} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+
+    // Przypomnienie o kontaktach z networkingu bez znacznika „odezwano się”.
+    const followUpCard =
+      toFollowUp > 0 ? (
+        <Link
+          href={buildEventInternalPath(slug, "/contacts", origin)}
+          className="group flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 shadow-sm transition-colors hover:border-amber-300"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <BellRing className="size-5" aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-semibold">
+              {toFollowUp} {pluralizePl(toFollowUp, ["kontakt czeka", "kontakty czekają", "kontaktów czeka"])} na Twoją wiadomość
+            </span>
+            <span className="text-xs text-amber-900/80">Odezwij się do osób poznanych na wydarzeniu.</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </Link>
+      ) : null;
+
+    // Wizytówka do wymiany kontaktów: zwarta, z mniejszym kodem kontaktowym.
     const businessCard = (
-      <Card>
-        <CardContent className="flex items-start justify-between gap-3 px-4 py-4">
-          {/* Lewa kolumna: avatar + tekst */}
-          <div className="flex w-[45%] min-w-0 flex-col items-start gap-2">
-            <Avatar className="w-full h-auto aspect-square ring-2 ring-primary/20">
-              {attendee.avatar_url && (
-                <AvatarImage src={attendee.avatar_url} alt={fullName} className="size-full object-cover" />
-              )}
-              <AvatarFallback className="bg-primary/10 text-3xl font-semibold text-primary">
-                {initials || "?"}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex w-full min-w-0 flex-col">
-              <span className="truncate text-base font-semibold">{fullName || "Uczestnik"}</span>
-              {roleInfo && (
-                <span className="truncate text-xs text-muted-foreground">{roleInfo}</span>
-              )}
-            </div>
+      <div className="flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-sm">
+          <Avatar className="size-14 shrink-0 ring-2 ring-primary/15">
+            {attendee.avatar_url && (
+              <AvatarImage src={attendee.avatar_url} alt={fullName} className="size-full object-cover" />
+            )}
+            <AvatarFallback className="bg-gradient-to-br from-primary/20 to-primary/5 text-lg font-semibold text-primary">
+              {initials || "?"}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-sm font-semibold">Twoja wizytówka</span>
+            <span className="text-xs text-muted-foreground">
+              Pokaż ten kod osobie, z którą chcesz wymienić się kontaktem.
+            </span>
           </div>
-          {/* Prawa kolumna: QR */}
-          <div className="flex w-[45%] flex-col items-center gap-1">
-            <ContactQr
-              slug={slug}
-              contactCode={attendee.contact_code}
-              size={120}
-              className="w-full aspect-square rounded-lg border bg-white p-1 min-w-[120px]"
-            />
-            <span className="text-[10px] text-muted-foreground">Kod kontaktowy</span>
-          </div>
-        </CardContent>
-      </Card>
+          <ContactQr
+            slug={slug}
+            contactCode={attendee.contact_code}
+            size={96}
+            className="size-24 shrink-0 rounded-lg border bg-white p-1"
+          />
+      </div>
     );
 
     type NavItem = { href: string; icon: LucideIcon; label: string; bgCls: string; iconCls: string };
@@ -286,13 +365,16 @@ export default async function ParticipantEventPage({
     secondaryItems.push({ href: buildEventInternalPath(slug, "/profile", origin), icon: User, label: "Mój profil" });
 
     const navGrid = (
-      <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-2 gap-3">
+      <nav aria-labelledby="panel-nav-title" className="flex flex-col gap-3">
+        <h2 id="panel-nav-title" className="pt-1 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+          Na wydarzeniu
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {primaryItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="flex min-h-[96px] flex-col items-center justify-center gap-2.5 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:bg-muted/50"
+              className="flex min-h-[96px] flex-col items-center justify-center gap-2.5 rounded-2xl border bg-card p-4 shadow-sm transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md"
             >
               <div className={`flex size-12 items-center justify-center rounded-xl ${item.bgCls}`}>
                 <item.icon className={`size-6 ${item.iconCls}`} />
@@ -326,7 +408,7 @@ export default async function ParticipantEventPage({
             </Link>
           ))}
         </div>
-      </div>
+      </nav>
     );
 
     if (event.status === "live") {
@@ -337,53 +419,36 @@ export default async function ParticipantEventPage({
       ]);
 
       return (
-        <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
-          <div>
-            <h1 className="text-2xl font-bold">
-              Cześć, {attendee.first_name}! 👋
-            </h1>
-            <p className="text-muted-foreground">
-              {event.gamification_enabled ? "Gotowy na networking?" : event.name}
-            </p>
+        <main className="flex flex-col">
+          {panelHeader}
+          <div className="relative z-10 mx-auto -mt-16 flex w-full max-w-2xl flex-col gap-5 px-4 pb-8">
+            {checkinCard}
+            {gamificationBar}
+            <LiveNow
+              slug={slug}
+              sessions={sessions}
+              agendaSessionIds={agendaSessionIds}
+              timezone={event.timezone}
+              agendaHref={buildEventInternalPath(slug, "/agenda", origin)}
+            />
+            {followUpCard}
+            {businessCard}
+            {navGrid}
           </div>
-          {businessCard}
-          {checkinCard}
-          {gamificationBar}
-          <LiveNow
-            slug={slug}
-            sessions={sessions}
-            agendaSessionIds={agendaSessionIds}
-            timezone={event.timezone}
-            agendaHref={buildEventInternalPath(slug, "/agenda", origin)}
-          />
-          {navGrid}
         </main>
       );
     }
 
     return (
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
-        <div>
-          <h1 className="text-2xl font-bold">
-            Cześć, {attendee.first_name}! 👋
-          </h1>
-          <p className="text-muted-foreground">
-            {event.gamification_enabled ? "Gotowy na networking?" : event.name}
-          </p>
+      <main className="flex flex-col">
+        {panelHeader}
+        <div className="relative z-10 mx-auto -mt-16 flex w-full max-w-2xl flex-col gap-5 px-4 pb-8">
+          {checkinCard}
+          {gamificationBar}
+          {followUpCard}
+            {businessCard}
+          {navGrid}
         </div>
-        {businessCard}
-        {checkinCard}
-        {gamificationBar}
-        <Card>
-          <CardContent className="py-6">
-            <p className="text-sm text-muted-foreground">
-              {event.status === "completed" || event.status === "archived"
-                ? "Wydarzenie zakończone."
-                : "Wydarzenie jeszcze się nie rozpoczęło."}
-            </p>
-          </CardContent>
-        </Card>
-        {navGrid}
       </main>
     );
   }
@@ -445,6 +510,140 @@ export default async function ParticipantEventPage({
   const showPreviewBanner =
     previewMode && event.status !== "published" && event.status !== "live";
 
+  // Treść nagłówka: na kolorze organizatora (bez banera) albo w karcie pod banerem.
+  const heroEvent = event;
+  function eventHero(tone: "onPrimary" | "card") {
+    const onPrimary = tone === "onPrimary";
+    const muted = onPrimary ? "text-primary-foreground/85" : "text-muted-foreground";
+    const showStats = speakers.length >= 3 || sessions.length >= 3;
+    return (
+      <div className="flex flex-col gap-5">
+        {heroEvent.logo_url && (
+          <span
+            className={cn(
+              "w-fit rounded-lg",
+              onPrimary && "bg-white px-3 py-2 shadow-sm",
+            )}
+          >
+            <img
+              src={heroEvent.logo_url}
+              alt={`Logo ${heroEvent.name}`}
+              className="h-10 w-auto max-w-[180px] object-contain object-left md:h-12"
+            />
+          </span>
+        )}
+        <div className="flex flex-col gap-3">
+          <p
+            className={cn(
+              "text-xs font-semibold uppercase tracking-[0.18em]",
+              onPrimary ? "text-primary-foreground/80" : "text-primary",
+            )}
+          >
+            {heroEvent.event_type ?? "Wydarzenie"}
+          </p>
+          <h1
+            className={cn(
+              "text-balance font-bold leading-[1.1] tracking-tight",
+              onPrimary ? "text-4xl sm:text-5xl md:text-6xl" : "text-3xl md:text-4xl",
+            )}
+          >
+            {heroEvent.name}
+          </h1>
+          {(heroEvent.starts_at || heroEvent.location) && (
+            <ul className={cn("flex flex-col gap-1.5 text-base sm:flex-row sm:flex-wrap sm:gap-x-5", muted)}>
+              {heroEvent.starts_at && (
+                <li className="inline-flex items-center gap-2">
+                  <Calendar className="size-[18px] shrink-0" aria-hidden="true" />
+                  {formatDateTimeRange(heroEvent.starts_at, heroEvent.ends_at, heroEvent.timezone)}
+                </li>
+              )}
+              {heroEvent.location && (
+                <li className="inline-flex items-center gap-2">
+                  <MapPin className="size-[18px] shrink-0" aria-hidden="true" />
+                  {heroEvent.location}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <div className="flex gap-3">
+            {registrationClosed ? (
+              <Button
+                size="lg"
+                disabled
+                className={cn("flex-1 sm:flex-none", onPrimary && "bg-white/90 text-foreground")}
+              >
+                Rejestracja zamknięta
+              </Button>
+            ) : (
+              <Button
+                asChild
+                size="lg"
+                className={cn(
+                  "flex-1 sm:flex-none",
+                  onPrimary && "bg-white text-foreground shadow-sm hover:bg-white/90",
+                )}
+              >
+                <Link href={registerHref}>{usesTickets ? "Bilety →" : "Zarejestruj się →"}</Link>
+              </Button>
+            )}
+            {sessions.length > 0 && (
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className={cn(
+                  "flex-1 sm:flex-none",
+                  onPrimary &&
+                    "border-primary-foreground/40 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground",
+                )}
+              >
+                <a href="#agenda">Zobacz agendę</a>
+              </Button>
+            )}
+          </div>
+
+          {/* Statystyki tylko dla liczb >= 3 (małe liczby działają antymarketingowo). */}
+          {showStats && (
+            <div className={cn("flex flex-wrap items-baseline gap-x-3 gap-y-1 sm:ml-auto", muted)}>
+              {speakers.length >= 3 && (
+                <span className="flex items-baseline gap-1.5">
+                  <span className={cn("text-xl font-semibold", onPrimary ? "text-primary-foreground" : "text-foreground")}>
+                    {speakers.length}
+                  </span>
+                  <span className="text-sm">
+                    {pluralizePl(speakers.length, ["prelegent", "prelegenci", "prelegentów"])}
+                  </span>
+                </span>
+              )}
+              {speakers.length >= 3 && sessions.length >= 3 && <span aria-hidden="true">·</span>}
+              {sessions.length >= 3 && (
+                <span className="flex items-baseline gap-1.5">
+                  <span className={cn("text-xl font-semibold", onPrimary ? "text-primary-foreground" : "text-foreground")}>
+                    {sessions.length}
+                  </span>
+                  <span className="text-sm">{pluralizePl(sessions.length, ["sesja", "sesje", "sesji"])}</span>
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        {!previewMode && (
+          <ReturnAccessLink
+            slug={slug}
+            origin={origin}
+            className={cn(
+              "w-fit justify-start",
+              onPrimary && "text-primary-foreground/85 hover:text-primary-foreground",
+            )}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <main className="flex flex-col">
       {deletedBanner}
@@ -454,145 +653,71 @@ export default async function ParticipantEventPage({
           organizator; uczestnicy jeszcze go nie widzą.
         </div>
       )}
+      {/* Nagłówek wydarzenia. Bez banera: pełny blok w kolorze organizatora z nazwą, datą
+          i przyciskami (nazwa tylko raz). Z banerem: zdjęcie i karta nachodząca na jego krawędź,
+          bo na banerze organizatora często jest już tekst. */}
       {event.banner_url ? (
-        <img
-          src={event.banner_url}
-          alt={event.name}
-          className="w-full aspect-[2/1] lg:max-h-[480px] lg:aspect-auto 2xl:max-h-[600px] object-cover object-top"
-        />
+        <>
+          <img
+            src={event.banner_url}
+            alt=""
+            className="w-full aspect-[2/1] lg:max-h-[480px] lg:aspect-auto 2xl:max-h-[600px] object-cover object-top"
+          />
+          <div className="relative z-10 mx-auto -mt-10 w-full max-w-4xl px-4 md:-mt-20">
+            <div className="rounded-2xl border bg-background p-5 shadow-lg md:p-8">
+              {eventHero("card")}
+            </div>
+          </div>
+        </>
       ) : (
-        <div className="flex w-full min-h-40 aspect-[2/1] lg:max-h-[480px] lg:aspect-auto lg:h-[480px] 2xl:max-h-[600px] 2xl:h-[600px] items-center justify-center bg-primary">
-          <span className="px-4 text-center text-2xl font-semibold text-primary-foreground">
-            {event.name}
-          </span>
-        </div>
+        <section className="relative overflow-hidden bg-primary text-primary-foreground">
+          <HeroBackdrop />
+          <div className="relative mx-auto w-full max-w-5xl px-4 pt-14 pb-16 md:pt-24 md:pb-24">
+            {eventHero("onPrimary")}
+          </div>
+        </section>
       )}
 
-      {/* Karta hero nachodząca na dolną krawędź banera — bg-background
-          (nieprzezroczysta, działa z każdym banerem), z.10 nad banerem. */}
-      <div className="relative z-10 mx-auto -mt-10 w-full max-w-3xl px-4 md:-mt-20">
-        <div className="flex flex-col gap-4 rounded-xl border bg-background p-5 shadow-lg md:p-8">
-          {event.logo_url && (
-            <img
-              src={event.logo_url}
-              alt={`Logo ${event.name}`}
-              className="h-12 w-auto max-w-[200px] object-contain object-left"
-            />
-          )}
-          <Badge variant="secondary" className="w-fit">
-            {event.event_type?.toUpperCase() ?? "WYDARZENIE"}
-          </Badge>
-          <h1 className="text-3xl font-bold md:text-4xl">{event.name}</h1>
-          {(event.starts_at || event.location) && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-              {event.starts_at && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="size-4 shrink-0" />
-                  {formatDateTimeRange(
-                    event.starts_at,
-                    event.ends_at,
-                    event.timezone,
-                  )}
-                </span>
-              )}
-              {event.starts_at && event.location && (
-                <span aria-hidden="true">·</span>
-              )}
-              {event.location && (
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="size-4 shrink-0" />
-                  {event.location}
-                </span>
-              )}
-            </p>
-          )}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex gap-3">
-              {registrationClosed ? (
-                <Button size="lg" disabled className="flex-1 sm:flex-none">
-                  Rejestracja zamknięta
-                </Button>
-              ) : (
-                <Button asChild size="lg" className="flex-1 sm:flex-none">
-                  <Link href={registerHref}>{usesTickets ? "Bilety →" : "Zarejestruj się →"}</Link>
-                </Button>
-              )}
-              {sessions.length > 0 && (
-                <Button asChild size="lg" variant="outline" className="flex-1 sm:flex-none">
-                  <a href="#agenda">Zobacz agendę</a>
-                </Button>
-              )}
-            </div>
-
-            {/* Statystyki inline: tylko dla liczb >= 3 (małe liczby działają
-                antymarketingowo — świadoma decyzja). Desktop: po prawej
-                (ml-auto); mobile: pod przyciskami, wycentrowane. */}
-            {(speakers.length >= 3 || sessions.length >= 3) && (
-              <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 sm:ml-auto sm:justify-end">
-                {speakers.length >= 3 && (
-                  <span className="flex items-baseline gap-1.5">
-                    <span className="text-lg font-semibold">{speakers.length}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {pluralizePl(speakers.length, [
-                        "prelegent",
-                        "prelegenci",
-                        "prelegentów",
-                      ])}
-                    </span>
-                  </span>
-                )}
-                {speakers.length >= 3 && sessions.length >= 3 && (
-                  <span className="text-muted-foreground" aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                {sessions.length >= 3 && (
-                  <span className="flex items-baseline gap-1.5">
-                    <span className="text-lg font-semibold">{sessions.length}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {pluralizePl(sessions.length, ["sesja", "sesje", "sesji"])}
-                    </span>
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-          {!previewMode && <ReturnAccessLink slug={slug} origin={origin} className="w-fit" />}
-        </div>
-      </div>
-
       {navLinks.length > 0 && (
-        <nav className="mt-8 flex flex-wrap justify-center gap-4 border-b px-4 py-3 text-sm">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="font-semibold text-foreground/80 hover:text-foreground"
-            >
-              {link.label}
-            </a>
-          ))}
+        <nav
+          aria-label="Sekcje strony"
+          className={cn(
+            "sticky top-0 z-20 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75",
+            event.banner_url && "mt-8",
+          )}
+        >
+          <div className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none] sm:justify-center">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="shrink-0 rounded-full px-3 py-1.5 font-medium text-foreground/75 transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
         </nav>
       )}
 
       {sections.length > 0 && (
-        <section id="about" className="mx-auto w-full max-w-4xl px-4 py-12">
+        <section id="about" className="scroll-mt-16 mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
           <ContentSections sections={sections} />
         </section>
       )}
 
       {speakers.length > 0 && (
-        <section id="speakers" className="bg-muted/50">
-          <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-12">
-            <h2 className="text-xl font-semibold">Prelegenci</h2>
+        <section id="speakers" className="scroll-mt-16 bg-muted/50">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+            <SectionHeading eyebrow="Kto wystąpi" title="Prelegenci" />
             <SpeakerList speakers={speakers} />
           </div>
         </section>
       )}
 
       {sessions.length > 0 && (
-        <section id="agenda" className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-12">
-          <h2 className="text-xl font-semibold">Agenda</h2>
+        <section id="agenda" className="scroll-mt-16 mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+          <SectionHeading eyebrow="Program" title="Agenda" />
           <AgendaSessionList
             slug={slug}
             sessions={sessions}
@@ -604,9 +729,9 @@ export default async function ParticipantEventPage({
       )}
 
       {partners.length > 0 && (
-        <section id="partners" className="bg-muted/50">
-          <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-12">
-            <h2 className="text-xl font-semibold">Partnerzy</h2>
+        <section id="partners" className="scroll-mt-16 bg-muted/50">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+            <SectionHeading eyebrow="Dzięki nim" title="Partnerzy" />
             <PartnerGrid
               partners={partners}
               hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)}
@@ -618,8 +743,8 @@ export default async function ParticipantEventPage({
       <EventSectionsRenderer sections={eventSections} />
 
       {registrationClosed ? (
-        <div id="register" className="bg-secondary">
-          <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3 p-8 text-center">
+        <div id="register" className="scroll-mt-16 bg-secondary">
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
             <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
             <p className="text-muted-foreground">
               Rejestracja na to wydarzenie jest obecnie zamknięta.
@@ -628,10 +753,10 @@ export default async function ParticipantEventPage({
           </div>
         </div>
       ) : hasTickets ? (
-        <div id="register" className="bg-secondary">
-          <div className="mx-auto w-full max-w-4xl p-8">
-            <h2 className="mb-6 text-center text-2xl font-bold">Bilety</h2>
-            <div className="grid gap-4 sm:grid-cols-2">
+        <div id="register" className="scroll-mt-16 bg-secondary">
+          <div className="mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
+            <SectionHeading eyebrow="Dołącz" title="Bilety" align="center" className="mb-8" />
+            <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
               {publicTicketTypes.map((tt) => {
                 const soldOut = isTicketTypeSoldOut(tt);
                 const sellable = isTicketTypeSellable(tt, paidTicketsAllowed);
@@ -639,7 +764,8 @@ export default async function ParticipantEventPage({
                 return (
                   <div
                     key={tt.id}
-                    className={`rounded-xl border bg-background p-5 shadow-sm ${
+                    data-slot="ticket-card"
+                    className={`flex flex-col rounded-2xl border bg-background p-6 shadow-sm ${
                       soldOut || !sellable ? "opacity-60" : ""
                     }`}
                   >
@@ -649,11 +775,11 @@ export default async function ParticipantEventPage({
                         {tt.description}
                       </p>
                     )}
-                    <div className="mb-4 text-2xl font-bold">
+                    <div className="mb-4 mt-auto pt-2 text-3xl font-bold tracking-tight">
                       {formatPrice(tt.price)}
                     </div>
                     {sellable && avail !== null && !soldOut && avail <= 10 && (
-                      <p className="mb-2 text-xs text-amber-600 font-medium">
+                      <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400">
                         {formatLastSeats(avail)}
                       </p>
                     )}
@@ -684,16 +810,16 @@ export default async function ParticipantEventPage({
           </div>
         </div>
       ) : usesTickets ? (
-        <div id="register" className="bg-secondary">
-          <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3 p-8 text-center">
+        <div id="register" className="scroll-mt-16 bg-secondary">
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
             <h2 className="text-2xl font-bold">Bilety</h2>
             <p className="text-muted-foreground">Sprzedaż biletów jest zamknięta.</p>
             {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
           </div>
         </div>
       ) : (
-        <div id="register" className="bg-secondary">
-          <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3 p-8 text-center">
+        <div id="register" className="scroll-mt-16 bg-secondary">
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
             <h2 className="text-2xl font-bold">Dołącz do nas!</h2>
             <p className="text-muted-foreground">
               Miejsca są ograniczone – zarezerwuj swoje już teraz.

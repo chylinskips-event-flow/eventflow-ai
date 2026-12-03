@@ -42,6 +42,10 @@ export function FileInput({
         accept={accept}
         disabled={disabled}
         className="sr-only"
+        // Obsługę z klawiatury przejmuje przycisk obok — ukryte pole nie łapie fokusu;
+        // bez <Label htmlFor> dostaje nazwę z etykiety przycisku (czytniki ekranu).
+        tabIndex={-1}
+        aria-label={id ? undefined : buttonLabel}
         onChange={(e) => {
           const file = e.target.files?.[0] ?? null;
           setFileName(file?.name ?? null);

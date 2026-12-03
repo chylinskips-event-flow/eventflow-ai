@@ -78,14 +78,15 @@ export function TabbedSections<K extends string>({
     >
       <TabBar tabs={tabs} active={active} onSelect={select} idPrefix={idPrefix} ariaLabel={ariaLabel} />
       {tabs.map((t) => (
+        // Bez tabIndex: panele zawierają pola formularza, więc fokus trafia od razu do nich
+        // (wzorzec ARIA zakładek) — bez niewidocznego przystanku na samym panelu.
         <div
           key={t.key}
           role="tabpanel"
           id={panelDomId(idPrefix, t.key)}
           aria-labelledby={tabDomId(idPrefix, t.key)}
           hidden={t.key !== active}
-          tabIndex={0}
-          className="flex min-w-0 flex-col gap-6 focus-visible:outline-none"
+          className="flex min-w-0 flex-col gap-6"
         >
           {panels[t.key]}
         </div>

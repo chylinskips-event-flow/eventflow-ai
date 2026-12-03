@@ -22,12 +22,12 @@ export function ContentSections({
             <img
               src={section.image_url}
               alt={section.title}
-              className="aspect-[4/3] w-full rounded-lg object-cover"
+              className="aspect-[4/3] w-full rounded-2xl object-cover shadow-sm"
             />
           )}
-          <div className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold">{section.title}</h2>
-            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+          <div className="flex flex-col gap-3">
+            <h2 className="text-2xl font-bold tracking-tight md:text-3xl">{section.title}</h2>
+            <p className="max-w-prose whitespace-pre-wrap text-base leading-relaxed text-foreground/80">
               {section.body}
             </p>
           </div>

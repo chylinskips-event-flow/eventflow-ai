@@ -174,7 +174,7 @@ test.describe("zalogowany organizator", () => {
     await p.goto(`/g/${token}`);
     await expect(p.getByRole("heading", { name: need("eventName"), level: 1 })).toBeVisible();
     await expect(p.getByText(`Fotograf: ${PHOTOGRAPHER}`)).toBeVisible();
-    await expect(p.getByText(/Limit tego linku: 5 zdjęć\./)).toBeVisible();
+    await expect(p.getByText(/Limit tego linku: 5 zdjęć/)).toBeVisible();
 
     // Pole działa dopiero po hydratacji — wcześniej wybór pliku przepada.
     await expect(p.locator('#photo-uploader-input[data-ready="true"]')).toBeEnabled();
@@ -186,8 +186,8 @@ test.describe("zalogowany organizator", () => {
     await expect(uploadStatus, "wybór pliku nie dotarł do uploadera").toContainText(/Wgrane: \d/);
     await expect(uploadStatus).toContainText(/Wgrane: 1\b/, { timeout: 60_000 });
     await expect(p.getByText(/Błędy:/)).toHaveCount(0);
-    // Strona fotografa nie pokazuje galerii (żadnych miniatur).
-    await expect(p.locator("img")).toHaveCount(0);
+    // Strona fotografa nie pokazuje galerii (żadnych miniatur) — jedyny obraz to logo marki.
+    await expect(p.locator('img:not([alt="Eventro"])')).toHaveCount(0);
     await photographer.close();
 
     const { data: photos } = await admin()

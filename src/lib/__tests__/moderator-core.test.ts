@@ -86,6 +86,9 @@ describe("bieżąca i następna sesja", () => {
     expect(formatCountdown(4 * 60_000 + 1)).toBe("za 5 min");
     expect(formatCountdown(60 * 60_000)).toBe("za 1 h");
     expect(formatCountdown(80 * 60_000)).toBe("za 1 h 20 min");
+    expect(formatCountdown(23 * 60 * 60_000 + 59 * 60_000)).toBe("za 23 h 59 min");
+    expect(formatCountdown(26 * 60 * 60_000)).toBe("za 1 dzień");
+    expect(formatCountdown(181 * 60 * 60_000)).toBe("za 7 dni");
   });
 });
 

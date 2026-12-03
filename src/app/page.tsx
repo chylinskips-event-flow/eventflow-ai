@@ -4,19 +4,21 @@ import Image from "next/image";
 import {
   ArrowRight,
   CalendarClock,
-  Handshake,
-  LayoutDashboard,
-  Mail,
-  QrCode,
-  Radio,
-  ScanLine,
+  Check,
+  ChevronDown,
   Sparkles,
-  UserRound,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FeatureShot } from "@/components/marketing/feature-shot";
+import { planTheme } from "@/components/pricing/plan-theme";
+import { AUDIENCES, BENEFITS, DIFFERENTIATORS, PHASES } from "@/lib/marketing-features";
+import { benefitLabel } from "@/components/marketing/audience-benefits";
+import { isPartnerLeadsEnabled } from "@/lib/partner-leads";
+import { formatPlanPrice } from "@/lib/plan-catalog";
+import { getPublicPlans } from "@/lib/plans-public";
+import { isBillingEnabled } from "@/lib/entitlements";
 import { LegalFooter } from "@/components/legal-footer";
-import { Logo } from "@/components/logo";
+import { MarketingHeader } from "@/components/marketing-header";
 
 // Feather dla sekcji CTA (hero-nagrody) — radial, wtapia krawędzie w tło.
 const ctaFeatherStyle = {
@@ -32,68 +34,6 @@ export const metadata: Metadata = {
   description:
     "Platforma eventowa z networkingiem opartym na AI — rejestracja, agenda i inteligentne dopasowania kontaktów w jednym miejscu.",
 };
-
-// Trzy grupy odbiorców — do kogo mówi produkt i co z tego mają.
-const groups = [
-  {
-    icon: LayoutDashboard,
-    title: "Dla organizatorów",
-    description:
-      "Uruchom rejestrację, ułóż agendę i moderuj uczestników z jednego panelu. Bez wdrożeń i bez kodu.",
-  },
-  {
-    icon: UserRound,
-    title: "Dla uczestników",
-    description:
-      "Wejście przez link, agenda w telefonie i podpowiedzi, z kim warto się poznać. Wszystko bez instalowania aplikacji.",
-  },
-  {
-    icon: Handshake,
-    title: "Dla partnerów",
-    description:
-      "Docieraj do właściwych uczestników i zbieraj kontakty w zgodzie z RODO, dzięki wymianie za zgodą obu stron.",
-  },
-];
-
-// Sześć kluczowych funkcji — każda odpowiada realnej możliwości platformy.
-const features = [
-  {
-    icon: QrCode,
-    title: "Rejestracja bez aplikacji",
-    description:
-      "Uczestnik rejestruje się w 30 sekund i wchodzi na wydarzenie przez link lub kod QR — bez pobierania czegokolwiek.",
-  },
-  {
-    icon: Radio,
-    title: "Agenda na żywo",
-    description:
-      "Sekcja „Co teraz trwa”, prywatna „Moja agenda” i pełny program — zawsze aktualne, w strefie czasowej wydarzenia.",
-  },
-  {
-    icon: Sparkles,
-    title: "Networking z AI",
-    description:
-      "Algorytm dobiera każdemu uczestnikowi najlepsze kontakty i tłumaczy, dlaczego warto porozmawiać właśnie z tą osobą.",
-  },
-  {
-    icon: ScanLine,
-    title: "Wymiana kontaktów QR",
-    description:
-      "Poznajesz kogoś na żywo — skanujecie kody i macie kontakt. Prośby o kontakt działają też zdalnie, za zgodą obu stron.",
-  },
-  {
-    icon: Users,
-    title: "Profile uczestników",
-    description:
-      "Wizytówka z rolą, firmą i zainteresowaniami. Widoczność w liście networkingowej włączasz jednym przełącznikiem.",
-  },
-  {
-    icon: Mail,
-    title: "Podsumowanie po evencie",
-    description:
-      "Dzień po wydarzeniu każdy dostaje mail z listą nawiązanych kontaktów — żeby rozmowy nie skończyły się na sali.",
-  },
-];
 
 // Jak to działa — trzy kroki od utworzenia wydarzenia do kontaktów po evencie.
 const steps = [
@@ -114,21 +54,34 @@ const steps = [
   },
 ];
 
-export default function Home() {
+// Pytania ogólne — odpowiedzi zgodne z tym, jak działa aplikacja (bez obietnic, których nie da się sprawdzić).
+const FAQ = [
+  {
+    q: "Czy uczestnicy muszą instalować aplikację?",
+    a: "Nie. Uczestnicy, obsługa recepcji i partnerzy korzystają z przeglądarki w telefonie lub komputerze — wystarczy link.",
+  },
+  {
+    q: "Jak przyjmuję płatności za bilety?",
+    a: "Przez Przelewy24 — pieniądze trafiają bezpośrednio na konto organizatora.",
+  },
+  {
+    q: "Czy partnerzy dostają dane uczestników?",
+    a: "Tylko za zgodą uczestnika: kontakt trafia do partnera, gdy uczestnik sam się na to zgodzi, np. przy stoisku.",
+  },
+  {
+    q: "Ile to kosztuje?",
+    a: "Zależy od pakietu — od Free bez opłat po Enterprise z wyceną indywidualną. Szczegóły i porównanie funkcji znajdziesz w cenniku.",
+  },
+];
+
+export default async function Home() {
+  const plans = await getPublicPlans();
+  const testMode = !isBillingEnabled();
+  const leadsEnabled = isPartnerLeadsEnabled();
+
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Header */}
-      <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
-        <Logo variant="adaptive" />
-        <nav className="hidden items-center gap-6 md:flex">
-          <a href="#dla-kogo" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Dla kogo</a>
-          <a href="#funkcje" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Funkcje</a>
-          <a href="#jak-to-dziala" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Jak to działa</a>
-        </nav>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/login">Panel organizatora</Link>
-        </Button>
-      </header>
+      <MarketingHeader />
 
       <main className="flex-1">
         {/* Hero */}
@@ -158,8 +111,8 @@ export default function Home() {
               </p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg">
-                  <Link href="/login">
-                    Załóż wydarzenie <ArrowRight className="size-4" />
+                  <Link href="/cennik">
+                    Zacznij — wybierz pakiet <ArrowRight className="size-4" />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
@@ -178,49 +131,86 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Trzy grupy odbiorców */}
-        <section id="dla-kogo" className="border-t bg-muted/40">
-          <div className="mx-auto grid max-w-5xl gap-6 px-4 py-16 sm:grid-cols-3">
-            {groups.map((group) => (
-              <div
-                key={group.title}
-                className="flex flex-col gap-3 rounded-xl border bg-background p-6"
-              >
-                <group.icon className="size-8 text-primary" />
-                <h2 className="text-lg font-semibold">{group.title}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {group.description}
-                </p>
-              </div>
-            ))}
+        {/* Dla kogo — trzy grupy, w każdej korzyść przed, w trakcie i po wydarzeniu */}
+        <section id="dla-kogo" aria-labelledby="audiences-heading" className="scroll-mt-16 border-t bg-muted/40">
+          <div className="mx-auto max-w-6xl px-4 py-20">
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <h2 id="audiences-heading" className="text-3xl font-semibold tracking-tight">
+                Jedno wydarzenie, trzy perspektywy
+              </h2>
+              <p className="mt-3 text-muted-foreground">
+                Organizator, uczestnik i partner — każdy ma w Eventro swoje miejsce przed wydarzeniem, w trakcie i po nim.
+              </p>
+            </div>
+            <ul className="grid gap-4 lg:grid-cols-3">
+              {AUDIENCES.map((audience) => (
+                <li key={audience.key} className="flex flex-col gap-5 rounded-2xl border bg-card p-6 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                      <audience.icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="text-xl font-semibold">{audience.title}</h3>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{audience.lead}</p>
+                  <ol className="flex flex-col gap-3">
+                    {PHASES.map((phase) => {
+                      const benefit = BENEFITS[audience.key].find((b) => b.phase === phase.key && b.home);
+                      if (!benefit) return null;
+                      const label = benefitLabel(benefit, plans, leadsEnabled);
+                      return (
+                        <li key={phase.key} className="flex flex-col gap-0.5 rounded-xl bg-muted/50 px-3 py-2.5">
+                          <span className="text-[11px] font-semibold tracking-wide text-primary uppercase">{phase.title}</span>
+                          <span className="text-sm">
+                            {benefit.text}
+                            {label && <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">({label})</span>}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <Link
+                    href={`/funkcje#${audience.key}`}
+                    className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Wszystkie funkcje {audience.title.replace(/^Dla /, "dla ")}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
-        {/* Features grid 6 */}
-        <section id="funkcje" className="mx-auto max-w-5xl px-4 py-20">
-          <div className="mx-auto mb-12 max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight">
-              Wszystko, czego potrzebuje udane wydarzenie
-            </h2>
-            <p className="mt-3 text-muted-foreground">
-              Od rejestracji po kontakty nawiązane długo po ostatniej sesji.
-            </p>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((feature) => (
-              <div
-                key={feature.title}
-                className="flex flex-col gap-3 rounded-xl border p-6"
-              >
-                <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <feature.icon className="size-5" />
-                </div>
-                <h3 className="font-semibold">{feature.title}</h3>
-                <p className="text-sm text-muted-foreground">
-                  {feature.description}
-                </p>
-              </div>
-            ))}
+        {/* Wyróżniki ze zrzutami aplikacji */}
+        <section aria-labelledby="why-heading" className="border-t bg-muted/40">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 lg:grid-cols-2">
+            <div className="flex flex-col gap-6">
+              <h2 id="why-heading" className="text-3xl font-semibold tracking-tight">
+                Dlaczego Eventro
+              </h2>
+              <ul className="flex flex-col gap-5">
+                {DIFFERENTIATORS.map((d) => (
+                  <li key={d.title} className="flex gap-3">
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                      <Check className="size-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h3 className="font-semibold">{d.title}</h3>
+                      <p className="text-sm text-muted-foreground">{d.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="relative pb-10 sm:pb-16">
+              <FeatureShot src="/funkcje/qa.webp" alt="Ekran rzutnika z pytaniami z sali" kind="desktop" />
+              <FeatureShot
+                src="/funkcje/panel-uczestnika.webp"
+                alt="Panel uczestnika na telefonie z kodem QR"
+                kind="phone"
+                className="absolute right-2 -bottom-2 !w-[38%] !max-w-[200px] sm:right-6"
+              />
+            </div>
           </div>
         </section>
 
@@ -251,6 +241,77 @@ export default function Home() {
           </div>
         </section>
 
+        {/* Pakiety — skrót, szczegóły na /cennik */}
+        {plans.length > 0 && (
+          <section aria-labelledby="pricing-heading" className="mx-auto max-w-6xl px-4 py-20">
+            <div className="mx-auto mb-10 max-w-2xl text-center">
+              <h2 id="pricing-heading" className="text-3xl font-semibold tracking-tight">
+                Pakiety
+              </h2>
+              <p className="mt-3 text-muted-foreground">
+                Każdy kolejny pakiet zawiera wszystko z poprzedniego.
+                {testMode && " W okresie testów wybór pakietu jest bezpłatny."}
+              </p>
+            </div>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {plans.map((plan) => {
+                const price = formatPlanPrice(plan);
+                const theme = planTheme(plan.key);
+                return (
+                  <li key={plan.key} className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
+                    <div className={`h-1.5 ${theme.bar}`} aria-hidden="true" />
+                    <div className="flex flex-1 flex-col gap-4 p-5">
+                      <div className="flex items-center gap-3">
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${theme.tile}`}>
+                          <theme.icon className="size-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold">{plan.name}</h3>
+                          <p className="truncate text-xs text-muted-foreground">{theme.tagline}</p>
+                        </div>
+                      </div>
+                      <p>
+                        <span className="text-2xl leading-none font-bold tracking-tight">{price.amount}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">{price.unit ?? "\u00a0"}</span>
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-8 flex justify-center">
+              <Button asChild size="lg">
+                <Link href="/cennik">
+                  Porównaj pakiety i zacznij <ArrowRight className="size-4" />
+                </Link>
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* FAQ */}
+        <section aria-labelledby="faq-heading" className="border-t bg-muted/40">
+          <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-20">
+            <h2 id="faq-heading" className="text-center text-3xl font-semibold tracking-tight">
+              Najczęstsze pytania
+            </h2>
+            <div className="flex flex-col divide-y rounded-2xl border bg-card">
+              {FAQ.map((item) => (
+                <details key={item.q} className="group px-5 py-4">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden">
+                    {item.q}
+                    <ChevronDown
+                      className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <p className="mt-2 text-sm text-muted-foreground">{item.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* CTA końcowe */}
         <section className="mx-auto max-w-6xl px-4 py-24">
           <div className="flex flex-col items-center gap-10 text-center lg:grid lg:grid-cols-2 lg:items-center lg:gap-16 lg:text-left">
@@ -265,8 +326,8 @@ export default function Home() {
                 aplikacji dla uczestników.
               </p>
               <Button asChild size="lg">
-                <Link href="/login">
-                  Załóż wydarzenie <ArrowRight className="size-4" />
+                <Link href="/cennik">
+                  Zacznij — wybierz pakiet <ArrowRight className="size-4" />
                 </Link>
               </Button>
             </div>

@@ -25,6 +25,8 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
       <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
         headline="Partnerzy"
         headlineAccent="wydarzenia"
         subtitle="Firmy, które współtworzą wydarzenie — sprawdź ich oferty i materiały."
@@ -33,12 +35,12 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
       />
       {partners.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
             Organizator nie dodał jeszcze partnerów.
           </CardContent>
         </Card>
       ) : (
-        <PartnerGrid partners={partners} hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)} />
+        <PartnerGrid headingLevel={2} partners={partners} hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)} />
       )}
     </main>
   );

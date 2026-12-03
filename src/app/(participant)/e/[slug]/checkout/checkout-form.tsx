@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tag } from "lucide-react";
 
 const init: FreeCheckoutState = { status: "idle" };
@@ -55,153 +55,154 @@ export function CheckoutForm({
   const isPending = isFree ? isFreeP : isPaidP;
 
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-6">
-      {/* Ticket summary */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Wybrany bilet</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+    <div className="flex w-full flex-col gap-4">
+      <Card className="shadow-lg">
+        <CardContent className="flex flex-col gap-6">
+          {/* Wybrany bilet */}
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-xl bg-muted/60 p-4">
             <div className="min-w-0">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Wybrany bilet</div>
               <div className="font-semibold">{ticket.name}</div>
               {ticket.description && (
                 <div className="text-sm text-muted-foreground">{ticket.description}</div>
               )}
             </div>
-            <div className="shrink-0 text-2xl font-bold">{formatPrice(ticket.price)}</div>
+            <div className="shrink-0 text-2xl font-bold tracking-tight">{formatPrice(ticket.price)}</div>
           </div>
+
+          <form action={formAction} className="space-y-5">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="co-first">Imię *</Label>
+                <Input
+                  id="co-first"
+                  name="first_name"
+                  required
+                  maxLength={100}
+                  autoFocus
+                  autoComplete="given-name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="co-last">Nazwisko *</Label>
+                <Input
+                  id="co-last"
+                  name="last_name"
+                  required
+                  maxLength={100}
+                  autoComplete="family-name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="co-email">Adres e-mail *</Label>
+              <Input
+                id="co-email"
+                name="email"
+                type="email"
+                required
+                maxLength={255}
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Na ten adres wyślemy bilet z kodem QR.
+              </p>
+            </div>
+
+            {!isFree && (
+              <details className="group">
+                <summary className="flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+                  <Tag className="size-3.5" />
+                  Mam kod rabatowy
+                </summary>
+                <div className="mt-2 space-y-1.5">
+                  <Label htmlFor="co-discount">Kod rabatowy</Label>
+                  <Input
+                    id="co-discount"
+                    name="discount_code"
+                    maxLength={50}
+                    placeholder="np. EARLYBIRD2026"
+                    className="uppercase"
+                  />
+                </div>
+              </details>
+            )}
+
+            <div className="space-y-3 rounded-lg border p-4">
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="co-gdpr"
+                  name="gdpr_consent"
+                  value="1"
+                  required
+                  className="mt-0.5"
+                  checked={gdpr}
+                  onCheckedChange={(v) => setGdpr(Boolean(v))}
+                />
+                <Label htmlFor="co-gdpr" className="block font-normal leading-relaxed">
+                  Wyrażam zgodę na przetwarzanie moich danych osobowych przez organizatora
+                  w celu uczestnictwa w wydarzeniu zgodnie z RODO oraz{" "}
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline"
+                  >
+                    Polityką prywatności
+                  </a>
+                  . *
+                </Label>
+              </div>
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="co-marketing"
+                  name="marketing_consent"
+                  value="on"
+                  className="mt-0.5"
+                  checked={marketing}
+                  onCheckedChange={(v) => setMarketing(Boolean(v))}
+                />
+                <Label htmlFor="co-marketing" className="block font-normal leading-relaxed">
+                  Wyrażam zgodę na przesyłanie informacji marketingowych przez organizatora.
+                </Label>
+              </div>
+            </div>
+
+            {state.status === "already_registered" && state.message && (
+              <p role="status" className="rounded-lg bg-muted p-3 text-sm">
+                {state.message}
+              </p>
+            )}
+
+            {state.status === "error" && state.message && (
+              <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {state.message}
+              </p>
+            )}
+
+            <Button type="submit" size="lg" className="w-full" disabled={isPending}>
+              {isPending
+                ? "Przetwarzanie..."
+                : isFree
+                ? "Zarejestruj się bezpłatnie"
+                : `Przejdź do płatności — ${formatPrice(ticket.price)}`}
+            </Button>
+
+            {!isFree && (
+              <p className="text-center text-xs text-muted-foreground">
+                Zostaniesz przekierowany do bezpiecznej strony Przelewy24 (BLIK, karta, przelew).
+              </p>
+            )}
+          </form>
         </CardContent>
       </Card>
-
-      <form action={formAction} className="space-y-5">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="co-first">Imię *</Label>
-            <Input
-              id="co-first"
-              name="first_name"
-              required
-              maxLength={100}
-              autoFocus
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="co-last">Nazwisko *</Label>
-            <Input
-              id="co-last"
-              name="last_name"
-              required
-              maxLength={100}
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="co-email">Adres e-mail *</Label>
-          <Input
-            id="co-email"
-            name="email"
-            type="email"
-            required
-            maxLength={255}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Na ten adres wyślemy bilet z kodem QR.
-          </p>
-        </div>
-
-        {!isFree && (
-          <details className="group">
-            <summary className="flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <Tag className="size-3.5" />
-              Mam kod rabatowy
-            </summary>
-            <div className="mt-2 space-y-1.5">
-              <Label htmlFor="co-discount">Kod rabatowy</Label>
-              <Input
-                id="co-discount"
-                name="discount_code"
-                maxLength={50}
-                placeholder="np. EARLYBIRD2026"
-                className="uppercase"
-              />
-            </div>
-          </details>
-        )}
-
-        <div className="space-y-3 rounded-lg border p-4">
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="co-gdpr"
-              name="gdpr_consent"
-              value="1"
-              required
-              className="mt-0.5"
-              checked={gdpr}
-              onCheckedChange={(v) => setGdpr(Boolean(v))}
-            />
-            <Label htmlFor="co-gdpr" className="font-normal leading-relaxed">
-              Wyrażam zgodę na przetwarzanie moich danych osobowych przez organizatora
-              w celu uczestnictwa w wydarzeniu zgodnie z RODO oraz{" "}
-              <a
-                href="/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary underline"
-              >
-                Polityką prywatności
-              </a>
-              . *
-            </Label>
-          </div>
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="co-marketing"
-              name="marketing_consent"
-              value="on"
-              className="mt-0.5"
-              checked={marketing}
-              onCheckedChange={(v) => setMarketing(Boolean(v))}
-            />
-            <Label htmlFor="co-marketing" className="font-normal leading-relaxed">
-              Wyrażam zgodę na przesyłanie informacji marketingowych przez organizatora.
-            </Label>
-          </div>
-        </div>
-
-        {state.status === "already_registered" && state.message && (
-          <p role="status" className="rounded-lg bg-muted p-3 text-sm">
-            {state.message}
-          </p>
-        )}
-
-        {state.status === "error" && state.message && (
-          <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-            {state.message}
-          </p>
-        )}
-
-        <Button type="submit" size="lg" className="w-full" disabled={isPending}>
-          {isPending
-            ? "Przetwarzanie..."
-            : isFree
-            ? "Zarejestruj się bezpłatnie"
-            : `Przejdź do płatności — ${formatPrice(ticket.price)}`}
-        </Button>
-
-        {!isFree && (
-          <p className="text-center text-xs text-muted-foreground">
-            Zostaniesz przekierowany do bezpiecznej strony Przelewy24 (BLIK, karta, przelew).
-          </p>
-        )}
-      </form>
     </div>
   );
 }

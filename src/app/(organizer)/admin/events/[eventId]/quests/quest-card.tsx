@@ -5,7 +5,6 @@ import { toggleQuestActive, deleteQuest } from "./actions";
 import { QuestFormDialog, type QuestForEdit } from "./quest-form-dialog";
 import type { Partner } from "@/lib/partners";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -17,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { Handshake, KeyRound, ListChecks, Pencil, QrCode, Trash2, UserRoundCheck, type LucideIcon } from "lucide-react";
 
 const TYPE_LABELS: Record<string, string> = {
   booth_visit:          "Odwiedziny stoiska",
@@ -24,6 +24,14 @@ const TYPE_LABELS: Record<string, string> = {
   booth_password:       "Hasło przy stoisku",
   networking_contacts:  "Networking",
   profile_complete:     "Profil",
+};
+
+const TYPE_ICONS: Record<string, LucideIcon> = {
+  booth_visit: QrCode,
+  booth_quiz: ListChecks,
+  booth_password: KeyRound,
+  networking_contacts: Handshake,
+  profile_complete: UserRoundCheck,
 };
 
 const TYPE_COLORS: Record<string, string> = {
@@ -68,102 +76,108 @@ export function QuestCard({
     });
   }
 
+  const Icon = TYPE_ICONS[quest.type] ?? ListChecks;
+  const typeColor = TYPE_COLORS[quest.type] ?? "bg-muted text-muted-foreground";
+
   return (
-    <Card className={cn(!quest.is_active && "opacity-60")}>
-      <CardContent className="flex items-center gap-4 py-4">
-        <div className="flex flex-1 flex-col gap-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium truncate">{quest.title}</span>
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-xs font-medium shrink-0",
-                TYPE_COLORS[quest.type] ?? "bg-muted text-muted-foreground",
-              )}
-            >
+    <div
+      data-slot="card"
+      className={cn(
+        "flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-xs transition-colors hover:border-primary/30 sm:flex-row sm:items-center sm:gap-4 sm:p-4",
+        !quest.is_active && "bg-muted/30",
+      )}
+    >
+      <div className={cn("flex min-w-0 flex-1 items-start gap-3", !quest.is_active && "opacity-60")}>
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", typeColor)} aria-hidden="true">
+          <Icon className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="font-medium leading-snug">{quest.title}</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className={cn("shrink-0 rounded-full px-2 py-0.5 font-medium", typeColor)}>
               {TYPE_LABELS[quest.type] ?? quest.type}
             </span>
             {quest.points_value !== null && quest.points_value !== undefined && (
-              <span className="text-xs font-semibold text-primary shrink-0">
+              <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">
                 {quest.points_value} pkt
               </span>
             )}
-          </div>
-          {quest.description && (
-            <p className="text-sm text-muted-foreground line-clamp-1">
-              {quest.description}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-            {partnerName && <span>Partner: {partnerName}</span>}
+            {partnerName && <span className="text-muted-foreground">Partner: {partnerName}</span>}
             {quest.target_value != null && (
-              <span>Cel: {quest.target_value} kontaktów</span>
+              <span className="text-muted-foreground">Cel: {quest.target_value} kontaktów</span>
             )}
           </div>
+          {quest.description && <p className="line-clamp-2 text-sm text-muted-foreground">{quest.description}</p>}
         </div>
+      </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleToggle(!quest.is_active)}
-            disabled={isToggling}
-            className={cn(quest.is_active ? "text-green-700 dark:text-green-400" : "text-muted-foreground")}
-          >
-            {quest.is_active ? "Aktywny" : "Nieaktywny"}
-          </Button>
-          <QuestFormDialog
-            eventId={eventId}
-            quest={quest}
-            partners={partners}
-            trigger={
-              <Button variant="outline" size="sm" disabled={isDeleting}>
-                Edytuj
-              </Button>
-            }
+      <div className="flex shrink-0 items-center gap-1 max-sm:pl-13">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => handleToggle(!quest.is_active)}
+          disabled={isToggling}
+          aria-pressed={quest.is_active}
+          title={quest.is_active ? "Kliknij, aby wyłączyć quest" : "Kliknij, aby włączyć quest"}
+          className={cn(
+            "mr-1 rounded-full",
+            quest.is_active
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-300"
+              : "text-muted-foreground",
+          )}
+        >
+          <span
+            className={cn("size-1.5 rounded-full", quest.is_active ? "bg-emerald-500" : "bg-muted-foreground/50")}
+            aria-hidden="true"
           />
-          <AlertDialog
-            open={isDeleteOpen}
-            onOpenChange={(open) => {
-              if (isDeleting) return;
-              setIsDeleteOpen(open);
-            }}
-          >
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-              >
-                Usuń
+          {quest.is_active ? "Aktywny" : "Nieaktywny"}
+        </Button>
+        <QuestFormDialog
+          eventId={eventId}
+          quest={quest}
+          partners={partners}
+          trigger={
+            <Button variant="ghost" size="icon" disabled={isDeleting} aria-label={`Edytuj quest: ${quest.title}`} title="Edytuj">
+              <Pencil className="size-4" />
+            </Button>
+          }
+        />
+        <AlertDialog
+          open={isDeleteOpen}
+          onOpenChange={(open) => {
+            if (isDeleting) return;
+            setIsDeleteOpen(open);
+          }}
+        >
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Usuń quest: ${quest.title}`}
+              title="Usuń"
+              className="text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Usunąć quest?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Usunięcie questa „{quest.title}” jest nieodwracalne. Skasuje
+                też historię jego zaliczenia przez uczestników.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {deleteError && <p className="text-sm text-destructive">{deleteError}</p>}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={isDeleting}>Anuluj</AlertDialogCancel>
+              <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+                {isDeleting ? "Usuwanie..." : "Usuń"}
               </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Usunąć quest?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Usunięcie questa „{quest.title}" jest nieodwracalne. Skasuje
-                  też historię jego zaliczenia przez uczestników.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              {deleteError && (
-                <p className="text-sm text-destructive">{deleteError}</p>
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={isDeleting}>
-                  Anuluj
-                </AlertDialogCancel>
-                <Button
-                  variant="destructive"
-                  onClick={handleDelete}
-                  disabled={isDeleting}
-                >
-                  {isDeleting ? "Usuwanie..." : "Usuń"}
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      </CardContent>
-    </Card>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </div>
   );
 }

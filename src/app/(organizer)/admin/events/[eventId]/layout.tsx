@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EventSidebar } from "./event-sidebar";
 import { ShareEventDialog } from "@/components/share-event-dialog";
+import { PendingContent } from "@/components/navigation-progress";
+import { AdminPageSkeleton } from "@/components/page-skeletons";
 
 const STATUS_LABELS: Record<string, string> = {
   draft:     "Szkic",
@@ -46,7 +48,7 @@ export default async function EventLayout({
   } = await supabase.auth.getUser();
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-muted/30">
       {/* Ciemny sidebar — fixed, zawsze widoczny na md+ */}
       {/* Na wydruku (logistyka stoisk, QR) tylko treść strony. */}
       <div className="print:hidden">
@@ -59,6 +61,16 @@ export default async function EventLayout({
           }
           userEmail={user?.email ?? null}
           signOut={signOut}
+          event={
+            event
+              ? {
+                  name: event.name,
+                  status: event.status,
+                  primaryColor: event.primary_color,
+                  logoUrl: event.logo_url,
+                }
+              : null
+          }
         />
       </div>
 
@@ -109,7 +121,9 @@ export default async function EventLayout({
 
         {/* Treść strony */}
         <div className="flex-1 px-4 sm:px-0">
-          {children}
+          <PendingContent scope={`/admin/events/${eventId}`} skeleton={<AdminPageSkeleton />}>
+            {children}
+          </PendingContent>
         </div>
       </div>
     </div>

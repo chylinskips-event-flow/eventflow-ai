@@ -84,6 +84,8 @@ export default async function AgendaPage({
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
       <SectionHero
+        eyebrow={event.name}
+        backgroundSrc={event.banner_url}
         headline="Twój plan na"
         headlineAccent="wyjątkowy dzień"
         subtitle="Prelekcje, panele, warsztaty i networking. Sprawdź, co Cię czeka!"
@@ -98,7 +100,7 @@ export default async function AgendaPage({
 
       {sessions.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+          <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
             <CalendarDays className="size-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
               Organizator jeszcze nie opublikował agendy tego wydarzenia.

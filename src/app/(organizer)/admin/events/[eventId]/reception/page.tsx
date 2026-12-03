@@ -1,3 +1,4 @@
+import { ScanLine } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
@@ -39,8 +40,12 @@ export default async function ReceptionPage({
   // (licznik, skan QR, szukajka, filtry, lista) — kolejne kliknięcia tylko by spowalniały check-in.
   // Panel ma własne marginesy (wspólny z publiczną stroną recepcji), więc znosimy marginesy ramy.
   return (
-    <PageShell title="Recepcja">
-      <div className="-mx-4 sm:-mx-6">
+    <PageShell
+      icon={ScanLine}
+      title="Recepcja"
+      description="Wpuszczanie na wydarzenie: skan kodu QR z biletu albo wyszukanie po nazwisku."
+    >
+      <div className="-mx-4">
         <ReceptionPanel
           attendees={attendees}
           checkInByQrAction={checkInByQr}
@@ -48,6 +53,7 @@ export default async function ReceptionPage({
           undoCheckInAction={undoCheckIn}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-14"
+          stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
           receptionLinkSlot={
             <ReceptionTokenSection
               compact

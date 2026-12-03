@@ -146,7 +146,7 @@ async function participant(browser: Browser, slug: string, person: Person, opts:
 
 async function openGallery(page: Page, slug: string) {
   await page.goto(`/e/${slug}/zdjecia`);
-  await expect(page.getByRole("heading", { name: /^Zdjęcia – / })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Zdjęcia", exact: true })).toBeVisible();
 }
 
 function filterButton(page: Page, name: "Wszystkie" | "Moje zdjęcia") {
@@ -357,7 +357,7 @@ test.describe("zalogowany organizator", () => {
     await expect(navLink).toBeVisible();
     await navLink.click();
     await expect(p).toHaveURL(new RegExp(`/e/${event.slug}/zdjecia$`));
-    await expect(p.getByRole("heading", { name: `Zdjęcia – ${event.name}` })).toBeVisible();
+    await expect(p.getByRole("heading", { level: 1, name: "Zdjęcia", exact: true })).toBeVisible();
     await context.close();
   });
 });

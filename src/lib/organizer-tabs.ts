@@ -123,6 +123,7 @@ export function engagementTabs(s: { visibleQuestions: number }): TabBarItem<Enga
 export const TICKETS_TABS = [
   { key: "typy", label: "Typy biletów" },
   { key: "kody", label: "Kody rabatowe" },
+  { key: "zamowienia", label: "Zamówienia" },
 ] as const satisfies readonly TabBarItem[];
 export type TicketsTabKey = (typeof TICKETS_TABS)[number]["key"];
 export const TICKETS_DEFAULT_TAB: TicketsTabKey = "typy";

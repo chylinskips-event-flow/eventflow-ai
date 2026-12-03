@@ -1,15 +1,17 @@
 import { notFound } from "next/navigation";
+import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import { getEventPartners } from "@/lib/partners";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import Link from "next/link";
+import { EmptyList, StatTile } from "@/components/admin-section";
 import { QuestFormDialog, type QuestForEdit } from "./quest-form-dialog";
 import { QuestCard } from "./quest-card";
 import { SeedQuestsButton } from "./seed-button";
 import { featureGate } from "@/lib/entitlements";
 import { FeatureLockedPage } from "@/components/upgrade-notice";
-import { Info } from "lucide-react";
+import { AlertTriangle, Info, Plus, Store, Target, Trophy } from "lucide-react";
 import { pluralizePl } from "@/lib/format";
 import { partnersWithoutBoothQuest } from "@/lib/booth-visit";
 
@@ -52,30 +54,56 @@ export default async function QuestsPage({
   const partnerMap = new Map(partners.map((p) => [p.id, p.name]));
   const withoutQuest = partnersWithoutBoothQuest(partners, quests);
 
+  const activeQuests = quests.filter((q) => q.is_active);
+  const pointsAvailable = activeQuests.reduce((sum, q) => sum + (q.points_value ?? 0), 0);
+  const boothQuests = quests.filter((q) => q.partner_id).length;
+
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-semibold">Questy</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Zadania dla uczestników — punkty, poziomy, grywalizacja.
-          </p>
-          {!event.gamification_enabled && (
-            <p className="mt-2 text-sm font-medium text-yellow-600 dark:text-yellow-400">
-              Grywalizacja jest wyłączona dla tego wydarzenia. Włącz ją w Ustawieniach, aby questy były widoczne dla uczestników.
-            </p>
-          )}
-        </div>
+    <PageShell
+      icon={Target}
+      title="Questy"
+      description="Zadania dla uczestników — punkty, poziomy, grywalizacja."
+      actions={
         <QuestFormDialog
           eventId={eventId}
           partners={partners}
-          trigger={<Button>Dodaj quest</Button>}
+          trigger={
+            <Button>
+              <Plus className="size-4" aria-hidden="true" />
+              Dodaj quest
+            </Button>
+          }
         />
-      </div>
+      }
+    >
+      {!event.gamification_enabled && (
+        <div
+          role="note"
+          className="flex flex-wrap items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 basis-56">
+            Grywalizacja jest wyłączona dla tego wydarzenia. Włącz ją w Ustawieniach, aby questy były widoczne dla uczestników.
+          </p>
+          <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
+            <Link href={`/admin/events/${eventId}/settings`}>Ustawienia</Link>
+          </Button>
+        </div>
+      )}
+
+      {quests.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <StatTile icon={Target} label="Aktywne questy" value={`${activeQuests.length} z ${quests.length}`} />
+          <StatTile icon={Trophy} label="Punkty do zdobycia" value={`${pointsAvailable} pkt`} />
+          <StatTile icon={Store} label="Questy przy stoiskach" value={boothQuests} />
+        </div>
+      )}
 
       {withoutQuest.length > 0 && (
-        <div role="note" className="flex items-start gap-3 rounded-lg border border-dashed bg-muted/40 p-4 text-sm">
-          <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <div role="note" className="flex items-start gap-3 rounded-2xl border border-dashed bg-card p-4 text-sm">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Info className="size-4" aria-hidden="true" />
+          </span>
           <div className="flex flex-col gap-1">
             <p>
               Dla stoiska partnera brak questa — dodaj quest typu „Odwiedziny stoiska (skan QR)”, żeby uczestnicy
@@ -90,16 +118,15 @@ export default async function QuestsPage({
       )}
 
       {quests.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <p className="text-muted-foreground">
-              Nie masz jeszcze żadnych questów.
-            </p>
-            <SeedQuestsButton eventId={eventId} />
-          </CardContent>
-        </Card>
+        <EmptyList
+          icon={Target}
+          title="Nie masz jeszcze żadnych questów."
+          text="Zacznij od gotowego zestawu (odwiedziny stoisk, networking, profil) i dopasuj punkty — albo dodaj własny quest."
+        >
+          <SeedQuestsButton eventId={eventId} />
+        </EmptyList>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           {quests.map((quest) => (
             <QuestCard
               key={quest.id}
@@ -111,6 +138,6 @@ export default async function QuestsPage({
           ))}
         </div>
       )}
-    </main>
+    </PageShell>
   );
 }

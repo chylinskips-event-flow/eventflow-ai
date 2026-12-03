@@ -1,16 +1,13 @@
 import { notFound } from "next/navigation";
+import { CalendarDays, CreditCard, Mail, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { pluralizePl } from "@/lib/format";
 import { auditLog, requireSuperAdmin } from "@/lib/platform-admin";
 import { getOrganization, getPlans, listEvents } from "@/lib/platform-data";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { PlatformActionForm } from "../../action-form";
 import {
   removePlanOverride,
@@ -20,6 +17,8 @@ import {
 } from "../../actions";
 import { PlatformEventTable } from "../../event-table";
 import { PlanBadge, formatDate } from "../../plan-badge";
+import { InitialsTile } from "../../platform-heading";
+import { PlatformCard } from "../../platform-card";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,26 +53,46 @@ export default async function PlatformOrganizationPage({
 
   return (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{org.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {org.owner_email ?? "—"} · zarejestrowana {formatDate(org.created_at)} · {org.event_count}{" "}
-            eventów
-          </p>
+      <div className="flex flex-col gap-3">
+        <Link
+          href="/admin/platform"
+          className="inline-flex w-fit items-center gap-1 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />
+          Organizacje
+        </Link>
+        <div className="flex items-start gap-3">
+          <InitialsTile name={org.name} className="size-12 text-base" />
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight">{org.name}</h1>
+              {org.suspension && <Badge variant="destructive">Konto zawieszone</Badge>}
+            </div>
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <li className="flex items-center gap-1.5">
+                <Mail className="size-4 shrink-0" aria-hidden="true" />
+                <span className="break-all">{org.owner_email ?? "—"}</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+                zarejestrowana {formatDate(org.created_at)}
+              </li>
+              <li>
+                {org.event_count} {pluralizePl(org.event_count, ["event", "eventy", "eventów"])}
+              </li>
+              {org.billing_email && org.billing_email !== org.owner_email && (
+                <li>faktury: {org.billing_email}</li>
+              )}
+            </ul>
+          </div>
         </div>
-        {org.suspension && <Badge variant="destructive">Konto zawieszone</Badge>}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Efektywny plan</CardTitle>
-            <CardDescription>Override → subskrypcja Stripe → Free.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4 text-sm">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <PlatformCard icon={CreditCard} title="Efektywny plan" description="Override → subskrypcja Stripe → Free.">
+          <div className="flex flex-col gap-4 text-sm">
             <PlanBadge plan={org.effective} />
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-3">
               <dt className="text-muted-foreground">Subskrypcja Stripe</dt>
               <dd>
                 {org.subscription
@@ -99,17 +118,14 @@ export default async function PlatformOrganizationPage({
                 </>
               )}
             </dl>
-          </CardContent>
-        </Card>
+          </div>
+        </PlatformCard>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{override ? "Zmień override" : "Nadaj override"}</CardTitle>
-            <CardDescription>
-              Grandfathering / comp / trial. Obowiązuje wyższy z planów: ręczny albo z subskrypcji Stripe (ręczny nie obniża opłaconego); webhook go nie nadpisuje.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+        <PlatformCard
+          icon={SlidersHorizontal}
+          title={override ? "Zmień override" : "Nadaj override"}
+          description="Grandfathering / comp / trial. Obowiązuje wyższy z planów: ręczny albo z subskrypcji Stripe (ręczny nie obniża opłaconego); webhook go nie nadpisuje."
+        >
             <PlatformActionForm
               // Remount po zmianie override'u — pola pokazują aktualny stan, nie poprzedni wybór.
               key={override?.updated_at ?? "no-override"}
@@ -122,7 +138,7 @@ export default async function PlatformOrganizationPage({
                   id="plan_key"
                   name="plan_key"
                   defaultValue={override?.plan_key ?? ""}
-                  className="h-9 rounded-md border bg-background px-3 text-sm"
+                  className="h-9 rounded-md border bg-background px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   <option value="">— bez zmiany planu (tylko prowizja) —</option>
                   {plans.map((p) => (
@@ -168,26 +184,24 @@ export default async function PlatformOrganizationPage({
             </PlatformActionForm>
 
             {override && (
-              <PlatformActionForm
-                action={removePlanOverride.bind(null, org.id)}
-                submitLabel="Zdejmij override"
-                variant="outline"
-                confirm="Zdjąć override? Organizacja wróci pod subskrypcję Stripe / Free."
-              />
+              <div className="border-t pt-4">
+                <PlatformActionForm
+                  action={removePlanOverride.bind(null, org.id)}
+                  submitLabel="Zdejmij override"
+                  variant="outline"
+                  confirm="Zdjąć override? Organizacja wróci pod subskrypcję Stripe / Free."
+                />
+              </div>
             )}
-          </CardContent>
-        </Card>
+        </PlatformCard>
       </div>
 
-      <Card className="border-destructive/40">
-        <CardHeader>
-          <CardTitle className="text-destructive">Zawieszenie konta</CardTitle>
-          <CardDescription>
-            Zawieszony organizator nie może korzystać z panelu, a jego eventy znikają z publicznego
-            dostępu. Dane zostają.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <PlatformCard
+        icon={ShieldAlert}
+        tone="danger"
+        title="Zawieszenie konta"
+        description="Zawieszony organizator nie może korzystać z panelu, a jego eventy znikają z publicznego dostępu. Dane zostają."
+      >
           {org.suspension ? (
             <div className="flex flex-col gap-3 text-sm">
               <p>
@@ -210,11 +224,12 @@ export default async function PlatformOrganizationPage({
               <Input name="reason" placeholder="Powód zawieszenia" required maxLength={500} />
             </PlatformActionForm>
           )}
-        </CardContent>
-      </Card>
+      </PlatformCard>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Eventy</h2>
+        <h2 className="text-lg font-semibold">
+          Eventy <span className="font-normal text-muted-foreground">({events.length})</span>
+        </h2>
         <PlatformEventTable events={events} showOrganization={false} />
       </section>
     </>

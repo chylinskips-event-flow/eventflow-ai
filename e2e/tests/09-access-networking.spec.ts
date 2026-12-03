@@ -146,7 +146,7 @@ test("lista uczestników: widoczne profile bez ukrytych i bez adresów e-mail", 
 
   const page = await participantPage(browser, slug, viewer);
   await page.goto(`/e/${slug}/attendees`);
-  await expect(page.getByRole("heading", { name: new RegExp(`Uczestnicy – ${events.open.name}`) })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Uczestnicy", exact: true })).toBeVisible();
 
   // Własna karta z oznaczeniem, widoczny uczestnik z rolą i przyciskiem kontaktu.
   await expect(attendeeCard(page, viewer).getByText("Mój profil")).toBeVisible();
@@ -237,6 +237,25 @@ test("prośba o kontakt A → B, akceptacja przez B, obie strony widzą e-mail",
   await expect(pageA.getByRole("heading", { name: "Twoje kontakty" })).toBeVisible();
   await expect(pageA.getByRole("link", { name: b.email })).toHaveAttribute("href", `mailto:${b.email}`);
   await expect(pageA.getByRole("heading", { name: "Wysłane prośby" })).toHaveCount(0);
+
+  // Przypomnienie o kontakcie: „Do odezwania się”, po oznaczeniu „Odezwano się” (tylko po stronie A).
+  await expect(pageA.getByText("Do odezwania się")).toBeVisible();
+  await expect(pageA.getByText(/kontakt czeka na Twoją wiadomość/)).toBeVisible();
+  await pageA.getByRole("button", { name: "Oznacz jako zrobione" }).click();
+  await expect(pageA.getByText("Odezwano się")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const { data } = await admin()
+        .from("contact_requests")
+        .select("requester_followed_up_at, recipient_followed_up_at")
+        .eq("requester_id", a.id)
+        .eq("recipient_id", b.id)
+        .single();
+      return [Boolean(data?.requester_followed_up_at), Boolean(data?.recipient_followed_up_at)];
+    })
+    .toEqual([true, false]);
+  await pageA.getByRole("button", { name: "Cofnij oznaczenie" }).click();
+  await expect(pageA.getByText("Do odezwania się")).toBeVisible();
   await pageA.goto(`/e/${slug}/attendees`);
   await expect(attendeeCard(pageA, b).getByRole("link", { name: "Kontakt nawiązany" })).toBeVisible();
 
