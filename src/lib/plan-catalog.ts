@@ -147,7 +147,12 @@ export const PLAN_CATALOG: CatalogGroup[] = [
         ready: true,
       },
       { key: "sso", short: "SSO", title: "SSO", description: "Logowanie zespołu przez firmowe konto.", ready: false },
-      { key: "api", short: "API", title: "API", description: "Integracja z systemami organizatora.", ready: false },
+      {
+        key: "api", short: "API",
+        title: "API",
+        description: "Klucze API: odczyt wydarzeń, uczestników, agendy i zamówień oraz dodawanie uczestników z innych systemów.",
+        ready: true,
+      },
       { key: "ai_support", short: "Asystent AI", title: "Wsparcie AI", description: "Asystent AI przy przygotowaniu wydarzenia.", ready: false },
     ],
   },
