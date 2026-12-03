@@ -67,7 +67,7 @@ function emailFor(first: string, last: string) {
 
 /** Karta typu biletu na publicznej stronie wydarzenia. */
 function ticketCard(page: Page, name: string) {
-  return page.locator("div.rounded-xl.p-5.shadow-sm").filter({ has: page.getByText(name, { exact: true }) });
+  return page.locator('[data-slot="ticket-card"]').filter({ has: page.getByText(name, { exact: true }) });
 }
 
 async function addAttendee(

@@ -1135,6 +1135,16 @@ function AccentColorField({
     return () => form.removeEventListener("reset", onReset);
   }, [formId, onColorChange]);
 
+  // Kolor wybrany przed hydratacją (wolne łącze, ciężka strona z podglądem) nie wywołał
+  // onChange — po podpięciu Reacta przejmujemy wartość z pola, żeby podpowiedź i podgląd
+  // nie pokazywały starego koloru.
+  useEffect(() => {
+    const value = inputRef.current?.value.toLowerCase();
+    if (value && value !== color) onColorChange(value);
+    // Tylko raz, po zamontowaniu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function setFieldColor(hex: string) {
     if (!inputRef.current) return;
     inputRef.current.value = hex;

@@ -155,7 +155,8 @@ export function ProjectorView({ state }: { state: MixerLiveState }) {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold uppercase tracking-widest text-[var(--proj-text)]">
-                Business Mixer{state.eventName ? ` · ${state.eventName}` : ""}
+                <span>Business Mixer</span>
+                {state.eventName && <span> · {state.eventName}</span>}
               </p>
               <h1 className="text-3xl leading-tight font-bold text-white lg:text-5xl">{mixerName}</h1>
             </div>

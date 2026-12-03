@@ -174,7 +174,7 @@ test.describe("zalogowany organizator", () => {
     await p.goto(`/g/${token}`);
     await expect(p.getByRole("heading", { name: need("eventName"), level: 1 })).toBeVisible();
     await expect(p.getByText(`Fotograf: ${PHOTOGRAPHER}`)).toBeVisible();
-    await expect(p.getByText(/Limit tego linku: 5 zdjęć\./)).toBeVisible();
+    await expect(p.getByText(/Limit tego linku: 5 zdjęć/)).toBeVisible();
 
     // Pole działa dopiero po hydratacji — wcześniej wybór pliku przepada.
     await expect(p.locator('#photo-uploader-input[data-ready="true"]')).toBeEnabled();

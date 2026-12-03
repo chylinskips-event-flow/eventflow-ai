@@ -45,7 +45,6 @@ import { computeLevel, computeNextLevelThreshold, LEVEL_LABELS } from "@/lib/gam
 import { formatDate, formatDateTimeRange, formatLastSeats, pluralizePl } from "@/lib/format";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { AgendaSessionList } from "./agenda/agenda-session-list";
@@ -737,6 +736,7 @@ export default async function ParticipantEventPage({
                 return (
                   <div
                     key={tt.id}
+                    data-slot="ticket-card"
                     className={`flex flex-col rounded-2xl border bg-background p-6 shadow-sm ${
                       soldOut || !sellable ? "opacity-60" : ""
                     }`}
