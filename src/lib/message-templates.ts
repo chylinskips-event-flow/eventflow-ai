@@ -6,6 +6,7 @@ import {
   emailParagraphs,
   emailQrBlock,
   renderEmail,
+  type EmailLogo,
   type EmailTheme,
 } from "@/lib/email/layout";
 
@@ -112,6 +113,7 @@ export function buildStructuredHtml(
   main: string | null,
   footer: string | null,
   theme: EmailTheme = DEFAULT_EMAIL_THEME,
+  logo: EmailLogo | null = null,
 ): string {
   if (type.startsWith("welcome_")) {
     return main ?? "";
@@ -122,7 +124,7 @@ export function buildStructuredHtml(
   const headingHtml = heading ? escapeHtml(heading) : null;
   const mainHtml = emailParagraphs(main);
 
-  const frame = { title: "{nazwa_eventu}", eyebrow: EYEBROW[type] ?? null, heading: headingHtml, theme };
+  const frame = { title: "{nazwa_eventu}", eyebrow: EYEBROW[type] ?? null, heading: headingHtml, theme, logo };
 
   if (HAS_QR.has(type)) {
     return renderEmail({
@@ -190,6 +192,8 @@ export async function getTemplate(
   type: MessageTemplateType,
   /** Motyw maila (kolor wydarzenia) dla treści w trybie strukturalnym. */
   theme?: EmailTheme,
+  /** Logo wydarzenia w nagłówku (treść strukturalna). */
+  logo?: EmailLogo | null,
 ): Promise<MessageTemplate> {
   const supabase = createAdminClient();
   const { data } = await supabase
@@ -208,6 +212,7 @@ export async function getTemplate(
             data.body_main as string | null,
             data.body_footer as string | null,
             theme,
+            logo,
           )
         : (data.body as string);
     return {
@@ -223,7 +228,7 @@ export async function getTemplate(
   const def = DEFAULT_TEMPLATES[type];
   return {
     subject: def.subject,
-    body: buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme),
+    body: buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme, logo),
     body_mode: "structured",
     body_heading: def.body_heading,
     body_main: def.body_main,

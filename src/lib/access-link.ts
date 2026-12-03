@@ -71,6 +71,7 @@ export async function requestAccessLinkForEmail(params: {
           eventSlug: event.slug,
           eventTimezone: event.timezone,
           eventPrimaryColor: event.primary_color,
+          eventLogoUrl: event.logo_url,
           attendees,
           origin,
         }),

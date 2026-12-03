@@ -47,7 +47,7 @@ function revalidate(eventId: string, partnerId: string) {
  * Błąd wysyłki nie cofa decyzji (jak w zaproszeniach).
  */
 async function notifyIfReviewed(
-  ctx: { event: { name: string }; partner: { id: string; name: string } },
+  ctx: { event: { name: string; logo_url?: string | null }; partner: { id: string; name: string } },
 ): Promise<string | null> {
   const request = await getBoothRequest(ctx.partner.id);
   if (!request || request.items.length === 0 || request.items.some((i) => i.status === "pending")) return null;
@@ -64,7 +64,7 @@ async function notifyIfReviewed(
   const panelUrl = `${getOrigin(await headers())}/partner/${ctx.partner.id}?tab=stoisko`;
   const results = await Promise.allSettled(
     recipients.map((to) =>
-      sendBoothDecisionEmail({ to, partnerName: ctx.partner.name, eventName: ctx.event.name, items: request.items, panelUrl }),
+      sendBoothDecisionEmail({ to, partnerName: ctx.partner.name, eventName: ctx.event.name, items: request.items, panelUrl, eventLogoUrl: ctx.event.logo_url }),
     ),
   );
   const failed = results.filter((r) => r.status === "rejected");

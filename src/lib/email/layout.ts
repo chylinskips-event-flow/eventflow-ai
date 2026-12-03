@@ -24,6 +24,20 @@ export type EmailTheme = {
   link: string;
 };
 
+/** Pole na logo w nagłówku (px); obraz renderujemy w 2× dla ekranów o dużej gęstości. */
+export const LOGO_BOX = { width: 180, height: 44 } as const;
+
+/** Logo wydarzenia w nagłówku. `src` to cid: załącznika (mail) albo adres pliku (podgląd w panelu). */
+export type EmailLogo = {
+  src: string;
+  width?: number;
+  height: number;
+  /** Zwykły tekst — escapowany przy renderowaniu. */
+  alt: string;
+  /** Jasne logo na przezroczystym tle — nie kładziemy go na białej plakietce. */
+  light?: boolean;
+};
+
 export const DEFAULT_EMAIL_THEME: EmailTheme = { accent: EMAIL_INDIGO, onAccent: "#ffffff", link: EMAIL_INDIGO };
 
 /** Motyw maila z koloru wydarzenia; brak koloru, kolor domyślny albo niepoprawny = indigo Eventro. */
@@ -165,6 +179,25 @@ export function emailSmallPrint(html: string): string {
 }
 
 /**
+ * Logo nad nazwą wydarzenia, na białej plakietce (czytelne na każdym kolorze paska).
+ * Jasne, przezroczyste logo idzie bez plakietki na ciemny pasek, a na jasnym pasku
+ * na ciemną plakietkę.
+ */
+function emailLogoBlock(logo: EmailLogo, theme: EmailTheme): string {
+  const tile = !logo.light ? "#ffffff" : theme.onAccent === "#ffffff" ? null : "#111827";
+  const size = `${logo.width ? `width="${logo.width}" ` : ""}height="${logo.height}"`;
+  const css = `display: block; ${logo.width ? `width: ${logo.width}px; ` : ""}height: ${logo.height}px; border: 0; ${FONT} font-size: 14px; font-weight: bold; color: ${tile === "#ffffff" ? "#111827" : "#ffffff"};`;
+  const img = `<img src="${escapeHtml(logo.src)}" alt="${escapeHtml(logo.alt)}" ${size} style="${css}" />`;
+  const cell = tile
+    ? `<td bgcolor="${tile}" style="padding: 8px 12px; background: ${tile}; border-radius: 10px;">${img}</td>`
+    : `<td style="padding: 0;">${img}</td>`;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px;">
+              <tr>${cell}</tr>
+            </table>
+            `;
+}
+
+/**
  * Szkielet maila. `title`, `eyebrow`, `heading` i `contentHtml` muszą być już bezpieczne dla HTML
  * (escapowane albo zmienne szablonu typu {nazwa_eventu}, podstawiane później z escapowaniem).
  */
@@ -178,6 +211,7 @@ export function renderEmail(params: {
   theme?: EmailTheme;
   /** Tekst podglądu w skrzynce (ukryty w treści). */
   preheader?: string | null;
+  logo?: EmailLogo | null;
 }): string {
   const theme = params.theme ?? DEFAULT_EMAIL_THEME;
   const eyebrow = params.eyebrow
@@ -187,6 +221,7 @@ export function renderEmail(params: {
   const heading = params.heading
     ? `<h1 style="${FONT} margin: 0 0 16px; font-size: 24px; line-height: 30px; color: #111827;">${params.heading}</h1>\n      `
     : "";
+  const logo = params.logo ? emailLogoBlock(params.logo, theme) : "";
   const preheader = params.preheader
     ? `<div style="display: none; max-height: 0; overflow: hidden; mso-hide: all;">${params.preheader}</div>\n`
     : "";
@@ -205,7 +240,7 @@ ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing=
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 580px; background: #ffffff; border: 1px solid ${BORDER}; border-radius: 16px; overflow: hidden;">
         <tr>
           <td bgcolor="${theme.accent}" style="background: ${theme.accent}; padding: 24px 32px;">
-            ${eyebrow}<p style="${FONT} margin: 0; font-size: 20px; line-height: 26px; font-weight: bold; color: ${theme.onAccent};">${params.title}</p>
+            ${logo}${eyebrow}<p style="${FONT} margin: 0; font-size: 20px; line-height: 26px; font-weight: bold; color: ${theme.onAccent};">${params.title}</p>
           </td>
         </tr>
         <tr>

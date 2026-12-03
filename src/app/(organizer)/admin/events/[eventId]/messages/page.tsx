@@ -8,7 +8,7 @@ import {
   type MessageTemplateType,
 } from "@/lib/message-templates";
 import { createClient } from "@/lib/supabase/server";
-import { emailTheme } from "@/lib/email/layout";
+import { LOGO_BOX, emailTheme } from "@/lib/email/layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TemplateFormDialog } from "./template-form-dialog";
@@ -59,6 +59,8 @@ export default async function MessagesPage({
     .eq("event_id", eventId);
 
   const theme = emailTheme(event.primary_color);
+  // Podgląd w panelu: logo z publicznego adresu (w mailu idzie jako załącznik inline).
+  const logo = event.logo_url ? { src: event.logo_url, height: LOGO_BOX.height, alt: event.name } : null;
 
   const customMap = new Map<string, TemplateRow>(
     (rows ?? []).map((r) => [
@@ -100,7 +102,7 @@ export default async function MessagesPage({
                 const currentBodyMain = custom?.body_main ?? def.body_main;
                 const currentBodyFooter = custom?.body_footer ?? def.body_footer;
                 const currentBody =
-                  custom?.body ?? buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme);
+                  custom?.body ?? buildStructuredHtml(type, def.body_heading, def.body_main, def.body_footer, theme, logo);
 
                 return (
                   <li

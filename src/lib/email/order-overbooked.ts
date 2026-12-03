@@ -1,5 +1,6 @@
 import { sendAppEmail } from "@/lib/email/send";
-import { emailDetails, emailNotice, emailText, escapeHtml, renderEmail } from "@/lib/email/layout";
+import { emailDetails, emailNotice, emailText, escapeHtml, renderEmail, type EmailLogo } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 import { formatPrice } from "@/lib/tickets";
 
 // Do organizatora: płatność potwierdzona po wygaśnięciu rezerwacji, a pula była już wyczerpana,
@@ -16,9 +17,11 @@ export type OverbookedOrderInfo = {
   p24OrderId: string;
   /** Przyczyna: wyczerpana pula biletów (domyślnie) albo limit uczestników z planu. */
   reason?: "pool" | "attendee_limit";
+  /** Logo wydarzenia (publiczny adres pliku). */
+  eventLogoUrl?: string | null;
 };
 
-export function buildOrderOverbookedEmail(info: OverbookedOrderInfo): { subject: string; html: string } {
+export function buildOrderOverbookedEmail(info: OverbookedOrderInfo, logo: EmailLogo | null = null): { subject: string; html: string } {
   const e = (v: string) => escapeHtml(v);
   const cause =
     info.reason === "attendee_limit"
@@ -31,6 +34,7 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo): { subject:
   const html = renderEmail({
     title: e(info.eventName),
     eyebrow: "Płatności",
+    logo,
     heading: "Płatność bez wolnego miejsca",
     contentHtml: [
       emailText(`Przelewy24 potwierdziły płatność za bilet, ale ${cause}.`),
@@ -48,6 +52,7 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo): { subject:
 }
 
 export async function sendOrderOverbookedEmail(to: string, info: OverbookedOrderInfo) {
-  const { subject, html } = buildOrderOverbookedEmail(info);
-  await sendAppEmail({ to, subject, html });
+  const brand = await loadEmailLogo(info.eventLogoUrl, info.eventName);
+  const { subject, html } = buildOrderOverbookedEmail(info, brand?.logo);
+  await sendAppEmail({ to, subject, html, attachments: logoAttachments(brand) });
 }

@@ -9,7 +9,9 @@ import {
   emailTheme,
   escapeHtml,
   renderEmail,
+  type EmailLogo,
 } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 
 export function buildAttendeeAccessUrl(slug: string, qrCodeToken: string, origin: string): string {
   return `${buildEventApexUrl(slug, origin)}/a/${qrCodeToken}`;
@@ -35,6 +37,7 @@ export function buildAttendeeAccessLinkEmail(params: {
   entries: AccessLinkEntry[];
   /** Kolor wydarzenia (primary_color) — akcent maila. */
   accentColor?: string | null;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const event = escapeHtml(params.eventName);
   const theme = emailTheme(params.accentColor);
@@ -83,6 +86,7 @@ export function buildAttendeeAccessLinkEmail(params: {
     eyebrow: "Link do panelu uczestnika",
     heading,
     theme,
+    logo: params.logo,
     contentHtml: [...content, emailSmallPrint(note)].join("\n      "),
   });
 
@@ -96,6 +100,7 @@ export async function sendAttendeeAccessLinkEmail(params: {
   eventSlug: string;
   eventTimezone?: string | null;
   eventPrimaryColor?: string | null;
+  eventLogoUrl?: string | null;
   attendees: {
     first_name: string | null;
     last_name: string | null;
@@ -104,9 +109,11 @@ export async function sendAttendeeAccessLinkEmail(params: {
   }[];
   origin: string;
 }) {
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
   const { subject, html } = buildAttendeeAccessLinkEmail({
     eventName: params.eventName,
     accentColor: params.eventPrimaryColor,
+    logo: brand?.logo,
     entries: params.attendees.map((a) => ({
       firstName: a.first_name,
       lastName: a.last_name,
@@ -114,5 +121,5 @@ export async function sendAttendeeAccessLinkEmail(params: {
       accessUrl: buildAttendeeAccessUrl(params.eventSlug, a.qr_code_token, params.origin),
     })),
   });
-  await sendAppEmail({ to: params.to, subject, html });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }

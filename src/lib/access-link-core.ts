@@ -37,6 +37,7 @@ export type AccessLinkEvent = {
   status: string;
   timezone?: string | null;
   primary_color?: string | null;
+  logo_url?: string | null;
 };
 export type AccessLinkAttendee = {
   first_name: string | null;

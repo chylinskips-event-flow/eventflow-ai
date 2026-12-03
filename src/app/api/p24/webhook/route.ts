@@ -193,6 +193,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       if (to) {
         await sendOrderOverbookedEmail(to, {
           eventName: event.name,
+          eventLogoUrl: event.logo_url,
           buyerName: order.buyer_name,
           buyerEmail: order.buyer_email,
           amount: order.total_amount,

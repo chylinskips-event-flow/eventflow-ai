@@ -1,6 +1,7 @@
 import type { FollowupContact } from "@/lib/contact-requests";
 import { sendAppEmail } from "@/lib/email/send";
-import { emailList, emailText, emailTheme, escapeHtml, renderEmail, type EmailTheme } from "@/lib/email/layout";
+import { emailList, emailText, emailTheme, escapeHtml, renderEmail, type EmailLogo, type EmailTheme } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 
 function contactRow(contact: FollowupContact, theme: EmailTheme): string {
   const name = [contact.first_name, contact.last_name].filter(Boolean).join(" ") || "Uczestnik";
@@ -26,6 +27,7 @@ export function buildPostEventFollowupEmail(params: {
   eventName: string;
   contacts: FollowupContact[];
   primaryColor?: string | null;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const theme = emailTheme(params.primaryColor);
   const event = escapeHtml(params.eventName);
@@ -34,6 +36,7 @@ export function buildPostEventFollowupEmail(params: {
     eyebrow: "Twoje kontakty z wydarzenia",
     heading: params.firstName ? `Cześć, ${escapeHtml(params.firstName)}!` : "Cześć!",
     theme,
+    logo: params.logo,
     contentHtml: [
       emailText(
         `Dziękujemy za udział w wydarzeniu <strong>${event}</strong>! Oto kontakty wymienione podczas wydarzenia — napisz do tych osób, póki rozmowy są świeże.`,
@@ -60,7 +63,9 @@ export async function sendPostEventFollowupEmail(params: {
   eventName: string;
   contacts: FollowupContact[];
   primaryColor?: string | null;
+  logoUrl?: string | null;
 }) {
-  const { subject, html } = buildPostEventFollowupEmail(params);
-  await sendAppEmail({ to: params.to, subject, html });
+  const brand = await loadEmailLogo(params.logoUrl, params.eventName);
+  const { subject, html } = buildPostEventFollowupEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }

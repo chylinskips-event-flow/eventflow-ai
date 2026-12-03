@@ -18,6 +18,7 @@ export type PartnerPortalEvent = {
   status: string;
   timezone: string | null;
   starts_at: string | null;
+  logo_url?: string | null;
 };
 
 export type PartnerAccessRow = {
@@ -38,7 +39,7 @@ const ACCESS_COLUMNS =
   "id, partner_id, event_id, email, invite_token, invite_expires_at, invited_at, user_id, accepted_at, last_seen_at, revoked_at";
 // Jawne FK — partner_access ma relacje i do partners, i do events (bez hintów ryzyko PGRST201).
 const EVENT_EMBED =
-  "events!partner_access_event_id_fkey(id, organization_id, name, slug, status, timezone, starts_at, deleted_at)";
+  "events!partner_access_event_id_fkey(id, organization_id, name, slug, status, timezone, starts_at, logo_url, deleted_at)";
 const PARTNER_EMBED = "partners!partner_access_partner_id_fkey(id, name, logo_url, tier)";
 
 /** Zalogowany użytkownik (Supabase Auth) albo null. */

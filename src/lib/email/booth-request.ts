@@ -10,7 +10,9 @@ import {
   escapeHtml,
   renderEmail,
   type EmailBadgeTone,
+  type EmailLogo,
 } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 import {
   ITEM_STATUS,
   OTHER_NEEDS_LABEL,
@@ -53,6 +55,7 @@ export function buildBoothRequestSubmittedEmail(params: {
   pendingItems: RequestItem[];
   lateChange: boolean;
   reviewUrl: string;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const partner = escapeHtml(params.partnerName);
   const event = escapeHtml(params.eventName);
@@ -60,6 +63,7 @@ export function buildBoothRequestSubmittedEmail(params: {
   const html = renderEmail({
     title: event,
     eyebrow: "Zapotrzebowanie na stoisko",
+    logo: params.logo,
     heading: `Zapotrzebowanie na stoisko — ${partner}`,
     contentHtml: [
       emailText(`Partner <strong>${partner}</strong> wysłał do akceptacji zapotrzebowanie na stoisko (${event}).`),
@@ -76,9 +80,12 @@ export function buildBoothRequestSubmittedEmail(params: {
   return { subject: `Zapotrzebowanie na stoisko do akceptacji — ${params.partnerName}`, html };
 }
 
-export async function sendBoothRequestSubmittedEmail(params: Parameters<typeof buildBoothRequestSubmittedEmail>[0] & { to: string }) {
-  const { subject, html } = buildBoothRequestSubmittedEmail(params);
-  await sendAppEmail({ to: params.to, subject, html });
+export async function sendBoothRequestSubmittedEmail(
+  params: Parameters<typeof buildBoothRequestSubmittedEmail>[0] & { to: string; eventLogoUrl?: string | null },
+) {
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
+  const { subject, html } = buildBoothRequestSubmittedEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }
 
 /** Do partnera: organizator rozpatrzył wszystkie pozycje — decyzje z uwagami. */
@@ -87,6 +94,7 @@ export function buildBoothDecisionEmail(params: {
   eventName: string;
   items: RequestItem[];
   panelUrl: string;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const partner = escapeHtml(params.partnerName);
   const event = escapeHtml(params.eventName);
@@ -94,6 +102,7 @@ export function buildBoothDecisionEmail(params: {
   const html = renderEmail({
     title: event,
     eyebrow: "Zapotrzebowanie na stoisko",
+    logo: params.logo,
     heading: "Decyzja w sprawie zapotrzebowania na stoisko",
     contentHtml: [
       emailText(`Organizator wydarzenia <strong>${event}</strong> rozpatrzył zapotrzebowanie firmy <strong>${partner}</strong>:`),
@@ -105,9 +114,12 @@ export function buildBoothDecisionEmail(params: {
   return { subject: `Zapotrzebowanie na stoisko rozpatrzone — ${params.eventName}`, html };
 }
 
-export async function sendBoothDecisionEmail(params: Parameters<typeof buildBoothDecisionEmail>[0] & { to: string }) {
-  const { subject, html } = buildBoothDecisionEmail(params);
-  await sendAppEmail({ to: params.to, subject, html });
+export async function sendBoothDecisionEmail(
+  params: Parameters<typeof buildBoothDecisionEmail>[0] & { to: string; eventLogoUrl?: string | null },
+) {
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
+  const { subject, html } = buildBoothDecisionEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }
 
 /** Do partnera: organizator zmienił okna montażu/demontażu — wybrane godziny są poza nimi. */
@@ -117,6 +129,7 @@ export function buildBoothTimesNeedFixEmail(params: {
   setupWindows: TimeWindow[];
   teardownWindows: TimeWindow[];
   panelUrl: string;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const partner = escapeHtml(params.partnerName);
   const event = escapeHtml(params.eventName);
@@ -126,6 +139,7 @@ export function buildBoothTimesNeedFixEmail(params: {
   const html = renderEmail({
     title: event,
     eyebrow: "Zapotrzebowanie na stoisko",
+    logo: params.logo,
     heading: "Popraw godziny montażu / demontażu",
     contentHtml: [
       emailText(
@@ -142,7 +156,10 @@ export function buildBoothTimesNeedFixEmail(params: {
   return { subject: `Popraw godziny montażu — ${params.eventName}`, html };
 }
 
-export async function sendBoothTimesNeedFixEmail(params: Parameters<typeof buildBoothTimesNeedFixEmail>[0] & { to: string }) {
-  const { subject, html } = buildBoothTimesNeedFixEmail(params);
-  await sendAppEmail({ to: params.to, subject, html });
+export async function sendBoothTimesNeedFixEmail(
+  params: Parameters<typeof buildBoothTimesNeedFixEmail>[0] & { to: string; eventLogoUrl?: string | null },
+) {
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
+  const { subject, html } = buildBoothTimesNeedFixEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }

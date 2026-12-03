@@ -1,12 +1,14 @@
 import { BRAND_NAME } from "@/lib/brand";
 import { sendAppEmail } from "@/lib/email/send";
-import { emailButton, emailFallbackLink, emailSmallPrint, emailText, escapeHtml, renderEmail } from "@/lib/email/layout";
+import { emailButton, emailFallbackLink, emailSmallPrint, emailText, escapeHtml, renderEmail, type EmailLogo } from "@/lib/email/layout";
+import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 
 /** Zaproszenie do panelu partnera — link prowadzi na stronę zaproszenia (logowanie magic link). */
 export function buildPartnerInviteEmail(params: {
   partnerName: string;
   eventName: string;
   inviteUrl: string;
+  logo?: EmailLogo | null;
 }): { subject: string; html: string } {
   const partner = escapeHtml(params.partnerName);
   const event = escapeHtml(params.eventName);
@@ -15,6 +17,7 @@ export function buildPartnerInviteEmail(params: {
     title: event,
     eyebrow: "Zaproszenie do panelu partnera",
     heading: "Zaproszenie do panelu partnera",
+    logo: params.logo,
     contentHtml: [
       emailText(
         `Organizator wydarzenia <strong>${event}</strong> zaprasza firmę <strong>${partner}</strong> do panelu partnera w ${BRAND_NAME}.`,
@@ -37,7 +40,9 @@ export async function sendPartnerInviteEmail(params: {
   partnerName: string;
   eventName: string;
   inviteUrl: string;
+  eventLogoUrl?: string | null;
 }) {
-  const { subject, html } = buildPartnerInviteEmail(params);
-  await sendAppEmail({ to: params.to, subject, html });
+  const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
+  const { subject, html } = buildPartnerInviteEmail({ ...params, logo: brand?.logo });
+  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
 }

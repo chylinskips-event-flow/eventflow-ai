@@ -126,4 +126,19 @@ describe("mail potwierdzenia rejestracji", () => {
     expect(mail.html).toContain('src="cid:qr-code"');
     expect(mail.attachments?.[0].contentId).toBe("qr-code");
   });
+
+  it("logo wydarzenia: drugi załącznik inline i obraz w nagłówku", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://proj.supabase.co");
+    const { default: sharp } = await import("sharp");
+    const png = await sharp({ create: { width: 300, height: 100, channels: 3, background: "#123456" } }).png().toBuffer();
+    vi.stubGlobal("fetch", async () => new Response(new Uint8Array(png)));
+    const mail = await send({
+      event: { ...(event as object), logo_url: "https://proj.supabase.co/storage/v1/object/public/event-logos/ev1/logo.png" },
+    });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    expect(mail.attachments?.map((a) => a.contentId)).toEqual(["qr-code", "event-logo"]);
+    expect(mail.html).toContain('src="cid:event-logo"');
+    expect(mail.html).toContain('alt="Next Stop Łódź"');
+  });
 });

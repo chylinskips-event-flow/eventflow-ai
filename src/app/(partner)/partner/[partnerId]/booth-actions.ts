@@ -222,6 +222,7 @@ export async function submitBoothRequest(
         to,
         partnerName: ctx.partner.name,
         eventName: ctx.event.name,
+        eventLogoUrl: ctx.event.logo_url,
         pendingItems: saved.items.filter((i) => i.status === "pending"),
         lateChange: late,
         reviewUrl: `${getOrigin(await headers())}/admin/events/${ctx.event.id}/partners/${partnerId}#stoisko`,
