@@ -51,8 +51,8 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo, logo: Email
   return { subject: `Płatność bez wolnego miejsca — ${info.eventName}`, html };
 }
 
-export async function sendOrderOverbookedEmail(to: string, info: OverbookedOrderInfo) {
+export async function sendOrderOverbookedEmail(to: string, info: OverbookedOrderInfo, eventId?: string | null) {
   const brand = await loadEmailLogo(info.eventLogoUrl, info.eventName);
   const { subject, html } = buildOrderOverbookedEmail(info, brand?.logo);
-  await sendAppEmail({ to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to, subject, html, eventId, attachments: logoAttachments(brand) });
 }

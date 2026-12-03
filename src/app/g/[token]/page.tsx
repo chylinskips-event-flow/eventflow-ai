@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Camera, Clock, Images, Link2Off, UserRound } from "lucide-react";
-import { Logo } from "@/components/logo";
+import { EventBrandMark } from "@/components/event-brand-mark";
+import { hidesPlatformBranding, pageTitle } from "@/lib/platform-branding";
 import { StatusScreen } from "@/components/status-screen";
 import { resolveUploadLink } from "@/lib/gallery";
 import { formatDateTime } from "@/lib/format";
@@ -18,8 +19,9 @@ type Props = { params: Promise<{ token: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   const ctx = await resolveUploadLink(token);
+  const hidden = ctx ? await hidesPlatformBranding(ctx.event.organization_id) : false;
   return {
-    title: ctx ? `${ctx.event.name} — wgrywanie zdjęć` : "Wgrywanie zdjęć",
+    title: pageTitle(ctx ? `${ctx.event.name} — wgrywanie zdjęć` : "Wgrywanie zdjęć", hidden),
     robots: { index: false, follow: false },
   };
 }
@@ -37,6 +39,7 @@ export default async function PhotographerPage({ params }: Props) {
   }
 
   const { link, event } = ctx;
+  const hidePlatform = await hidesPlatformBranding(event.organization_id);
   const expires = formatDateTime(link.expires_at, null);
 
   const limit = link.max_photos
@@ -54,7 +57,7 @@ export default async function PhotographerPage({ params }: Props) {
         }}
       />
       <div className="mx-auto flex w-full max-w-lg flex-col gap-6">
-        <Logo variant="adaptive" />
+        <EventBrandMark hidePlatform={hidePlatform} event={event} />
         <section className="flex flex-col gap-5 rounded-3xl border bg-card p-5 shadow-lg shadow-black/5 sm:p-7">
           <div className="flex items-start gap-4">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">

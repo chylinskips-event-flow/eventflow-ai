@@ -101,6 +101,7 @@ export async function sendAttendeeAccessLinkEmail(params: {
   eventTimezone?: string | null;
   eventPrimaryColor?: string | null;
   eventLogoUrl?: string | null;
+  eventId?: string | null;
   attendees: {
     first_name: string | null;
     last_name: string | null;
@@ -121,5 +122,5 @@ export async function sendAttendeeAccessLinkEmail(params: {
       accessUrl: buildAttendeeAccessUrl(params.eventSlug, a.qr_code_token, params.origin),
     })),
   });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }

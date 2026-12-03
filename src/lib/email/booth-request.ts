@@ -81,11 +81,11 @@ export function buildBoothRequestSubmittedEmail(params: {
 }
 
 export async function sendBoothRequestSubmittedEmail(
-  params: Parameters<typeof buildBoothRequestSubmittedEmail>[0] & { to: string; eventLogoUrl?: string | null },
+  params: Parameters<typeof buildBoothRequestSubmittedEmail>[0] & { to: string; eventLogoUrl?: string | null; eventId?: string | null },
 ) {
   const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
   const { subject, html } = buildBoothRequestSubmittedEmail({ ...params, logo: brand?.logo });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }
 
 /** Do partnera: organizator rozpatrzył wszystkie pozycje — decyzje z uwagami. */
@@ -115,11 +115,11 @@ export function buildBoothDecisionEmail(params: {
 }
 
 export async function sendBoothDecisionEmail(
-  params: Parameters<typeof buildBoothDecisionEmail>[0] & { to: string; eventLogoUrl?: string | null },
+  params: Parameters<typeof buildBoothDecisionEmail>[0] & { to: string; eventLogoUrl?: string | null; eventId?: string | null },
 ) {
   const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
   const { subject, html } = buildBoothDecisionEmail({ ...params, logo: brand?.logo });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }
 
 /** Do partnera: organizator zmienił okna montażu/demontażu — wybrane godziny są poza nimi. */
@@ -157,9 +157,9 @@ export function buildBoothTimesNeedFixEmail(params: {
 }
 
 export async function sendBoothTimesNeedFixEmail(
-  params: Parameters<typeof buildBoothTimesNeedFixEmail>[0] & { to: string; eventLogoUrl?: string | null },
+  params: Parameters<typeof buildBoothTimesNeedFixEmail>[0] & { to: string; eventLogoUrl?: string | null; eventId?: string | null },
 ) {
   const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
   const { subject, html } = buildBoothTimesNeedFixEmail({ ...params, logo: brand?.logo });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }

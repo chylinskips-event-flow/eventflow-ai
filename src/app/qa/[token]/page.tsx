@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { hidesPlatformBranding, pageTitle } from "@/lib/platform-branding";
 import QRCode from "qrcode";
 import { getQaProjectorState } from "@/lib/engagement";
 import { getOrigin } from "@/lib/request-origin";
@@ -15,8 +16,9 @@ type Props = { params: Promise<{ token: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   const state = await getQaProjectorState(token);
+  const hidden = state ? await hidesPlatformBranding(state.organizationId) : false;
   return {
-    title: state ? `${state.sessionTitle} — Q&A` : "Q&A",
+    title: pageTitle(state ? `${state.sessionTitle} — Q&A` : "Q&A", hidden),
     robots: { index: false, follow: false },
   };
 }

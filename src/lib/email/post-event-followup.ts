@@ -64,8 +64,9 @@ export async function sendPostEventFollowupEmail(params: {
   contacts: FollowupContact[];
   primaryColor?: string | null;
   logoUrl?: string | null;
+  eventId?: string | null;
 }) {
   const brand = await loadEmailLogo(params.logoUrl, params.eventName);
   const { subject, html } = buildPostEventFollowupEmail({ ...params, logo: brand?.logo });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }

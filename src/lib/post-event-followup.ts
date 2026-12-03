@@ -77,6 +77,7 @@ export async function runPostEventFollowup(now: number = Date.now()): Promise<Fo
           contacts: recipient.contacts,
           primaryColor: event.primary_color,
           logoUrl: event.logo_url,
+          eventId: event.id,
         });
         emailsSent += 1;
       } catch (error) {

@@ -330,3 +330,41 @@ export async function unsuspendEvent(eventId: string): Promise<PlatformActionSta
     if (event) revalidateOrg(event.organization_id);
   }, "Zawieszenie eventu zdjęte.");
 }
+
+const INQUIRY_STATUSES = new Set(["new", "contacted", "closed"]);
+
+/** Status zapytania z /kontakt (nowe → w kontakcie → zamknięte). */
+export async function setInquiryStatus(
+  inquiryId: string,
+  status: string,
+): Promise<PlatformActionState> {
+  const actor = await requireSuperAdmin();
+  if (!UUID.test(inquiryId)) return { status: "error", message: "Nieprawidłowe zapytanie." };
+  if (!INQUIRY_STATUSES.has(status)) return { status: "error", message: "Nieprawidłowy status." };
+
+  const admin = createAdminClient();
+  return withAudit(async () => {
+    const { data: existing } = await admin
+      .from("sales_inquiries")
+      .select("status, company")
+      .eq("id", inquiryId)
+      .maybeSingle();
+    if (!existing) throw new Error("inquiry not found");
+    if (existing.status === status) return;
+    const { error } = await admin
+      .from("sales_inquiries")
+      .update({
+        status,
+        handled_by: status === "new" ? null : actor.userId,
+        handled_at: status === "new" ? null : new Date().toISOString(),
+      })
+      .eq("id", inquiryId);
+    if (error) throw new Error(error.message);
+    await auditLog(actor, "set_inquiry_status", { type: "inquiry", id: inquiryId }, {
+      before: existing.status,
+      after: status,
+      company: existing.company,
+    });
+    revalidatePath("/admin/platform/inquiries");
+  }, "Status zapisany.");
+}

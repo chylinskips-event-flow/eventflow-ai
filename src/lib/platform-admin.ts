@@ -38,7 +38,7 @@ export async function requireSuperAdmin(): Promise<SuperAdmin> {
 /** Zmiana została zapisana, ale wpis audytu — nie. */
 export class AuditLogError extends Error {}
 
-export type AuditTarget = { type: "organization" | "event" | "platform"; id?: string | null };
+export type AuditTarget = { type: "organization" | "event" | "platform" | "inquiry"; id?: string | null };
 
 /**
  * Wpis audytu — wyłącznie serwerowo, po requireSuperAdmin().

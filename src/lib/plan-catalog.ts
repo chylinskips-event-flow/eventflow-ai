@@ -129,7 +129,12 @@ export const PLAN_CATALOG: CatalogGroup[] = [
     title: "Marka i integracje",
     features: [
       { key: "custom_domain", short: "Własna domena", title: "Własna domena", description: "Strona wydarzenia pod domeną organizatora.", ready: false },
-      { key: "white_label", short: "White-label", title: "White-label", description: "Strony i maile bez oznaczeń Eventro.", ready: false },
+      {
+        key: "white_label", short: "White-label",
+        title: "White-label",
+        description: "Uczestnicy i partnerzy widzą tylko Twoją markę: strony wydarzenia, panel partnera i maile bez oznaczeń Eventro.",
+        ready: true,
+      },
       { key: "multi_edition", short: "Serie wydarzeń", title: "Serie i wiele edycji", description: "Cykliczne wydarzenia i kolejne edycje w jednym miejscu.", ready: false },
       { key: "sso", short: "SSO", title: "SSO", description: "Logowanie zespołu przez firmowe konto.", ready: false },
       { key: "api", short: "API", title: "API", description: "Integracja z systemami organizatora.", ready: false },

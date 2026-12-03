@@ -257,6 +257,8 @@ export type MixerLiveState = {
   presentToken: string;
   /** Nazwa i kolor wydarzenia — nagłówek i akcent ekranu rzutnika. */
   eventName: string | null;
+  /** Do white-label (tytuł karty bez „· Eventro”). */
+  organizationId: string;
   primaryColor: string | null;
   activeRound: {
     roundNumber: number;
@@ -379,6 +381,7 @@ export async function getMixerLiveState(
     breakAfterRound: mixer.break_after_round,
     presentToken: mixer.present_token,
     eventName: event.name ?? null,
+    organizationId: event.organization_id,
     primaryColor: event.primary_color ?? null,
     activeRound,
   };

@@ -126,12 +126,28 @@ export default async function PricingPage() {
                 <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {plans.map((plan, index) => (
                     <PlanCard key={plan.key} plan={plan} previous={index > 0 ? plans[index - 1] : null}>
-                      <Button asChild className={`w-full ${planButtonClass(plan.key)}`}>
-                        <Link href={`/start?plan=${encodeURIComponent(plan.key)}`}>
-                          Wybierz {plan.name}
-                          <ArrowRight className="size-4" aria-hidden="true" />
-                        </Link>
-                      </Button>
+                      {plan.key === "enterprise" ? (
+                        <>
+                          <Button asChild className={`w-full ${planButtonClass(plan.key)}`}>
+                            <Link href="/kontakt?pakiet=enterprise">
+                              Porozmawiajmy
+                              <ArrowRight className="size-4" aria-hidden="true" />
+                            </Link>
+                          </Button>
+                          {testMode && (
+                            <Button asChild variant="outline" className="w-full">
+                              <Link href={`/start?plan=${encodeURIComponent(plan.key)}`}>Wypróbuj bezpłatnie</Link>
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <Button asChild className={`w-full ${planButtonClass(plan.key)}`}>
+                          <Link href={`/start?plan=${encodeURIComponent(plan.key)}`}>
+                            Wybierz {plan.name}
+                            <ArrowRight className="size-4" aria-hidden="true" />
+                          </Link>
+                        </Button>
+                      )}
                     </PlanCard>
                   ))}
                 </ul>

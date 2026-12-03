@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
 import { getOrigin } from "@/lib/request-origin";
-import { isBillingEnabled } from "@/lib/entitlements";
+import { hasFeature, isBillingEnabled } from "@/lib/entitlements";
 import {
   createSubscriptionCheckout,
   getOrCreateStripeCustomer,
@@ -178,4 +178,26 @@ export async function clearTestPlan(): Promise<void> {
   }
   revalidatePath("/admin", "layout");
   redirect(`${BILLING_PATH}?selected=pilot`);
+}
+
+/**
+ * White-label: ukrycie / przywrócenie oznaczeń Eventro dla uczestników i partnerów.
+ * Ukrycie wymaga funkcji white_label w pakiecie; przywrócenie działa zawsze.
+ */
+export async function setPlatformBranding(formData: FormData): Promise<void> {
+  const organization = await getOwnOrganization();
+  if (!organization) redirect("/onboarding");
+  const hide = formData.get("hide") === "1";
+  if (hide && !(await hasFeature(organization.id, "white_label"))) fail("white_label_unavailable");
+
+  const { error } = await createAdminClient()
+    .from("organizations")
+    .update({ hide_platform_branding: hide })
+    .eq("id", organization.id);
+  if (error) {
+    console.error("[billing] branding update failed:", error.message);
+    fail("branding_failed");
+  }
+  revalidatePath("/admin", "layout");
+  redirect(`${BILLING_PATH}?branding=${hide ? "hidden" : "shown"}#marka`);
 }

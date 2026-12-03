@@ -46,6 +46,7 @@ export async function sendAttendeeConfirmationEmail(params: {
     to,
     subject,
     html,
+    eventId: event.id,
     attachments: [
       { filename: "kod-qr-wejscie.png", content: qrPngBuffer, contentId: QR_CONTENT_ID },
       ...logoAttachments(brand),
@@ -66,7 +67,7 @@ export async function sendAttendeePendingApprovalEmail(params: {
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
 
-  await sendAppEmail({ to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) });
 }
 
 export async function sendAttendeeRejectedEmail(params: {
@@ -82,5 +83,5 @@ export async function sendAttendeeRejectedEmail(params: {
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
 
-  await sendAppEmail({ to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) });
 }

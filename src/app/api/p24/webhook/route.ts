@@ -201,7 +201,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           sessionId: order.p24_session_id,
           p24OrderId: String(orderId),
           reason: limitReached ? "attendee_limit" : "pool",
-        });
+        }, event.id);
       }
     } catch (err) {
       console.error("P24 webhook: failed to notify organizer:", err);

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { hidesPlatformBranding, pageTitle } from "@/lib/platform-branding";
 import { getModeratorPanelData, resolveModeratorLink } from "@/lib/moderator";
 import { getModeratorSessionEngagement } from "@/lib/engagement";
 import { groupByTier, pickFocusSession } from "@/lib/moderator-core";
@@ -18,8 +19,9 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
   const ctx = await resolveModeratorLink(token);
+  const hidden = ctx ? await hidesPlatformBranding(ctx.event.organization_id) : false;
   return {
-    title: ctx ? `${ctx.event.name} — panel prowadzącego` : "Panel prowadzącego",
+    title: pageTitle(ctx ? `${ctx.event.name} — panel prowadzącego` : "Panel prowadzącego", hidden),
     robots: { index: false, follow: false },
   };
 }
