@@ -60,9 +60,13 @@ function RoundProgress({ remaining, roundMinutes }: { remaining: number | null; 
 
 function TableCard({ table }: { table: ProjectorTable }) {
   return (
-    <div className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-white/[0.04] p-5 lg:p-6">
+    <div data-slot="mixer-table" className="flex flex-col gap-4 rounded-3xl border border-white/10 bg-white/[0.04] p-5 lg:p-6">
       <div className="flex items-center gap-4">
-        <span className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[var(--proj)] text-white shadow-lg shadow-black/30">
+        <span className="sr-only">Stół {table.tableNumber}</span>
+        <span
+          aria-hidden="true"
+          className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-[var(--proj)] text-white shadow-lg shadow-black/30"
+        >
           <span className="text-[10px] font-bold uppercase tracking-widest opacity-80">Stół</span>
           <span className="text-2xl leading-none font-black">{table.tableNumber}</span>
         </span>

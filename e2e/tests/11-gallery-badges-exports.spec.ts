@@ -186,8 +186,8 @@ test.describe("zalogowany organizator", () => {
     await expect(uploadStatus, "wybór pliku nie dotarł do uploadera").toContainText(/Wgrane: \d/);
     await expect(uploadStatus).toContainText(/Wgrane: 1\b/, { timeout: 60_000 });
     await expect(p.getByText(/Błędy:/)).toHaveCount(0);
-    // Strona fotografa nie pokazuje galerii (żadnych miniatur).
-    await expect(p.locator("img")).toHaveCount(0);
+    // Strona fotografa nie pokazuje galerii (żadnych miniatur) — jedyny obraz to logo marki.
+    await expect(p.locator('img:not([alt="Eventro"])')).toHaveCount(0);
     await photographer.close();
 
     const { data: photos } = await admin()
