@@ -172,3 +172,19 @@ export function planPriceNote(
   if (!testMode) return full;
   return plan.price_net_per_event === 0 ? "Bezpłatnie" : `Bezpłatnie w okresie testów · cennik: ${full}`;
 }
+
+/**
+ * Od którego pakietu funkcja jest dostępna — etykieta na stronach marketingowych.
+ * null = funkcja bez flagi (w każdym pakiecie) albo w najtańszym pakiecie.
+ */
+export function planAvailabilityLabel(
+  plans: { key: string; name: string; sort_order: number; features: Record<string, boolean> | null }[],
+  feature: string | null,
+): { label: string; everyPlan: boolean } {
+  if (!feature || plans.length === 0) return { label: "W każdym pakiecie", everyPlan: true };
+  const sorted = [...plans].sort((a, b) => a.sort_order - b.sort_order);
+  const first = sorted.find((p) => p.features?.[feature] === true);
+  if (!first) return { label: "Wkrótce", everyPlan: false };
+  if (first.key === sorted[0].key) return { label: "W każdym pakiecie", everyPlan: true };
+  return { label: `Od pakietu ${first.name}`, everyPlan: false };
+}

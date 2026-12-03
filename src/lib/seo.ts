@@ -16,4 +16,4 @@ export function getSiteUrl(): string {
 export const ROBOTS_DISALLOW: string[] = ["/onboarding", "/api/", "/auth/"];
 
 /** Strony marketingowe w sitemapie (bez stron wydarzeń — te linkuje organizator). */
-export const SITEMAP_PATHS = ["/", "/cennik", "/privacy", "/terms"];
+export const SITEMAP_PATHS = ["/", "/funkcje", "/cennik", "/privacy", "/terms"];
