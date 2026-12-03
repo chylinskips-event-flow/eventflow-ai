@@ -1,0 +1,112 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getOwnEvent } from "@/lib/events";
+import { featureGate } from "@/lib/entitlements";
+import { validateCustomDomain } from "@/lib/custom-domain-core";
+import { checkCustomDomain, getEventCustomDomain, type CustomDomainView } from "@/lib/custom-domain";
+import { addDomain, getDomainDetails, removeDomain, vercelDomainsConfigured, verifyDomain } from "@/lib/vercel-domains";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export type DomainActionState = {
+  status: "idle" | "error" | "success";
+  message?: string;
+  view?: CustomDomainView | null;
+};
+
+const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "eventro.pl";
+
+async function ownEvent(eventId: string) {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { error: "Brak dostępu do wydarzenia." } as const;
+  const gate = await featureGate(event.organization_id, "custom_domain");
+  if (!gate.ok) return { error: gate.message } as const;
+  if (!vercelDomainsConfigured()) {
+    return { error: "Podpinanie domen działa tylko na produkcji (eventro.pl)." } as const;
+  }
+  return { event } as const;
+}
+
+function revalidate(eventId: string) {
+  revalidatePath(`/admin/events/${eventId}/settings`);
+}
+
+/** Podpina własną domenę: walidacja → dodanie do projektu Vercel → zapis. */
+export async function connectCustomDomain(
+  eventId: string,
+  _prev: DomainActionState,
+  form: FormData,
+): Promise<DomainActionState> {
+  const ctx = await ownEvent(eventId);
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const raw = form.get("domain");
+  const check = validateCustomDomain(typeof raw === "string" ? raw : "", ROOT_DOMAIN);
+  if (!check.ok) return { status: "error", message: check.error };
+  const domain = check.domain;
+
+  if (await getEventCustomDomain(eventId)) {
+    return { status: "error", message: "To wydarzenie ma już domenę — odłącz ją, żeby podpiąć inną." };
+  }
+  const admin = createAdminClient();
+  const { data: taken } = await admin.from("event_custom_domains").select("event_id").eq("domain", domain).maybeSingle();
+  if (taken) return { status: "error", message: "Ta domena jest już podpięta do innego wydarzenia." };
+
+  const added = await addDomain(domain);
+  if (!added.ok) {
+    return { status: "error", message: "Nie udało się dodać domeny. Sprawdź nazwę i spróbuj ponownie." };
+  }
+  if (added.alreadyExists) {
+    // 409 „w użyciu” może oznaczać inny projekt — sprawdzamy, czy domena jest w naszym.
+    const details = await getDomainDetails(domain);
+    if (!details?.inProject) {
+      return { status: "error", message: "Ta domena jest używana w innym serwisie. Usuń ją tam albo wybierz inną." };
+    }
+  }
+
+  const { error } = await admin.from("event_custom_domains").insert({ event_id: eventId, domain });
+  if (error) {
+    console.error("[custom-domain] insert failed:", error.message);
+    if (!added.alreadyExists) await removeDomain(domain);
+    return {
+      status: "error",
+      message: error.code === "23505" ? "Ta domena jest już podpięta do innego wydarzenia." : "Nie udało się zapisać domeny.",
+    };
+  }
+  const row = { event_id: eventId, domain, created_at: new Date().toISOString(), verified_at: null, last_checked_at: null };
+  const view = await checkCustomDomain(row);
+  revalidate(eventId);
+  return { status: "success", message: "Domena dodana — ustaw rekord DNS poniżej.", view };
+}
+
+/** Ponowne sprawdzenie DNS i weryfikacji (przycisk „Sprawdź ponownie”). */
+export async function recheckCustomDomain(eventId: string): Promise<DomainActionState> {
+  const ctx = await ownEvent(eventId);
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const row = await getEventCustomDomain(eventId);
+  if (!row) return { status: "error", message: "Brak domeny." };
+  const details = await getDomainDetails(row.domain);
+  if (details?.inProject && !details.verified) await verifyDomain(row.domain);
+  const view = await checkCustomDomain(row);
+  revalidate(eventId);
+  return {
+    status: "success",
+    message: view.state === "active" ? "Domena działa." : "Sprawdzone — DNS jeszcze nie jest gotowy.",
+    view,
+  };
+}
+
+/** Odłącza domenę: usuwa z projektu Vercel, potem z bazy (strona zostaje pod adresem eventro.pl). */
+export async function removeCustomDomain(eventId: string): Promise<DomainActionState> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { status: "error", message: "Brak dostępu do wydarzenia." };
+  const row = await getEventCustomDomain(eventId);
+  if (!row) return { status: "success", view: null };
+  if (vercelDomainsConfigured()) {
+    const removed = await removeDomain(row.domain);
+    if (!removed.ok) return { status: "error", message: "Nie udało się odłączyć domeny. Spróbuj ponownie." };
+  }
+  const { error } = await createAdminClient().from("event_custom_domains").delete().eq("event_id", eventId);
+  if (error) return { status: "error", message: "Nie udało się odłączyć domeny. Spróbuj ponownie." };
+  revalidate(eventId);
+  return { status: "success", message: "Domena odłączona.", view: null };
+}

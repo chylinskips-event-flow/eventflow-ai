@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getEventRouteStatus, updateSession } from "@/lib/supabase/middleware";
+import { getCustomDomainRoute, getEventRouteStatus, updateSession } from "@/lib/supabase/middleware";
+import { isCustomEventHost } from "@/lib/custom-domain-core";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 
@@ -25,6 +26,13 @@ export async function middleware(request: NextRequest) {
       !host.includes("localhost") &&
       host.endsWith(`.${ROOT_DOMAIN}`);
 
+    // Własna domena wydarzenia (np. konferencja.firma.pl) → strona wydarzenia, jak subdomena.
+    if (isCustomEventHost(host, ROOT_DOMAIN)) {
+      const route = await getCustomDomainRoute(host);
+      if (route.kind === "unavailable") return eventUnavailable(request);
+      if (route.kind === "event") return rewriteToEvent(request, route.slug, pathname);
+    }
+
     if (isEventSubdomain) {
       const sub = host.slice(0, host.length - ROOT_DOMAIN.length - 1);
 
@@ -39,27 +47,7 @@ export async function middleware(request: NextRequest) {
           return NextResponse.redirect(target, 307);
         }
 
-        const rewriteUrl = request.nextUrl.clone();
-        // "/" → "/e/{sub}", "/register" → "/e/{sub}/register", itd.
-        // search (query string) jest zachowany przez clone() — pathname nie go nie dotyka.
-        rewriteUrl.pathname = `/e/${sub}${pathname === "/" ? "" : pathname}`;
-
-        // Przekazujemy nagłówek loop-guard do przepisanego żądania.
-        const forwardHeaders = new Headers(request.headers);
-        forwardHeaders.set("x-mw-rewritten", "1");
-
-        const rewriteResponse = NextResponse.rewrite(rewriteUrl, {
-          request: { headers: forwardHeaders },
-        });
-
-        // Propaguj cookies z updateSession (np. odświeżony Supabase session token)
-        // na odpowiedź rewrite — inaczej byłyby zgubione, bo to osobna Response.
-        const sessionResponse = await updateSession(request);
-        sessionResponse.headers.getSetCookie().forEach((setCookie) => {
-          rewriteResponse.headers.append("Set-Cookie", setCookie);
-        });
-
-        return rewriteResponse;
+        return rewriteToEvent(request, sub, pathname);
       }
     }
   }
@@ -81,6 +69,34 @@ export async function middleware(request: NextRequest) {
 
   // Domyślne: odświeżenie sesji Supabase + redirect /admin dla niezalogowanych.
   return await updateSession(request);
+}
+
+/** Adres wydarzenia bez /e/{slug} (subdomena, własna domena) → wewnętrzna ścieżka /e/{slug}/…. */
+async function rewriteToEvent(request: NextRequest, slug: string, pathname: string) {
+  const rewriteUrl = request.nextUrl.clone();
+  // "/" → "/e/{slug}", "/register" → "/e/{slug}/register", itd. Ścieżka już z /e/{slug}
+  // (stary link skopiowany z adresu eventro.pl) zostaje bez podwójnego prefiksu.
+  // search (query string) jest zachowany przez clone() — pathname go nie dotyka.
+  const prefix = `/e/${slug}`;
+  const alreadyPrefixed = pathname === prefix || pathname.startsWith(`${prefix}/`);
+  rewriteUrl.pathname = alreadyPrefixed ? pathname : `${prefix}${pathname === "/" ? "" : pathname}`;
+
+  // Przekazujemy nagłówek loop-guard do przepisanego żądania.
+  const forwardHeaders = new Headers(request.headers);
+  forwardHeaders.set("x-mw-rewritten", "1");
+
+  const rewriteResponse = NextResponse.rewrite(rewriteUrl, {
+    request: { headers: forwardHeaders },
+  });
+
+  // Propaguj cookies z updateSession (np. odświeżony Supabase session token)
+  // na odpowiedź rewrite — inaczej byłyby zgubione, bo to osobna Response.
+  const sessionResponse = await updateSession(request);
+  sessionResponse.headers.getSetCookie().forEach((setCookie) => {
+    rewriteResponse.headers.append("Set-Cookie", setCookie);
+  });
+
+  return rewriteResponse;
 }
 
 /** Przepisanie na nieistniejącą ścieżkę → standardowa strona 404 (bez ujawniania powodu). */

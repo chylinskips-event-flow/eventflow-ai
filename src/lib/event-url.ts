@@ -1,3 +1,5 @@
+import { isCustomEventHost } from "@/lib/custom-domain-core";
+
 /**
  * Buduje publiczny URL wydarzenia.
  * - Jeśli NEXT_PUBLIC_ROOT_DOMAIN jest ustawiony → apex: https://{rootDomain}/e/{slug}
@@ -23,7 +25,7 @@ export function buildEventApexUrl(slug: string, origin: string): string {
 
 /**
  * Zwraca prefiks ścieżki dla wewnętrznych linków eventu.
- * - Na subdomenie eventu ({slug}.{rootDomain}) → '' (pusty — subdomena już implikuje event)
+ * - Na subdomenie eventu ({slug}.{rootDomain}) albo jego własnej domenie → '' (adres już implikuje event)
  * - Inaczej → '/e/{slug}'
  *
  * Użyj tego jako `basePath` w komponentach klienckich (BottomNav itp.).
@@ -34,6 +36,8 @@ export function buildEventBasePath(slug: string, origin: string): string {
     try {
       const hostname = new URL(origin).hostname;
       if (hostname === `${slug}.${rootDomain}`) return "";
+      // Własna domena wydarzenia (middleware przepisuje ją na /e/{slug}) — jak subdomena.
+      if (isCustomEventHost(hostname, rootDomain)) return "";
     } catch {
       // ignore
     }

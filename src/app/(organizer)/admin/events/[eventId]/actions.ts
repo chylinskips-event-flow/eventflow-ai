@@ -8,6 +8,8 @@ import { parseDateTimeLocal, pluralizePl } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
 import { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
 import { addDomain, removeDomain, getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
+import { getEventCustomDomain } from "@/lib/custom-domain";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getPaidOrderCount } from "@/lib/orders";
 import { featureGate, hasFeature } from "@/lib/entitlements";
 import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
@@ -372,6 +374,17 @@ export async function softDeleteEvent(
     removeDomain(host).catch((err) =>
       console.error(`[vercel-domains] removeDomain(${host}) after delete:`, err),
     );
+  }
+
+  // Własna domena usuniętego wydarzenia: odpinamy z projektu Vercel i z bazy
+  // (do tego czasu middleware i tak zwraca na niej 404).
+  const customDomain = await getEventCustomDomain(eventId);
+  if (customDomain) {
+    if (hasVercelConfig()) {
+      const removed = await removeDomain(customDomain.domain).catch(() => ({ ok: false as const }));
+      if (!removed.ok) console.error(`[custom-domain] removeDomain(${customDomain.domain}) after delete failed`);
+    }
+    await createAdminClient().from("event_custom_domains").delete().eq("event_id", eventId);
   }
 
   revalidatePath("/admin");

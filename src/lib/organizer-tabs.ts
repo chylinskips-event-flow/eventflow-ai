@@ -6,6 +6,7 @@ import type { TabBarItem, TabMark } from "@/components/tab-bar";
 export const SETTINGS_TABS = [
   { key: "ogolne", label: "Ogólne" },
   { key: "branding", label: "Branding" },
+  { key: "domena", label: "Domena" },
   { key: "identyfikatory", label: "Identyfikatory" },
   { key: "strefa-niebezpieczna", label: "Strefa niebezpieczna" },
 ] as const satisfies readonly TabBarItem[];

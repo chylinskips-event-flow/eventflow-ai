@@ -57,6 +57,7 @@ import { ContactQr } from "./contact-qr";
 import { CheckinQr } from "@/components/checkin-qr";
 import { ReturnAccessLink } from "./return-access-link";
 import { isDraftEvent, NEUTRAL_EVENT_METADATA, NEUTRAL_EVENT_TITLE } from "@/lib/event-metadata";
+import { getActiveCustomDomain } from "@/lib/custom-domain";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -89,7 +90,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ogImage = event.banner_url ?? event.logo_url ?? undefined;
 
   const origin = getOrigin(await headers());
-  const canonical = buildEventApexUrl(slug, origin);
+  // Działająca własna domena wydarzenia jest adresem głównym strony dla wyszukiwarek.
+  const customDomain = await getActiveCustomDomain(event.id);
+  const canonical = customDomain ? `https://${customDomain}` : buildEventApexUrl(slug, origin);
 
   return {
     title: event.name,

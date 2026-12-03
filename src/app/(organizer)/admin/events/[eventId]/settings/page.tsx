@@ -11,6 +11,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
 import { SubdomainStatus } from "../subdomain-status";
 import { featureGate } from "@/lib/entitlements";
+import { checkCustomDomain, getEventCustomDomain } from "@/lib/custom-domain";
+import { CustomDomainPanel } from "./custom-domain-panel";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TAB_KEYS } from "@/lib/organizer-tabs";
 import { resolveTabKey } from "@/lib/url-tabs";
 
@@ -30,10 +32,13 @@ export default async function EventSettingsPage({
   }
 
   const isPublished = event.status === "published" || event.status === "live";
-  const [subdomainsGate, badgesGate] = await Promise.all([
+  const [subdomainsGate, badgesGate, domainGate, domainRow] = await Promise.all([
     featureGate(event.organization_id, "subdomains"),
     featureGate(event.organization_id, "badges"),
+    featureGate(event.organization_id, "custom_domain"),
+    getEventCustomDomain(eventId),
   ]);
+  const domainView = domainRow && domainGate.ok ? await checkCustomDomain(domainRow) : null;
   const rootDomain = process.env.ROOT_DOMAIN ?? "eventro.pl";
   let subdomainInitialState: "active" | "activating" | "error" | "unknown" = "unknown";
 
@@ -90,6 +95,17 @@ export default async function EventSettingsPage({
       badgesLockedMessage={badgesGate.ok ? null : badgesGate.message}
       publishMissing={missingBeforePublish(checklist)}
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
+      domainPanel={
+        <CustomDomainPanel
+          eventId={eventId}
+          apexUrl={buildEventApexUrl(event.slug, origin)}
+          initialView={domainView}
+          lockedMessage={domainGate.ok ? null : domainGate.message}
+          unavailableMessage={
+            vercelDomainsConfigured() ? null : "Podpinanie własnej domeny działa na produkcji (eventro.pl), nie w wersji testowej."
+          }
+        />
+      }
       subdomainStatus={
         isPublished && !subdomainsGate.ok ? (
           <p className="text-sm text-muted-foreground">{subdomainsGate.message}</p>
