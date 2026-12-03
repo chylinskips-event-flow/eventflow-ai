@@ -29,6 +29,7 @@ import {
   Menu,
   X,
   ChartColumn,
+  Layers,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -49,6 +50,7 @@ export function buildNavSections(
         { href: base,               icon: LayoutDashboard, label: "Pulpit"     },
         { href: `${base}/settings`, icon: Settings,        label: "Ustawienia" },
         { href: `${base}/raport`,   icon: ChartColumn,     label: "Raport"     },
+        { href: `${base}/edycje`,   icon: Layers,          label: "Edycje"     },
       ],
     },
     {
