@@ -6,15 +6,14 @@ import {
   CalendarClock,
   Check,
   ChevronDown,
-  Handshake,
-  LayoutDashboard,
   Sparkles,
-  UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeatureShot } from "@/components/marketing/feature-shot";
 import { planTheme } from "@/components/pricing/plan-theme";
-import { DIFFERENTIATORS, MODULES, PHASES } from "@/lib/marketing-features";
+import { AUDIENCES, BENEFITS, DIFFERENTIATORS, PHASES } from "@/lib/marketing-features";
+import { benefitLabel } from "@/components/marketing/audience-benefits";
+import { isPartnerLeadsEnabled } from "@/lib/partner-leads";
 import { formatPlanPrice } from "@/lib/plan-catalog";
 import { getPublicPlans } from "@/lib/plans-public";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -35,28 +34,6 @@ export const metadata: Metadata = {
   description:
     "Platforma eventowa z networkingiem opartym na AI — rejestracja, agenda i inteligentne dopasowania kontaktów w jednym miejscu.",
 };
-
-// Trzy grupy odbiorców — do kogo mówi produkt i co z tego mają.
-const groups = [
-  {
-    icon: LayoutDashboard,
-    title: "Dla organizatorów",
-    description:
-      "Uruchom rejestrację, ułóż agendę i moderuj uczestników z jednego panelu. Bez wdrożeń i bez kodu.",
-  },
-  {
-    icon: UserRound,
-    title: "Dla uczestników",
-    description:
-      "Wejście przez link, agenda w telefonie i podpowiedzi, z kim warto się poznać. Wszystko bez instalowania aplikacji.",
-  },
-  {
-    icon: Handshake,
-    title: "Dla partnerów",
-    description:
-      "Docieraj do właściwych uczestników i zbieraj kontakty w zgodzie z RODO, dzięki wymianie za zgodą obu stron.",
-  },
-];
 
 // Jak to działa — trzy kroki od utworzenia wydarzenia do kontaktów po evencie.
 const steps = [
@@ -100,6 +77,7 @@ const FAQ = [
 export default async function Home() {
   const plans = await getPublicPlans();
   const testMode = !isBillingEnabled();
+  const leadsEnabled = isPartnerLeadsEnabled();
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -153,70 +131,53 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* Trzy grupy odbiorców */}
-        <section id="dla-kogo" className="border-t bg-muted/40">
-          <div className="mx-auto grid max-w-5xl gap-6 px-4 py-16 sm:grid-cols-3">
-            {groups.map((group) => (
-              <div
-                key={group.title}
-                className="flex flex-col gap-3 rounded-xl border bg-background p-6"
-              >
-                <group.icon className="size-8 text-primary" />
-                <h2 className="text-lg font-semibold">{group.title}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {group.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Cały event — cztery etapy z modułami (szczegóły na /funkcje) */}
-        <section id="funkcje" aria-labelledby="phases-heading" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20">
-          <div className="mx-auto mb-12 max-w-2xl text-center">
-            <h2 id="phases-heading" className="text-3xl font-semibold tracking-tight">
-              Cały event w jednym miejscu
-            </h2>
-            <p className="mt-3 text-muted-foreground">
-              Od strony i biletów po kontakty i zdjęcia po wydarzeniu — bez łączenia kilku narzędzi.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {PHASES.map((phase, i) => (
-              <div key={phase.key} className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
-                <div>
-                  <p className="text-xs font-semibold text-primary">{i + 1} / {PHASES.length}</p>
-                  <h3 className="mt-1 text-lg font-semibold">{phase.title}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{phase.lead}</p>
-                </div>
-                <ul className="flex flex-col gap-1">
-                  {MODULES.filter((m) => m.phase === phase.key).map((m) => (
-                    <li key={m.id}>
-                      <Link
-                        href={`/funkcje#${m.id}`}
-                        className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted"
-                      >
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                          <m.icon className="size-4" aria-hidden="true" />
-                        </span>
-                        <span className="flex-1 font-medium">{m.title}</span>
-                        <ArrowRight
-                          className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
-                          aria-hidden="true"
-                        />
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="mt-10 flex justify-center">
-            <Button asChild variant="outline" size="lg">
-              <Link href="/funkcje">
-                Zobacz wszystkie funkcje <ArrowRight className="size-4" />
-              </Link>
-            </Button>
+        {/* Dla kogo — trzy grupy, w każdej korzyść przed, w trakcie i po wydarzeniu */}
+        <section id="dla-kogo" aria-labelledby="audiences-heading" className="scroll-mt-16 border-t bg-muted/40">
+          <div className="mx-auto max-w-6xl px-4 py-20">
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <h2 id="audiences-heading" className="text-3xl font-semibold tracking-tight">
+                Jedno wydarzenie, trzy perspektywy
+              </h2>
+              <p className="mt-3 text-muted-foreground">
+                Organizator, uczestnik i partner — każdy ma w Eventro swoje miejsce przed wydarzeniem, w trakcie i po nim.
+              </p>
+            </div>
+            <ul className="grid gap-4 lg:grid-cols-3">
+              {AUDIENCES.map((audience) => (
+                <li key={audience.key} className="flex flex-col gap-5 rounded-2xl border bg-card p-6 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                      <audience.icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="text-xl font-semibold">{audience.title}</h3>
+                  </div>
+                  <p className="text-sm text-muted-foreground">{audience.lead}</p>
+                  <ol className="flex flex-col gap-3">
+                    {PHASES.map((phase) => {
+                      const benefit = BENEFITS[audience.key].find((b) => b.phase === phase.key && b.home);
+                      if (!benefit) return null;
+                      const label = benefitLabel(benefit, plans, leadsEnabled);
+                      return (
+                        <li key={phase.key} className="flex flex-col gap-0.5 rounded-xl bg-muted/50 px-3 py-2.5">
+                          <span className="text-[11px] font-semibold tracking-wide text-primary uppercase">{phase.title}</span>
+                          <span className="text-sm">
+                            {benefit.text}
+                            {label && <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">({label})</span>}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <Link
+                    href={`/funkcje#${audience.key}`}
+                    className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Wszystkie funkcje {audience.title.replace(/^Dla /, "dla ")}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
