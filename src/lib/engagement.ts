@@ -324,6 +324,8 @@ export type QaProjectorState = {
   eventSlug: string;
   sessionTitle: string;
   eventName: string;
+  /** Do white-label (tytuł karty bez „· Eventro”). */
+  organizationId: string;
   room: string | null;
   primaryColor: string | null;
   selected: ProjectorQuestion | null;
@@ -406,6 +408,7 @@ export async function getQaProjectorState(token: string): Promise<QaProjectorSta
     eventSlug: event.slug,
     sessionTitle: session.title,
     eventName: event.name,
+    organizationId: event.organization_id,
     room: session.room,
     primaryColor: event.primary_color,
     selected: selected ? toView(selected) : null,

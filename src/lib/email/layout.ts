@@ -1,5 +1,6 @@
 import { colord } from "colord";
 import { BRAND_NAME } from "@/lib/brand";
+import { EMAIL_PLATFORM_FOOTER_END, EMAIL_PLATFORM_FOOTER_START } from "@/lib/platform-branding-core";
 import { normalizeEventColorInput, suggestReadableColor } from "@/lib/event-theme";
 
 // Wspólny układ wszystkich maili aplikacji (uczestnik, partner, organizator): szare tło,
@@ -249,8 +250,8 @@ ${preheader}<table role="presentation" width="100%" cellpadding="0" cellspacing=
           </td>
         </tr>
       </table>
-      <p style="${FONT} margin: 20px 0 0; font-size: 12px; line-height: 18px; color: #9ca3af; text-align: center;">Wiadomość wysłana przez platformę wydarzeń</p>
-      <p style="${FONT} margin: 2px 0 0; font-size: 12px; line-height: 18px; font-weight: bold; color: #6b7280; text-align: center;">${BRAND_NAME} · eventro.pl</p>
+      ${EMAIL_PLATFORM_FOOTER_START}<p style="${FONT} margin: 20px 0 0; font-size: 12px; line-height: 18px; color: #9ca3af; text-align: center;">Wiadomość wysłana przez platformę wydarzeń</p>
+      <p style="${FONT} margin: 2px 0 0; font-size: 12px; line-height: 18px; font-weight: bold; color: #6b7280; text-align: center;">${BRAND_NAME} · eventro.pl</p>${EMAIL_PLATFORM_FOOTER_END}
     </td>
   </tr>
 </table>

@@ -68,7 +68,10 @@ export function PartnerPanel({
   tabs,
   initialTab,
   leadsFeature,
+  brand,
 }: {
+  /** Znak w nagłówku (white-label: logo/nazwa wydarzenia zamiast Eventro). */
+  brand?: React.ReactNode;
   partnerId: string;
   userEmail: string;
   eventName: string;
@@ -123,7 +126,7 @@ export function PartnerPanel({
     <div className="flex flex-col">
       <header className="border-b bg-background">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <Logo />
+          {brand ?? <Logo />}
           <div className="flex items-center gap-2">
             <span className="hidden text-sm text-muted-foreground sm:inline">{userEmail}</span>
             <form action={signOutPartner}>

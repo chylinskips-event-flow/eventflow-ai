@@ -36,6 +36,9 @@ const createAdminClient = vi.fn(() => ({
       delete: () => ({
         eq: async () => (ops.push({ table, op: "delete" }), { error: null }),
       }),
+      update: (payload: unknown) => ({
+        eq: async () => (ops.push({ table, op: "update", payload }), { error: null }),
+      }),
       insert: async (payload: unknown) => {
         ops.push({ table, op: "insert", payload });
         return table === "super_admin_audit_log" && auditFails
@@ -84,6 +87,7 @@ describe("autoryzacja akcji panelu", () => {
     ["unsuspendEvent", () => actions.unsuspendEvent(EVENT)],
     ["setPlanSelection", () => actions.setPlanSelection(ORG, idle, form({ plan_key: "business" }))],
     ["clearPlanSelection", () => actions.clearPlanSelection(ORG)],
+    ["setInquiryStatus", () => actions.setInquiryStatus(ORG, "contacted")],
   ];
 
   for (const [name, call] of calls) {
@@ -238,5 +242,33 @@ describe("wybór pakietu przez operatora", () => {
     expect(ops.find((o) => o.op === "delete")?.table).toBe("plan_selections");
     const audit = ops.find((o) => o.table === "super_admin_audit_log");
     expect(audit?.payload).toMatchObject({ action: "clear_plan_selection", details: { before: { plan_key: "pro" } } });
+  });
+});
+
+describe("zapytania z /kontakt", () => {
+  const INQ = "30000000-0000-0000-0000-000000000001";
+
+  it("zmiana statusu: update z operatorem i datą + audyt", async () => {
+    tables.sales_inquiries = { status: "new", company: "Firma" };
+    const res = await actions.setInquiryStatus(INQ, "contacted");
+    expect(res.status).toBe("success");
+    const update = ops.find((o) => o.op === "update");
+    expect(update).toMatchObject({ table: "sales_inquiries", payload: { status: "contacted", handled_by: "admin-uid" } });
+    const audit = ops.find((o) => o.table === "super_admin_audit_log");
+    expect(audit?.payload).toMatchObject({
+      action: "set_inquiry_status",
+      target_type: "inquiry",
+      details: { before: "new", after: "contacted" },
+    });
+  });
+
+  it("ponowne otwarcie czyści obsługę; nieznany status i zły identyfikator → błąd bez zapisu", async () => {
+    tables.sales_inquiries = { status: "closed", company: "Firma" };
+    await actions.setInquiryStatus(INQ, "new");
+    expect(ops.find((o) => o.op === "update")?.payload).toMatchObject({ status: "new", handled_by: null, handled_at: null });
+    ops.length = 0;
+    expect((await actions.setInquiryStatus(INQ, "hacked")).status).toBe("error");
+    expect((await actions.setInquiryStatus("x", "new")).status).toBe("error");
+    expect(ops).toHaveLength(0);
   });
 });

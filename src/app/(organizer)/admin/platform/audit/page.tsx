@@ -14,6 +14,7 @@ const ACTION_LABELS: Record<string, string> = {
   remove_plan_override: "Zdjęcie override planu",
   set_plan_selection: "Zmiana wybranego pakietu",
   clear_plan_selection: "Usunięcie wybranego pakietu",
+  set_inquiry_status: "Zmiana statusu zapytania",
   suspend_organization: "Zawieszenie konta",
   unsuspend_organization: "Odwieszenie konta",
   suspend_event: "Zawieszenie eventu",
@@ -24,6 +25,7 @@ const TARGET_LABELS: Record<string, string> = {
   platform: "Platforma",
   organization: "Organizacja",
   event: "Event",
+  inquiry: "Zapytanie",
 };
 
 /** Rodzaj akcji → ikona i kolor (podgląd / zmiana planu / blokada / zdjęcie blokady). */

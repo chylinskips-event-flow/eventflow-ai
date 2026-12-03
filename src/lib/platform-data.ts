@@ -294,3 +294,34 @@ export async function listAuditLog(limit = 200): Promise<AuditEntry[]> {
   if (error) throw new Error(`audit read failed: ${error.message}`);
   return (data ?? []) as AuditEntry[];
 }
+
+export type SalesInquiry = {
+  id: string;
+  plan_key: string | null;
+  name: string;
+  email: string;
+  company: string;
+  phone: string | null;
+  attendees: string | null;
+  events_per_year: string | null;
+  needs: string[];
+  message: string | null;
+  organization_id: string | null;
+  status: "new" | "contacted" | "closed";
+  handled_at: string | null;
+  created_at: string;
+};
+
+/** Zapytania z /kontakt, od najnowszego. Błąd (np. migracja niezastosowana) = null. */
+export async function listSalesInquiries(limit = 200): Promise<SalesInquiry[] | null> {
+  const { data, error } = await createAdminClient()
+    .from("sales_inquiries")
+    .select("id, plan_key, name, email, company, phone, attendees, events_per_year, needs, message, organization_id, status, handled_at, created_at")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) {
+    console.error("[platform] sales_inquiries read failed:", error.message);
+    return null;
+  }
+  return (data ?? []) as SalesInquiry[];
+}

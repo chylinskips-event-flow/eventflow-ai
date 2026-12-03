@@ -76,6 +76,7 @@ function stripDeleted(e: PartnerPortalEvent & { deleted_at: string | null }): Pa
     status: e.status,
     timezone: e.timezone,
     starts_at: e.starts_at,
+    logo_url: e.logo_url ?? null,
   };
 }
 

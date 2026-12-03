@@ -11,6 +11,7 @@ import {
   Percent,
   RotateCcw,
   Sparkles,
+  Tag,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -34,7 +35,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { OrganizerTopBar } from "../organizer-top-bar";
-import { clearTestPlan, openPortal, selectTestPlan, startCheckout } from "./actions";
+import { clearTestPlan, openPortal, selectTestPlan, setPlatformBranding, startCheckout } from "./actions";
+import { getPlatformBrandingSetting } from "@/lib/platform-branding";
+import { minPlanForFeature } from "@/lib/entitlements-core";
 
 const STATUS_LABELS: Record<string, string> = {
   trialing: "Okres próbny",
@@ -54,6 +57,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   stripe: "Nie udało się połączyć ze Stripe. Spróbuj ponownie za chwilę.",
   selection_disabled: "Bezpłatny wybór pakietu jest dostępny tylko w okresie testów.",
   selection_failed: "Nie udało się zapisać wyboru pakietu. Spróbuj ponownie.",
+  white_label_unavailable: "Ukrycie oznaczeń Eventro jest dostępne w pakiecie Enterprise.",
+  branding_failed: "Nie udało się zapisać ustawienia. Spróbuj ponownie.",
 };
 
 const LIVE_STATUSES = new Set(["trialing", "active", "past_due"]);
@@ -116,12 +121,12 @@ function limitWarnings(plan: PublicPlan, usage: Usage): string[] {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ checkout?: string; error?: string; selected?: string; plan?: string }>;
+  searchParams: Promise<{ checkout?: string; error?: string; selected?: string; plan?: string; branding?: string }>;
 }) {
   const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
   if (!organization) redirect("/onboarding");
 
-  const { checkout, error, selected, plan: requestedPlan } = await searchParams;
+  const { checkout, error, selected, plan: requestedPlan, branding } = await searchParams;
   const billingEnabled = isBillingEnabled();
   const stripeReady = billingEnabled && isStripeConfigured();
   const admin = createAdminClient();
@@ -136,6 +141,7 @@ export default async function BillingPage({
     selection,
     plans,
     { data: activeEvents },
+    brandingHidden,
   ] = await Promise.all([
     supabase.auth.getUser(),
     getEntitlements(organization.id),
@@ -150,6 +156,7 @@ export default async function BillingPage({
       .eq("organization_id", organization.id)
       .is("deleted_at", null)
       .in("status", ACTIVE_EVENT_STATUSES),
+    getPlatformBrandingSetting(organization.id),
   ]);
 
   const events = (activeEvents ?? []) as { id: string; name: string }[];
@@ -190,6 +197,8 @@ export default async function BillingPage({
   const maxEvents = entitlements.limits.max_events;
   const maxAttendees = entitlements.limits.max_attendees_per_event;
   const commission = entitlements.limits.ticket_commission_pct;
+  const whiteLabelAllowed = entitlements.features.white_label;
+  const whiteLabelPlan = minPlanForFeature(plans, "white_label");
   const selectedName = selected && selected !== "pilot" ? plans.find((p) => p.key === selected)?.name : null;
 
   return (
@@ -375,6 +384,75 @@ export default async function BillingPage({
           )}
         </section>
 
+        <section
+          id="marka"
+          aria-labelledby="branding-heading"
+          className="flex scroll-mt-20 flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Tag className="size-5" aria-hidden="true" />
+            </span>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id="branding-heading" className="flex flex-wrap items-center gap-2 font-semibold">
+                Oznaczenia Eventro
+                {brandingHidden && whiteLabelAllowed ? (
+                  <Badge variant="success">Ukryte</Badge>
+                ) : (
+                  <Badge variant="secondary">Widoczne</Badge>
+                )}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                White-label: uczestnicy i partnerzy widzą tylko Twoją markę — tytuły stron wydarzenia bez „Eventro”,
+                logo wydarzenia w panelu partnera i na stronie fotografa, maile z nazwą wydarzenia jako nadawcą i bez
+                stopki Eventro.
+              </p>
+              {branding === "hidden" && (
+                <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                  Zapisano — oznaczenia Eventro są ukryte.
+                </p>
+              )}
+              {branding === "shown" && (
+                <p role="status" className="text-sm font-medium text-muted-foreground">
+                  Zapisano — oznaczenia Eventro są widoczne.
+                </p>
+              )}
+              {brandingHidden && !whiteLabelAllowed && (
+                <p className="text-sm text-amber-700 dark:text-amber-300">
+                  Ustawienie jest zapisane, ale nie działa w obecnym pakiecie.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+            {whiteLabelAllowed ? (
+              <form action={setPlatformBranding}>
+                <input type="hidden" name="hide" value={brandingHidden ? "0" : "1"} />
+                <Button type="submit" variant={brandingHidden ? "outline" : "default"} className="w-full sm:w-auto">
+                  {brandingHidden ? "Pokaż oznaczenia Eventro" : "Ukryj oznaczenia Eventro"}
+                </Button>
+              </form>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground sm:text-right">
+                  Dostępne w pakiecie {whiteLabelPlan ?? "Enterprise"}.
+                </p>
+                <Button asChild variant="outline" className="w-full sm:w-auto">
+                  <Link href="/kontakt?pakiet=enterprise">Porozmawiajmy o Enterprise</Link>
+                </Button>
+                {brandingHidden && (
+                  <form action={setPlatformBranding}>
+                    <input type="hidden" name="hide" value="0" />
+                    <Button type="submit" variant="ghost" size="sm" className="w-full sm:w-auto">
+                      Wyłącz ustawienie
+                    </Button>
+                  </form>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+
         {plans.length > 0 && (
           <section aria-labelledby="plans-heading" className="flex flex-col gap-4">
             <div>
@@ -403,11 +481,16 @@ export default async function BillingPage({
                     badge={isCurrent ? (testMode ? "Twój pakiet" : "Twój plan") : isRequested ? "Wybrany w cenniku" : null}
                     warnings={warnings}
                   >
+                  {plan.key === "enterprise" && !isCurrent && (
+                    <Button asChild className={`w-full ${planButtonClass(plan.key)}`}>
+                      <Link href="/kontakt?pakiet=enterprise">Porozmawiajmy o wdrożeniu</Link>
+                    </Button>
+                  )}
                   {testMode && !isCurrent && (
                     <form action={selectTestPlan}>
                       <input type="hidden" name="plan" value={plan.key} />
-                      <Button type="submit" className="w-full">
-                        Wybierz {plan.name}
+                      <Button type="submit" variant={plan.key === "enterprise" ? "outline" : "default"} className="w-full">
+                        {plan.key === "enterprise" ? "Wypróbuj bezpłatnie" : `Wybierz ${plan.name}`}
                       </Button>
                     </form>
                   )}
@@ -445,12 +528,6 @@ export default async function BillingPage({
                     <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                       <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
                       Zmiana planu — przez „Zarządzaj subskrypcją”.
-                    </p>
-                  )}
-                  {!testMode && plan.key === "enterprise" && !isCurrent && (
-                    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                      <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                      Skontaktuj się z nami, aby ustalić warunki.
                     </p>
                   )}
                   </PlanCard>

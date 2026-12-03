@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -24,6 +25,16 @@ import { includedFor, isAfterDeadline, toLocalSlot } from "@/lib/booth-requests-
 import type { BoothRequestView } from "./booth-request-card";
 import { computeTabs, resolveTab, type PanelState } from "@/lib/partner-panel-tabs";
 import { PartnerPanel } from "./partner-panel";
+import { EventBrandMark } from "@/components/event-brand-mark";
+import { hidesPlatformBranding } from "@/lib/platform-branding";
+
+// White-label: tytuł karty z nazwą wydarzenia, bez „· Eventro”.
+export async function generateMetadata({ params }: { params: Promise<{ partnerId: string }> }): Promise<Metadata> {
+  const { partnerId } = await params;
+  const ctx = await getPartnerContext(partnerId);
+  if (!ctx || !(await hidesPlatformBranding(ctx.event.organization_id))) return {};
+  return { title: { absolute: `Panel partnera — ${ctx.event.name}` } };
+}
 
 export default async function PartnerPanelPage({
   params,
@@ -57,6 +68,7 @@ export default async function PartnerPanelPage({
     leadsEnabled ? getPartnerLeadCount(partnerId) : Promise.resolve(0),
   ]);
   const tz = ctx.event.timezone;
+  const hidePlatform = await hidesPlatformBranding(ctx.event.organization_id);
   const isPublic = ctx.event.status === "published" || ctx.event.status === "live";
   const origin = getOrigin(await headers());
 
@@ -128,6 +140,7 @@ export default async function PartnerPanelPage({
 
   return (
     <PartnerPanel
+      brand={hidePlatform ? <EventBrandMark hidePlatform event={ctx.event} /> : undefined}
       partnerId={partnerId}
       userEmail={ctx.user.email}
       eventName={ctx.event.name}

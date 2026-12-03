@@ -127,6 +127,7 @@ async function flagRequestsOutsideWindows(
           partnerName: (partner?.name as string | undefined) ?? "",
           eventName: event.name,
           eventLogoUrl: event.logo_url,
+          eventId: event.id,
           setupWindows: settings.setup_windows,
           teardownWindows: settings.teardown_windows,
           panelUrl: `${origin}/partner/${r.partner_id}?tab=stoisko`,

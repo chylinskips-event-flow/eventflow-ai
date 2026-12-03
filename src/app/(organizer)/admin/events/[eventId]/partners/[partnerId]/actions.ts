@@ -98,7 +98,7 @@ export async function invitePartnerUser(
   const inviteUrl = `${getOrigin(await headers())}/partner/invite/${token}`;
   revalidate(eventId, partnerId);
   try {
-    await sendPartnerInviteEmail({ to: email, partnerName: ctx.partner.name, eventName: ctx.event.name, inviteUrl, eventLogoUrl: ctx.event.logo_url });
+    await sendPartnerInviteEmail({ to: email, partnerName: ctx.partner.name, eventName: ctx.event.name, inviteUrl, eventLogoUrl: ctx.event.logo_url, eventId: ctx.event.id });
   } catch (e) {
     console.error("[partner-portal] invite email failed", e instanceof Error ? e.message : e);
     return {

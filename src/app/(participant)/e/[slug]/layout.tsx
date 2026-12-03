@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { hidesPlatformBranding } from "@/lib/platform-branding";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getEventThemeStyle } from "@/lib/event-theme";
@@ -10,6 +12,14 @@ import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
 import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
+
+// White-label: tytuły stron wydarzenia bez dopisku „· Eventro” (szablon z app/layout.tsx).
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const event = await getEventBySlugForRegistration(slug);
+  if (!event || !(await hidesPlatformBranding(event.organization_id))) return {};
+  return { title: { template: "%s", default: event.name } };
+}
 
 export default async function ParticipantEventLayout({
   params,

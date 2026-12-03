@@ -1,4 +1,3 @@
-import { BRAND_NAME } from "@/lib/brand";
 import { sendAppEmail } from "@/lib/email/send";
 import { emailButton, emailFallbackLink, emailSmallPrint, emailText, escapeHtml, renderEmail, type EmailLogo } from "@/lib/email/layout";
 import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
@@ -20,7 +19,7 @@ export function buildPartnerInviteEmail(params: {
     logo: params.logo,
     contentHtml: [
       emailText(
-        `Organizator wydarzenia <strong>${event}</strong> zaprasza firmę <strong>${partner}</strong> do panelu partnera w ${BRAND_NAME}.`,
+        `Organizator wydarzenia <strong>${event}</strong> zaprasza firmę <strong>${partner}</strong> do panelu partnera wydarzenia.`,
       ),
       emailText(
         "W panelu uzupełnisz wizytówkę firmy, ofertę dla uczestników i materiały do pobrania. Zmiany pojawią się na stronie wydarzenia po akceptacji organizatora.",
@@ -41,8 +40,9 @@ export async function sendPartnerInviteEmail(params: {
   eventName: string;
   inviteUrl: string;
   eventLogoUrl?: string | null;
+  eventId?: string | null;
 }) {
   const brand = await loadEmailLogo(params.eventLogoUrl, params.eventName);
   const { subject, html } = buildPartnerInviteEmail({ ...params, logo: brand?.logo });
-  await sendAppEmail({ to: params.to, subject, html, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to: params.to, subject, html, eventId: params.eventId, attachments: logoAttachments(brand) });
 }
