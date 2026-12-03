@@ -7,12 +7,10 @@ import {
   CreditCard,
   FlaskConical,
   Info,
-  Minus,
   Package,
   Percent,
   RotateCcw,
   Sparkles,
-  TriangleAlert,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -28,7 +26,9 @@ import {
   isStripeConfigured,
 } from "@/lib/billing";
 import { PURCHASABLE_PLAN_KEYS, type BillingInterval } from "@/lib/billing-core";
-import { ALWAYS_INCLUDED, PLAN_CATALOG, formatPlanPrice } from "@/lib/plan-catalog";
+import { getPublicPlans, type PublicPlan } from "@/lib/plans-public";
+import { PlanCard, formatPct } from "@/components/pricing/plan-card";
+import { PlanComparison } from "@/components/pricing/plan-comparison";
 import { pluralizePl } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -60,17 +60,6 @@ const LIVE_STATUSES = new Set(["trialing", "active", "past_due"]);
 /** Wydarzenia liczone do limitu planu — jak przy tworzeniu nowego (events/new/actions.ts). */
 const ACTIVE_EVENT_STATUSES = ["draft", "published", "live"];
 
-type PlanRow = {
-  key: string;
-  name: string;
-  sort_order: number;
-  is_active: boolean;
-  features: Record<string, boolean> | null;
-  limits: Record<string, number | null> | null;
-  price_net_per_event: number | null;
-  currency: string | null;
-};
-
 type PriceInfo = { amount: number; currency: string; interval: string | null };
 type Usage = { activeEvents: number; biggestEvent: { name: string; attendees: number } | null };
 
@@ -87,10 +76,6 @@ function formatStripePrice(p: PriceInfo) {
   }).format(p.amount / 100);
   const per = p.interval === "year" ? " / rok" : p.interval === "month" ? " / mies." : "";
   return `${amount}${per} netto`;
-}
-
-function formatPct(value: number) {
-  return `${new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 }).format(value)}%`;
 }
 
 async function getPrice(planKey: string, interval: BillingInterval): Promise<{ id: string; info: PriceInfo | null } | null> {
@@ -110,47 +95,8 @@ async function getPrice(planKey: string, interval: BillingInterval): Promise<{ i
   }
 }
 
-function attendeesText(limit: number | null | undefined) {
-  return limit == null ? "Bez limitu" : `Do ${limit}`;
-}
-function eventsText(limit: number | null | undefined) {
-  return limit == null ? "Bez limitu" : `Do ${limit}`;
-}
-function commissionText(value: number | null | undefined) {
-  return value == null ? "Indywidualnie" : value === 0 ? "Bez prowizji" : formatPct(value);
-}
-
-/** Limity planu w krótkiej formie — kafelki na karcie planu. */
-function planLimits(plan: PlanRow): { icon: LucideIcon; text: string }[] {
-  const attendees = plan.limits?.max_attendees_per_event;
-  const events = plan.limits?.max_events;
-  const commission = plan.limits?.ticket_commission_pct;
-  return [
-    {
-      icon: Users,
-      text: attendees == null ? "Uczestnicy bez limitu" : `Do ${attendees} uczestników na wydarzenie`,
-    },
-    {
-      icon: CalendarDays,
-      text:
-        events == null
-          ? "Wydarzenia bez limitu"
-          : `Do ${events} ${pluralizePl(events, ["aktywnego wydarzenia", "aktywnych wydarzeń", "aktywnych wydarzeń"])}`,
-    },
-    {
-      icon: Percent,
-      text:
-        commission == null
-          ? "Prowizja od biletów ustalana indywidualnie"
-          : commission === 0
-            ? "Bez prowizji od biletów"
-            : `Prowizja od biletów ${formatPct(commission)}`,
-    },
-  ];
-}
-
 /** Ostrzeżenia, gdy obecne wydarzenia przekraczają limity pakietu (po wyborze działają od razu). */
-function limitWarnings(plan: PlanRow, usage: Usage): string[] {
+function limitWarnings(plan: PublicPlan, usage: Usage): string[] {
   const out: string[] = [];
   const maxEvents = plan.limits?.max_events;
   const maxAttendees = plan.limits?.max_attendees_per_event;
@@ -170,12 +116,12 @@ function limitWarnings(plan: PlanRow, usage: Usage): string[] {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ checkout?: string; error?: string; selected?: string }>;
+  searchParams: Promise<{ checkout?: string; error?: string; selected?: string; plan?: string }>;
 }) {
   const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
   if (!organization) redirect("/onboarding");
 
-  const { checkout, error, selected } = await searchParams;
+  const { checkout, error, selected, plan: requestedPlan } = await searchParams;
   const billingEnabled = isBillingEnabled();
   const stripeReady = billingEnabled && isStripeConfigured();
   const admin = createAdminClient();
@@ -188,7 +134,7 @@ export default async function BillingPage({
     subscription,
     customerId,
     selection,
-    { data: planData },
+    plans,
     { data: activeEvents },
   ] = await Promise.all([
     supabase.auth.getUser(),
@@ -196,11 +142,7 @@ export default async function BillingPage({
     billingEnabled ? getOrganizationSubscription(organization.id) : null,
     stripeReady ? getStripeCustomerId(organization.id) : null,
     getPlanSelection(organization.id),
-    admin
-      .from("plans")
-      .select("key, name, sort_order, is_active, features, limits, price_net_per_event, currency")
-      .eq("is_active", true)
-      .order("sort_order", { ascending: true }),
+    getPublicPlans(),
     // Wykorzystanie limitów — te same reguły co przy tworzeniu wydarzenia i rejestracji.
     admin
       .from("events")
@@ -210,7 +152,6 @@ export default async function BillingPage({
       .in("status", ACTIVE_EVENT_STATUSES),
   ]);
 
-  const plans = (planData ?? []) as PlanRow[];
   const events = (activeEvents ?? []) as { id: string; name: string }[];
   const attendeeCounts = await Promise.all(
     events.map((e) =>
@@ -451,129 +392,68 @@ export default async function BillingPage({
                 const planPrices = prices[plan.key];
                 const purchasable = (PURCHASABLE_PLAN_KEYS as readonly string[]).includes(plan.key);
                 const previous = index > 0 ? plans[index - 1] : null;
-                // Tylko to, czego nie ma w planie niżej — bez powtarzania tej samej listy w każdej karcie.
-                const added = PLAN_CATALOG.flatMap((g) => g.features).filter(
-                  (f) => plan.features?.[f.key] && !(previous?.features?.[f.key] ?? false),
-                );
-                const price = formatPlanPrice(plan);
+                const isRequested = !isCurrent && requestedPlan === plan.key;
                 const warnings = testMode && !isCurrent ? limitWarnings(plan, usage) : [];
                 return (
-                  <li
+                  <PlanCard
                     key={plan.key}
-                    aria-current={isCurrent ? "true" : undefined}
-                    className={cn(
-                      "relative flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm",
-                      isCurrent && "border-primary ring-2 ring-primary/20",
-                    )}
+                    plan={plan}
+                    previous={previous}
+                    emphasized={isCurrent || isRequested}
+                    badge={isCurrent ? (testMode ? "Twój pakiet" : "Twój plan") : isRequested ? "Wybrany w cenniku" : null}
+                    warnings={warnings}
                   >
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-semibold">{plan.name}</h3>
-                        {isCurrent && <Badge variant="indigo">{testMode ? "Twój pakiet" : "Twój plan"}</Badge>}
-                      </div>
-                      <p className="text-2xl font-bold tracking-tight">{price.amount}</p>
-                      {price.unit && <p className="text-xs text-muted-foreground">{price.unit}</p>}
-                    </div>
-
-                    <ul className="flex flex-col gap-2 rounded-xl bg-muted/50 p-3 text-sm">
-                      {planLimits(plan).map(({ icon: Icon, text }) => (
-                        <li key={text} className="flex items-start gap-2">
-                          <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                          {text}
-                        </li>
-                      ))}
-                    </ul>
-
-                    {added.length > 0 && (
-                      <div className="flex flex-col gap-2">
-                        <p className="text-xs font-medium text-muted-foreground">
-                          {previous ? `Wszystko z ${previous.name}, a także:` : "Zawiera:"}
-                        </p>
-                        <ul className="flex flex-col gap-1.5 text-sm">
-                          {added.map((f) => (
-                            <li key={f.key} className="flex gap-2">
-                              <Check
-                                className={cn("mt-0.5 size-4 shrink-0", f.ready ? "text-primary" : "text-muted-foreground")}
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {f.title}
-                                {!f.ready && (
-                                  <Badge variant="outline" className="ml-1.5 align-middle text-[11px]">
-                                    Wkrótce
-                                  </Badge>
-                                )}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {warnings.length > 0 && (
-                      <ul className="flex flex-col gap-1.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                        {warnings.map((w) => (
-                          <li key={w} className="flex gap-1.5">
-                            <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                            {w}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <div className="mt-auto flex flex-col gap-2 pt-1">
-                      {testMode && !isCurrent && (
-                        <form action={selectTestPlan}>
+                  {testMode && !isCurrent && (
+                    <form action={selectTestPlan}>
+                      <input type="hidden" name="plan" value={plan.key} />
+                      <Button type="submit" className="w-full">
+                        Wybierz {plan.name}
+                      </Button>
+                    </form>
+                  )}
+                  {testMode && isCurrent && (
+                    <p className="flex items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-sm text-muted-foreground">
+                      <Check className="size-4 text-primary" aria-hidden="true" />
+                      Aktywny pakiet
+                    </p>
+                  )}
+                  {purchasable && stripeReady && !hasLiveSubscription && !isCurrent && (
+                    <>
+                      {planPrices?.monthly && (
+                        <form action={startCheckout}>
                           <input type="hidden" name="plan" value={plan.key} />
+                          <input type="hidden" name="interval" value="monthly" />
                           <Button type="submit" className="w-full">
                             Wybierz {plan.name}
+                            {planPrices.monthly.info ? ` — ${formatStripePrice(planPrices.monthly.info)}` : ""}
                           </Button>
                         </form>
                       )}
-                      {testMode && isCurrent && (
-                        <p className="flex items-center justify-center gap-1.5 rounded-md border border-dashed py-2 text-sm text-muted-foreground">
-                          <Check className="size-4 text-primary" aria-hidden="true" />
-                          Aktywny pakiet
-                        </p>
+                      {planPrices?.yearly && (
+                        <form action={startCheckout}>
+                          <input type="hidden" name="plan" value={plan.key} />
+                          <input type="hidden" name="interval" value="yearly" />
+                          <Button type="submit" variant="outline" className="w-full">
+                            Rocznie
+                            {planPrices.yearly.info ? ` — ${formatStripePrice(planPrices.yearly.info)}` : ""}
+                          </Button>
+                        </form>
                       )}
-                      {purchasable && stripeReady && !hasLiveSubscription && !isCurrent && (
-                        <>
-                          {planPrices?.monthly && (
-                            <form action={startCheckout}>
-                              <input type="hidden" name="plan" value={plan.key} />
-                              <input type="hidden" name="interval" value="monthly" />
-                              <Button type="submit" className="w-full">
-                                Wybierz {plan.name}
-                                {planPrices.monthly.info ? ` — ${formatStripePrice(planPrices.monthly.info)}` : ""}
-                              </Button>
-                            </form>
-                          )}
-                          {planPrices?.yearly && (
-                            <form action={startCheckout}>
-                              <input type="hidden" name="plan" value={plan.key} />
-                              <input type="hidden" name="interval" value="yearly" />
-                              <Button type="submit" variant="outline" className="w-full">
-                                Rocznie
-                                {planPrices.yearly.info ? ` — ${formatStripePrice(planPrices.yearly.info)}` : ""}
-                              </Button>
-                            </form>
-                          )}
-                        </>
-                      )}
-                      {!testMode && purchasable && hasLiveSubscription && !isCurrent && (
-                        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                          <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                          Zmiana planu — przez „Zarządzaj subskrypcją”.
-                        </p>
-                      )}
-                      {!testMode && plan.key === "enterprise" && !isCurrent && (
-                        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                          <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                          Skontaktuj się z nami, aby ustalić warunki.
-                        </p>
-                      )}
-                    </div>
-                  </li>
+                    </>
+                  )}
+                  {!testMode && purchasable && hasLiveSubscription && !isCurrent && (
+                    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                      <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                      Zmiana planu — przez „Zarządzaj subskrypcją”.
+                    </p>
+                  )}
+                  {!testMode && plan.key === "enterprise" && !isCurrent && (
+                    <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                      <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                      Skontaktuj się z nami, aby ustalić warunki.
+                    </p>
+                  )}
+                  </PlanCard>
                 );
               })}
             </ul>
@@ -581,158 +461,14 @@ export default async function BillingPage({
         )}
 
         {plans.length > 0 && (
-          <section aria-labelledby="compare-heading" className="flex min-w-0 flex-col gap-4">
-            <div>
-              <h2 id="compare-heading" className="text-lg font-semibold">
-                Porównanie funkcji
-              </h2>
-              <p className="text-sm text-muted-foreground">Co dokładnie zawiera każdy pakiet.</p>
-            </div>
-            <div
-              // Na wąskim ekranie tabela przewija się w poziomie — przewijanie także z klawiatury.
-              tabIndex={0}
-              role="region"
-              aria-label="Tabela porównania pakietów"
-              className="relative max-w-full overflow-x-auto rounded-2xl border bg-card shadow-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <table className="w-full min-w-[720px] border-collapse text-sm">
-                <caption className="sr-only">Porównanie funkcji pakietów</caption>
-                <thead>
-                  <tr className="border-b bg-muted/40">
-                    <th scope="col" className="sticky left-0 z-10 w-[40%] bg-muted/40 p-3 text-left font-medium text-muted-foreground backdrop-blur">
-                      Funkcja
-                    </th>
-                    {plans.map((plan) => (
-                      <th key={plan.key} scope="col" className="p-3 text-center font-semibold">
-                        <span className="block">{plan.name}</span>
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          {formatPlanPrice(plan).amount}
-                        </span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  <GroupRow title="Limity" span={plans.length + 1} />
-                  <ValueRow label="Uczestnicy na wydarzenie" plans={plans} value={(p) => attendeesText(p.limits?.max_attendees_per_event)} />
-                  <ValueRow label="Aktywne wydarzenia" plans={plans} value={(p) => eventsText(p.limits?.max_events)} />
-                  <ValueRow
-                    label="Prowizja od sprzedanych biletów"
-                    hint={testMode ? "W okresie testów nie jest pobierana." : undefined}
-                    plans={plans}
-                    value={(p) => commissionText(p.limits?.ticket_commission_pct)}
-                  />
-                  <GroupRow title="W każdym pakiecie" span={plans.length + 1} />
-                  {ALWAYS_INCLUDED.map((item) => (
-                    <tr key={item} className="border-b last:border-b-0">
-                      <th scope="row" className="sticky left-0 z-10 bg-card p-3 text-left font-normal">
-                        {item}
-                      </th>
-                      {plans.map((plan) => (
-                        <td key={plan.key} className="p-3 text-center">
-                          <Yes />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  {PLAN_CATALOG.map((group) => ({
-                    ...group,
-                    // Bez wierszy, których nie ma w żadnym pakiecie (same kreski nic nie mówią).
-                    features: group.features.filter((f) => plans.some((p) => p.features?.[f.key])),
-                  }))
-                    .filter((group) => group.features.length > 0)
-                    .map((group) => (
-                      <GroupFeatures key={group.title} group={group} plans={plans} />
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <PlanComparison
+            plans={plans}
+            headingId="compare-heading"
+            commissionHint={testMode ? "W okresie testów nie jest pobierana." : undefined}
+          />
         )}
       </main>
     </div>
-  );
-}
-
-function GroupRow({ title, span }: { title: string; span: number }) {
-  return (
-    <tr className="border-b bg-muted/20">
-      <th scope="colgroup" colSpan={span} className="px-3 pt-5 pb-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </th>
-    </tr>
-  );
-}
-
-function ValueRow({
-  label,
-  hint,
-  plans,
-  value,
-}: {
-  label: string;
-  hint?: string;
-  plans: PlanRow[];
-  value: (p: PlanRow) => string;
-}) {
-  return (
-    <tr className="border-b">
-      <th scope="row" className="sticky left-0 z-10 bg-card p-3 text-left font-normal">
-        {label}
-        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
-      </th>
-      {plans.map((plan) => (
-        <td key={plan.key} className="p-3 text-center font-medium tabular-nums">
-          {value(plan)}
-        </td>
-      ))}
-    </tr>
-  );
-}
-
-function GroupFeatures({ group, plans }: { group: (typeof PLAN_CATALOG)[number]; plans: PlanRow[] }) {
-  return (
-    <>
-      <GroupRow title={group.title} span={plans.length + 1} />
-      {group.features.map((f) => (
-        <tr key={f.key} className="border-b last:border-b-0">
-          <th scope="row" className="sticky left-0 z-10 bg-card p-3 text-left font-normal">
-            <span className="flex flex-wrap items-center gap-1.5 font-medium">
-              {f.title}
-              {!f.ready && (
-                <Badge variant="outline" className="text-[11px]">
-                  Wkrótce
-                </Badge>
-              )}
-            </span>
-            <span className="block text-xs text-muted-foreground">{f.description}</span>
-          </th>
-          {plans.map((plan) => (
-            <td key={plan.key} className="p-3 text-center">
-              {plan.features?.[f.key] ? <Yes /> : <No />}
-            </td>
-          ))}
-        </tr>
-      ))}
-    </>
-  );
-}
-
-function Yes() {
-  return (
-    <>
-      <Check className="mx-auto size-5 text-primary" aria-hidden="true" />
-      <span className="sr-only">Tak</span>
-    </>
-  );
-}
-
-function No() {
-  return (
-    <>
-      <Minus className="mx-auto size-4 text-muted-foreground/60" aria-hidden="true" />
-      <span className="sr-only">Nie</span>
-    </>
   );
 }
 

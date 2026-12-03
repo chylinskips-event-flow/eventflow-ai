@@ -5,19 +5,23 @@ import Link from "next/link";
 import { ArrowLeft, Mail, MailCheck } from "lucide-react";
 import { signInWithMagicLink, type MagicLinkState } from "./actions";
 import { AuthShell } from "@/components/auth-shell";
+import { STEPS_WITH_PLAN, SelectedPlanNote, SignupSteps } from "@/components/signup-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const initialState: MagicLinkState = { status: "idle" };
 
-export function LoginForm() {
+export type LoginPlan = { key: string; name: string; price: string };
+
+export function LoginForm({ plan = null }: { plan?: LoginPlan | null }) {
   // Nowy klucz = świeży stan akcji (powrót z ekranu „Sprawdź skrzynkę” do formularza).
   const [attempt, setAttempt] = useState(0);
   const [email, setEmail] = useState("");
   return (
     <LoginStep
       key={attempt}
+      plan={plan}
       email={email}
       onEmailChange={setEmail}
       onRetry={() => setAttempt((n) => n + 1)}
@@ -26,10 +30,12 @@ export function LoginForm() {
 }
 
 function LoginStep({
+  plan,
   email,
   onEmailChange,
   onRetry,
 }: {
+  plan: LoginPlan | null;
   email: string;
   onEmailChange: (value: string) => void;
   onRetry: () => void;
@@ -39,7 +45,7 @@ function LoginStep({
 
   return (
     <AuthShell
-      title={sent ? "Sprawdź swoją skrzynkę" : "Zaloguj się"}
+      title={sent ? "Sprawdź swoją skrzynkę" : plan ? "Załóż konto" : "Zaloguj się"}
       description={
         sent ? (
           <>
@@ -47,7 +53,9 @@ function LoginStep({
             Kliknij go na tym urządzeniu, żeby wejść do panelu.
           </>
         ) : (
-          "Bez hasła — wyślemy Ci jednorazowy link na e-mail. Nie masz jeszcze konta? Założymy je przy pierwszym logowaniu."
+          plan
+            ? "Bez hasła — wyślemy Ci jednorazowy link na e-mail. Masz już konto? Ten sam link Cię zaloguje."
+            : "Bez hasła — wyślemy Ci jednorazowy link na e-mail. Nie masz jeszcze konta? Założymy je przy pierwszym logowaniu."
         )
       }
       footer={
@@ -59,6 +67,8 @@ function LoginStep({
         </>
       }
     >
+      {plan && <SignupSteps steps={STEPS_WITH_PLAN} current={1} />}
+      {plan && !sent && <SelectedPlanNote name={plan.name} price={plan.price} />}
       {sent ? (
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-3 rounded-2xl border bg-muted/40 p-4">
@@ -76,6 +86,7 @@ function LoginStep({
         </div>
       ) : (
         <form action={formAction} className="flex flex-col gap-4">
+          {plan && <input type="hidden" name="plan" value={plan.key} />}
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">E-mail</Label>
             <div className="relative">

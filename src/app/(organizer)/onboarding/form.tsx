@@ -1,52 +1,27 @@
 "use client";
 
 import { useActionState } from "react";
-import { Building2, Check } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { createOrganization, type OnboardingState } from "./actions";
 import { signOut } from "../actions";
 import { AuthShell } from "@/components/auth-shell";
+import { STEPS_WITHOUT_PLAN, STEPS_WITH_PLAN, SelectedPlanNote, SignupSteps } from "@/components/signup-steps";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const initialState: OnboardingState = { status: "idle" };
 
-const STEPS = ["Konto", "Organizacja", "Wydarzenie"];
-
-/** Pasek postępu zakładania konta: konto (gotowe) → organizacja (teraz) → wydarzenie. */
-function OnboardingSteps({ current }: { current: number }) {
-  return (
-    <ol className="flex items-center gap-2 text-xs" aria-label="Kroki zakładania konta">
-      {STEPS.map((label, i) => {
-        const done = i < current;
-        const active = i === current;
-        return (
-          <li key={label} className="flex items-center gap-2" aria-current={active ? "step" : undefined}>
-            <span
-              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
-                done
-                  ? "bg-primary text-primary-foreground"
-                  : active
-                    ? "bg-primary/10 text-primary ring-1 ring-primary"
-                    : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {done ? <Check className="size-3.5" aria-label="zrobione" /> : i + 1}
-            </span>
-            <span className={`whitespace-nowrap ${active ? "font-medium text-foreground" : "text-muted-foreground max-sm:sr-only"}`}>
-              {label}
-            </span>
-            {i < STEPS.length - 1 && <span className="h-px w-4 bg-border sm:w-6" aria-hidden="true" />}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 // Jedno pole: nazwa firmy lub marki. Wewnętrzny identyfikator organizacji (slug) powstaje
 // automatycznie z nazwy, a e-mail do rozliczeń to adres z logowania (createOrganization).
-export function OnboardingForm({ email }: { email: string }) {
+export function OnboardingForm({
+  email,
+  plan = null,
+}: {
+  email: string;
+  /** Pakiet wybrany na cenniku — zapisywany razem z organizacją. */
+  plan?: { key: string; name: string; price: string } | null;
+}) {
   const [state, formAction, isPending] = useActionState(createOrganization, initialState);
 
   return (
@@ -64,8 +39,10 @@ export function OnboardingForm({ email }: { email: string }) {
         ) : null
       }
     >
-      <OnboardingSteps current={1} />
+      <SignupSteps steps={plan ? STEPS_WITH_PLAN : STEPS_WITHOUT_PLAN} current={plan ? 2 : 1} />
+      {plan && <SelectedPlanNote name={plan.name} price={plan.price} />}
       <form action={formAction} className="flex flex-col gap-4">
+        {plan && <input type="hidden" name="plan" value={plan.key} />}
         <div className="flex flex-col gap-2">
           <Label htmlFor="name">Nazwa Twojej firmy lub marki</Label>
           <div className="relative">

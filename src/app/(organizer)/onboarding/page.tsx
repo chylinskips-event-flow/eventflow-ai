@@ -5,6 +5,9 @@ import { getOwnOrganization } from "@/lib/organizations";
 import { getPartnerAccountStatus } from "@/lib/partner-portal";
 import { Building2, ChevronRight, Handshake } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
+import { isBillingEnabled } from "@/lib/entitlements";
+import { planPriceNote } from "@/lib/plan-catalog";
+import { findPublicPlan } from "@/lib/plans-public";
 import { OnboardingForm } from "./form";
 
 /** Jawny wybór „zakładam organizację” z ekranu wyboru konta partnera. */
@@ -33,6 +36,9 @@ export default async function OnboardingPage({
 
   const params = (await searchParams) ?? {};
   const choseOrganizer = params[ORGANIZER_CHOICE_PARAM] === ORGANIZER_CHOICE_VALUE;
+  // Pakiet wybrany na cenniku — przechodzi przez onboarding do zapisu przy tworzeniu organizacji.
+  const plan = await findPublicPlan(params.plan);
+  const planProp = plan ? { key: plan.key, name: plan.name, price: planPriceNote(plan, !isBillingEnabled()) } : null;
 
   // Konto partnera (także z cofniętym dostępem) trafia tu m.in. z /admin (middleware) i z
   // /auth/callback bez parametru next. Nie przekierowujemy automatycznie na /partner (stamtąd
@@ -41,14 +47,24 @@ export default async function OnboardingPage({
   if (!choseOrganizer) {
     const partnerStatus = await getPartnerAccountStatus({ id: user.id, email: user.email ?? "" });
     if (partnerStatus !== "none") {
-      return <PartnerOrOrganizerChoice email={user.email ?? ""} revoked={partnerStatus !== "active"} />;
+      return (
+        <PartnerOrOrganizerChoice email={user.email ?? ""} revoked={partnerStatus !== "active"} planKey={plan?.key ?? null} />
+      );
     }
   }
 
-  return <OnboardingForm email={user.email ?? ""} />;
+  return <OnboardingForm email={user.email ?? ""} plan={planProp} />;
 }
 
-function PartnerOrOrganizerChoice({ email, revoked }: { email: string; revoked: boolean }) {
+function PartnerOrOrganizerChoice({
+  email,
+  revoked,
+  planKey,
+}: {
+  email: string;
+  revoked: boolean;
+  planKey: string | null;
+}) {
   return (
     <AuthShell
       title="To konto jest powiązane z panelem partnera"
@@ -70,7 +86,7 @@ function PartnerOrOrganizerChoice({ email, revoked }: { email: string; revoked: 
     >
       <div className="flex flex-col gap-3">
         <Link
-          href={`/onboarding?${ORGANIZER_CHOICE_PARAM}=${ORGANIZER_CHOICE_VALUE}`}
+          href={`/onboarding?${ORGANIZER_CHOICE_PARAM}=${ORGANIZER_CHOICE_VALUE}${planKey ? `&plan=${encodeURIComponent(planKey)}` : ""}`}
           className="group flex items-center gap-3 rounded-2xl border p-4 transition-colors hover:border-primary/50 hover:bg-primary/5"
         >
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">

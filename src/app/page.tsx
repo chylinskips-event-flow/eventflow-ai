@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LegalFooter } from "@/components/legal-footer";
-import { Logo } from "@/components/logo";
+import { MarketingHeader } from "@/components/marketing-header";
 
 // Feather dla sekcji CTA (hero-nagrody) — radial, wtapia krawędzie w tło.
 const ctaFeatherStyle = {
@@ -117,18 +117,7 @@ const steps = [
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Header */}
-      <header className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
-        <Logo variant="adaptive" />
-        <nav className="hidden items-center gap-6 md:flex">
-          <a href="#dla-kogo" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Dla kogo</a>
-          <a href="#funkcje" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Funkcje</a>
-          <a href="#jak-to-dziala" className="text-sm text-muted-foreground transition-colors hover:text-foreground">Jak to działa</a>
-        </nav>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/login">Panel organizatora</Link>
-        </Button>
-      </header>
+      <MarketingHeader />
 
       <main className="flex-1">
         {/* Hero */}
@@ -158,8 +147,8 @@ export default function Home() {
               </p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg">
-                  <Link href="/login">
-                    Załóż wydarzenie <ArrowRight className="size-4" />
+                  <Link href="/cennik">
+                    Zacznij — wybierz pakiet <ArrowRight className="size-4" />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
@@ -265,8 +254,8 @@ export default function Home() {
                 aplikacji dla uczestników.
               </p>
               <Button asChild size="lg">
-                <Link href="/login">
-                  Załóż wydarzenie <ArrowRight className="size-4" />
+                <Link href="/cennik">
+                  Zacznij — wybierz pakiet <ArrowRight className="size-4" />
                 </Link>
               </Button>
             </div>

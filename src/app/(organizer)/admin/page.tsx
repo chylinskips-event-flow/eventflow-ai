@@ -12,6 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CopyEventLink } from "@/components/copy-event-link";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
+import { getPlanSelection } from "@/lib/entitlements";
+import { findPublicPlan } from "@/lib/plans-public";
+import { SignupSteps, STEPS_WITH_PLAN } from "@/components/signup-steps";
 import { OrganizerTopBar } from "./organizer-top-bar";
 
 const STATUS_LABELS: Record<Event["status"], string> = {
@@ -50,8 +53,12 @@ function initialsOf(name: string) {
   );
 }
 
-export default async function OrganizerAdminPage() {
-  const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
+export default async function OrganizerAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ pakiet?: string }>;
+}) {
+  const [organization, supabase, { pakiet }] = await Promise.all([getOwnOrganization(), createClient(), searchParams]);
 
   if (!organization) {
     redirect("/onboarding");
@@ -61,6 +68,9 @@ export default async function OrganizerAdminPage() {
     data: { user },
   } = await supabase.auth.getUser();
   const events = await getOrganizationEvents(organization.id);
+  // Powitanie po założeniu konta z cennika (?pakiet=) — tylko gdy ten pakiet naprawdę obowiązuje.
+  const welcomePlan = pakiet ? await findPublicPlan(pakiet) : null;
+  const welcome = welcomePlan && (await getPlanSelection(organization.id)) === welcomePlan.key ? welcomePlan : null;
 
   // Liczba zarejestrowanych na kartę — lekkie zapytania count (head), równolegle.
   // Wydarzenia pochodzą z organizacji zalogowanego, więc service_role nie poszerza dostępu.
@@ -95,6 +105,30 @@ export default async function OrganizerAdminPage() {
             </Link>
           </Button>
         </div>
+
+        {welcome && (
+          <section
+            role="status"
+            aria-label="Konto gotowe"
+            className="flex flex-col gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex flex-col gap-3">
+              <SignupSteps steps={STEPS_WITH_PLAN} current={3} />
+              <div>
+                <p className="font-semibold">Konto gotowe — pakiet {welcome.name} jest aktywny</p>
+                <p className="text-sm text-muted-foreground">
+                  W okresie testów bez opłat. Ostatni krok: utwórz pierwsze wydarzenie. Pakiet zmienisz w zakładce „Pakiety”.
+                </p>
+              </div>
+            </div>
+            <Button asChild className="shrink-0">
+              <Link href="/admin/events/new">
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                Utwórz wydarzenie
+              </Link>
+            </Button>
+          </section>
+        )}
 
         {rows.length === 0 ? (
           <EmptyState />

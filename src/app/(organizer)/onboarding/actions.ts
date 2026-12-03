@@ -3,6 +3,9 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { slugCandidate, slugFromName } from "@/lib/slug";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isBillingEnabled } from "@/lib/entitlements";
+import { findPublicPlan, type PublicPlan } from "@/lib/plans-public";
 
 export type OnboardingState = {
   status: "idle" | "error";
@@ -48,6 +51,9 @@ export async function createOrganization(
     redirect("/login");
   }
 
+  // Pakiet wybrany na cenniku (?plan= przeniesiony przez logowanie) — sprawdzany w bazie.
+  const plan = await findPublicPlan(formData.get("plan"));
+
   // Zapis idempotentny: konto, które ma już organizację (np. podwójne wysłanie formularza),
   // nie zakłada drugiej — wraca do panelu. Wyścig dwóch równoległych zapisów domyka
   // unikalność owner_user_id w bazie (isOwnerConflict niżej).
@@ -74,7 +80,7 @@ export async function createOrganization(
       billing_email: user.email ?? null,
       owner_user_id: user.id,
     });
-    if (!error) redirect("/admin");
+    if (!error) return finishWithPlan(supabase, user.id, plan);
     if (isOwnerConflict(error)) redirect("/admin");
     if (!isSlugConflict(error)) {
       console.error("[onboarding] organization insert failed", JSON.stringify({ code: error.code, message: error.message }));
@@ -83,4 +89,39 @@ export async function createOrganization(
   }
 
   return { status: "error", message: "Nie udało się utworzyć organizacji. Spróbuj ponownie za chwilę." };
+}
+
+/**
+ * Po utworzeniu organizacji: pakiet wybrany na cenniku zaczyna działać od razu (w okresie testów
+ * bezpłatnie — plan_selections), a przy włączonych płatnościach prowadzimy na stronę planu.
+ * Błąd zapisu wyboru nie blokuje wejścia do panelu — pakiet można wybrać tam ponownie.
+ */
+async function finishWithPlan(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  plan: PublicPlan | null,
+): Promise<never> {
+  if (!plan) redirect("/admin");
+  const key = encodeURIComponent(plan.key);
+  if (isBillingEnabled()) redirect(`/admin/billing?plan=${key}`);
+
+  const { data: organization } = await supabase
+    .from("organizations")
+    .select("id")
+    .eq("owner_user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (!organization) redirect("/admin");
+
+  const { error } = await createAdminClient()
+    .from("plan_selections")
+    .upsert(
+      { organization_id: organization.id, plan_key: plan.key, selected_by: userId },
+      { onConflict: "organization_id" },
+    );
+  if (error) {
+    console.error("[onboarding] plan selection failed:", error.message);
+    redirect("/admin/billing?error=selection_failed");
+  }
+  redirect(`/admin?pakiet=${key}`);
 }

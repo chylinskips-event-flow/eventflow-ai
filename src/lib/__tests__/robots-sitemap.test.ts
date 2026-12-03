@@ -70,7 +70,7 @@ describe("robots.txt", () => {
     expect(blocked(path, disallowOf())).toBe(false);
   });
 
-  it.each(["/", "/privacy", "/terms", "/e/konf", "/e/konf/agenda", "/e/konf/register", "/partners", "/agenda"])(
+  it.each(["/", "/cennik", "/privacy", "/terms", "/e/konf", "/e/konf/agenda", "/e/konf/register", "/partners", "/agenda"])(
     "nie blokuje %s",
     (path) => {
       expect(blocked(path, disallowOf())).toBe(false);
@@ -86,6 +86,7 @@ describe("sitemap.xml", () => {
   it("tylko strony marketingowe na adresie kanonicznym", () => {
     expect(sitemap().map((e) => e.url)).toEqual([
       "https://eventro.pl",
+      "https://eventro.pl/cennik",
       "https://eventro.pl/privacy",
       "https://eventro.pl/terms",
     ]);

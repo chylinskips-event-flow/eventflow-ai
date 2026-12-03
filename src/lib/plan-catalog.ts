@@ -161,3 +161,14 @@ export function formatPlanPrice(plan: { key: string; price_net_per_event: number
   }).format(plan.price_net_per_event / 100);
   return { amount, unit: "netto za wydarzenie" };
 }
+
+/** Opis ceny przy wybranym pakiecie (logowanie, onboarding): w okresie testów bezpłatnie. */
+export function planPriceNote(
+  plan: { key: string; price_net_per_event: number | null; currency: string | null },
+  testMode: boolean,
+): string {
+  const price = formatPlanPrice(plan);
+  const full = price.unit && plan.price_net_per_event !== 0 ? `${price.amount} ${price.unit}` : price.amount;
+  if (!testMode) return full;
+  return plan.price_net_per_event === 0 ? "Bezpłatnie" : `Bezpłatnie w okresie testów · cennik: ${full}`;
+}
