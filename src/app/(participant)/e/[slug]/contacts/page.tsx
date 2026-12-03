@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { IncomingRequestCard } from "./incoming-request-card";
 import { ContactCard } from "./contact-card";
+import { BellRing } from "lucide-react";
+import { isEventOver } from "@/lib/event-report-core";
+import { pluralizePl } from "@/lib/format";
 import { OutgoingRequestCard } from "./outgoing-request-card";
 
 export default async function ContactsPage({
@@ -41,6 +44,10 @@ export default async function ContactsPage({
 
   const isEmpty =
     incoming.length === 0 && contacts.length === 0 && outgoing.length === 0;
+  // Przypomnienia: kontakty bez znacznika „odezwano się” na górze listy.
+  const sortedContacts = [...contacts].sort((a, b) => Number(Boolean(a.followedUpAt)) - Number(Boolean(b.followedUpAt)));
+  const toFollowUp = contacts.filter((c) => !c.followedUpAt).length;
+  const ended = isEventOver(event);
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">
@@ -85,7 +92,17 @@ export default async function ContactsPage({
           {contacts.length > 0 && (
             <section className="flex flex-col gap-3">
               <h2 className="text-lg font-semibold">Twoje kontakty</h2>
-              {contacts.map((contact) => (
+              {toFollowUp > 0 && (
+                <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {ended ? "Wydarzenie się zakończyło — " : ""}
+                    {`${toFollowUp} ${pluralizePl(toFollowUp, ["kontakt czeka", "kontakty czekają", "kontaktów czeka"])} na Twoją wiadomość.`}{" "}
+                    Napisz, póki rozmowa jest świeża, i oznacz kontakt jako zrobiony.
+                  </span>
+                </p>
+              )}
+              {sortedContacts.map((contact) => (
                 <ContactCard key={contact.id} slug={slug} contact={contact} />
               ))}
             </section>

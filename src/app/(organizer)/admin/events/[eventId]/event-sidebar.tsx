@@ -28,6 +28,7 @@ import {
   LogOut,
   Menu,
   X,
+  ChartColumn,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -47,6 +48,7 @@ export function buildNavSections(
       items: [
         { href: base,               icon: LayoutDashboard, label: "Pulpit"     },
         { href: `${base}/settings`, icon: Settings,        label: "Ustawienia" },
+        { href: `${base}/raport`,   icon: ChartColumn,     label: "Raport"     },
       ],
     },
     {

@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Mail } from "lucide-react";
+import { BellRing, Check, Mail, RotateCcw } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { EstablishedContact } from "@/lib/contact-requests";
-import { updateContactNote } from "./actions";
+import { Button } from "@/components/ui/button";
+import { setContactFollowedUp, updateContactNote } from "./actions";
 
 /**
  * Nawiązany kontakt: email drugiej strony (cel wymiany — ujawniany dopiero po
@@ -28,6 +29,10 @@ export function ContactCard({
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Przypomnienie: stan lokalny od razu po kliknięciu, serwer potwierdza (przy błędzie wracamy).
+  const [followedUp, setFollowedUp] = useState<boolean>(Boolean(contact.followedUpAt));
+  const [followError, setFollowError] = useState<string | null>(null);
+  const [isFollowPending, startFollow] = useTransition();
 
   const { party } = contact;
   const fullName = [party.first_name, party.last_name].filter(Boolean).join(" ");
@@ -35,6 +40,18 @@ export function ContactCard({
     .filter(Boolean)
     .join("");
   const role = [party.job_title, party.company].filter(Boolean).join(" · ");
+
+  function toggleFollowUp(done: boolean) {
+    setFollowError(null);
+    setFollowedUp(done);
+    startFollow(async () => {
+      const result = await setContactFollowedUp(slug, contact.id, done);
+      if (result.status === "error") {
+        setFollowedUp(!done);
+        setFollowError(result.message ?? "Nie udało się zapisać.");
+      }
+    });
+  }
 
   function handleBlur() {
     if (note.trim() === (contact.myNote ?? "").trim()) {
@@ -62,10 +79,21 @@ export function ContactCard({
             )}
             <AvatarFallback>{initials || "?"}</AvatarFallback>
           </Avatar>
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col">
             <span className="font-semibold">{fullName || "Uczestnik"}</span>
             {role && (
               <span className="text-sm text-muted-foreground">{role}</span>
+            )}
+            {followedUp ? (
+              <span className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-800">
+                <Check className="size-3.5" aria-hidden="true" />
+                Odezwano się
+              </span>
+            ) : (
+              <span className="mt-1.5 inline-flex w-fit items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-900">
+                <BellRing className="size-3.5" aria-hidden="true" />
+                Do odezwania się
+              </span>
             )}
           </div>
         </div>
@@ -99,6 +127,31 @@ export function ContactCard({
           ) : (
             saved && <p className="text-xs text-muted-foreground">{saved}</p>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+            {followedUp ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => toggleFollowUp(false)} disabled={isFollowPending}>
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Cofnij oznaczenie
+            </Button>
+          ) : (
+            <>
+              {contact.email && (
+                <Button asChild size="sm">
+                  <a href={`mailto:${contact.email}`}>
+                    <Mail className="size-4" aria-hidden="true" />
+                    Napisz e-mail
+                  </a>
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" onClick={() => toggleFollowUp(true)} disabled={isFollowPending}>
+                <Check className="size-4" aria-hidden="true" />
+                Oznacz jako zrobione
+              </Button>
+            </>
+          )}
+          {followError && <p role="alert" className="w-full text-xs text-destructive">{followError}</p>}
         </div>
       </CardContent>
     </Card>

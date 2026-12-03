@@ -7,7 +7,7 @@ import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
 import {
   Calendar, MapPin,
-  CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images,
+  CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
 } from "lucide-react";
 import {
   getEventBySlugForRegistration,
@@ -43,6 +43,7 @@ import {
 import { hasFeature } from "@/lib/entitlements";
 import { computeLevel, computeNextLevelThreshold, LEVEL_LABELS } from "@/lib/gamification";
 import { formatDate, formatDateTimeRange, formatLastSeats, pluralizePl } from "@/lib/format";
+import { countContactsToFollowUp } from "@/lib/contact-requests";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -153,7 +154,7 @@ export default async function ParticipantEventPage({
     // Dane grywalizacji — tylko gdy włączona
     let gamificationBar: React.ReactNode = null;
     let hasRewards = false;
-    const [hasMixer, hasGallery, partnerCount, extraAccess] = await Promise.all([
+    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp] = await Promise.all([
       hasActiveMixerForAttendee(attendee.id),
       canSeeGallery(event, attendee),
       createAdminClient()
@@ -162,6 +163,7 @@ export default async function ParticipantEventPage({
         .eq("event_id", event.id)
         .then((r) => r.count ?? 0),
       getAttendeeAccessNames(attendee.id),
+      countContactsToFollowUp(event.id, attendee.id),
     ]);
     if (event.gamification_enabled) {
       const adminSupabase = createAdminClient();
@@ -292,6 +294,26 @@ export default async function ParticipantEventPage({
       </section>
     );
 
+    // Przypomnienie o kontaktach z networkingu bez znacznika „odezwano się”.
+    const followUpCard =
+      toFollowUp > 0 ? (
+        <Link
+          href={buildEventInternalPath(slug, "/contacts", origin)}
+          className="group flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 shadow-sm transition-colors hover:border-amber-300"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+            <BellRing className="size-5" aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-semibold">
+              {toFollowUp} {pluralizePl(toFollowUp, ["kontakt czeka", "kontakty czekają", "kontaktów czeka"])} na Twoją wiadomość
+            </span>
+            <span className="text-xs text-amber-900/80">Odezwij się do osób poznanych na wydarzeniu.</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        </Link>
+      ) : null;
+
     // Wizytówka do wymiany kontaktów: zwarta, z mniejszym kodem kontaktowym.
     const businessCard = (
       <div className="flex items-center gap-4 rounded-2xl border bg-card p-4 shadow-sm">
@@ -409,6 +431,7 @@ export default async function ParticipantEventPage({
               timezone={event.timezone}
               agendaHref={buildEventInternalPath(slug, "/agenda", origin)}
             />
+            {followUpCard}
             {businessCard}
             {navGrid}
           </div>
@@ -422,7 +445,8 @@ export default async function ParticipantEventPage({
         <div className="relative z-10 mx-auto -mt-16 flex w-full max-w-2xl flex-col gap-5 px-4 pb-8">
           {checkinCard}
           {gamificationBar}
-          {businessCard}
+          {followUpCard}
+            {businessCard}
           {navGrid}
         </div>
       </main>
