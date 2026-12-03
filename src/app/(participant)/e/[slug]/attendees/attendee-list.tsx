@@ -235,7 +235,7 @@ export function AttendeeList({
                   {a.avatar_url && (
                     <AvatarImage src={a.avatar_url} alt="" />
                   )}
-                  <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
+                  <AvatarFallback className="bg-primary/10 text-sm font-semibold text-accent-foreground">
                     {initials || "?"}
                   </AvatarFallback>
                 </Avatar>
@@ -249,7 +249,7 @@ export function AttendeeList({
                         <Badge className="h-5 px-1.5 text-[11px]">Mój profil</Badge>
                       )}
                       {level && (
-                        <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                        <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-accent-foreground">
                           {level}
                         </span>
                       )}

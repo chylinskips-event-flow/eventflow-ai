@@ -44,12 +44,12 @@ export function RewardCard({
   const inner = (
     <Card className={cn(
       "overflow-hidden py-0 gap-0 transition-colors",
-      outOfStock && "opacity-60",
       canAfford && "border-aqua/50",
       redeemed && "border-green-500/40 bg-green-50/40 dark:bg-green-900/10",
     )}>
       {/* Baner — obraz lub fallback Gift */}
-      <div className="flex h-44 w-full items-center justify-center bg-muted/30">
+      {/* Wyczerpana nagroda: przygaszony tylko obraz — tekst zostaje czytelny (kontrast). */}
+      <div className={cn("flex h-44 w-full items-center justify-center bg-muted/30", outOfStock && "opacity-50 grayscale")}>
         {imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -83,14 +83,14 @@ export function RewardCard({
           </span>
 
           {redeemed ? (
-            <span className="flex items-center gap-1 text-xs font-semibold text-green-600 dark:text-green-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-green-700 dark:text-green-400">
               <CheckCircle2 className="size-4" />
               Odebrano
             </span>
           ) : outOfStock ? (
-            <span className="text-xs text-muted-foreground">Wyczerpane</span>
+            <span className="text-xs font-medium text-muted-foreground">Wyczerpane</span>
           ) : canAfford ? (
-            <span className="flex items-center gap-1 text-xs font-semibold text-aqua">
+            <span className="flex items-center gap-1 text-xs font-semibold text-aqua-ink">
               <CheckCircle2 className="size-4" />
               Wymień punkty
             </span>

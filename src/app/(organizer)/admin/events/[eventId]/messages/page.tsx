@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { Mail, Megaphone, MonitorSmartphone, Pencil } from "lucide-react";
+import { Mail, Megaphone, MonitorSmartphone } from "lucide-react";
 import { PageShell } from "@/components/page-shell";
 import { getOwnEvent } from "@/lib/events";
 import {
@@ -9,7 +9,6 @@ import {
 } from "@/lib/message-templates";
 import { createClient } from "@/lib/supabase/server";
 import { LOGO_BOX, emailTheme } from "@/lib/email/layout";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TemplateFormDialog } from "./template-form-dialog";
 import { DeleteTemplateButton } from "./delete-template-button";
@@ -144,12 +143,6 @@ export default async function MessagesPage({
                         currentBodyHeading={currentBodyHeading}
                         currentBodyMain={currentBodyMain}
                         currentBodyFooter={currentBodyFooter}
-                        trigger={
-                          <Button variant="outline" size="sm">
-                            <Pencil className="size-4" aria-hidden="true" />
-                            Edytuj
-                          </Button>
-                        }
                       />
                     </div>
                   </li>

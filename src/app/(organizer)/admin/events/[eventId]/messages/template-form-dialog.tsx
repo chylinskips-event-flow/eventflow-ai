@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { Pencil } from "lucide-react";
 import { upsertTemplate, type TemplateFormState } from "./actions";
 import type { MessageTemplateType } from "@/lib/message-templates";
 import { Button } from "@/components/ui/button";
@@ -54,14 +55,13 @@ export type TemplateFormDialogProps = {
   currentBodyHeading: string | null;
   currentBodyMain: string | null;
   currentBodyFooter: string | null;
-  trigger: React.ReactNode;
 };
 
 const initialState: TemplateFormState = { status: "idle" };
 
 // Outer component: owns open/close state and forces inner remount on each open.
 export function TemplateFormDialog(props: TemplateFormDialogProps) {
-  const { label, trigger } = props;
+  const { label } = props;
   const [open, setOpen] = useState(false);
   const [epoch, setEpoch] = useState(0);
 
@@ -73,7 +73,14 @@ export function TemplateFormDialog(props: TemplateFormDialogProps) {
         if (o) setEpoch((e) => e + 1);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {/* Przycisk tworzony tu, nie przekazywany z serwera: element z RSC przy większej stronie
+          bywa leniwy (lazy) i Slot z Radix nie potrafi się do niego podpiąć — błąd 500. */}
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Pencil className="size-4" aria-hidden="true" />
+          Edytuj
+        </Button>
+      </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Edytuj szablon – {label}</DialogTitle>

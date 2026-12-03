@@ -119,7 +119,7 @@ export default async function ParticipantEventPage({
   // parametrem URL (?deleted=1), więc znika przy odświeżeniu bez parametru.
   const deletedBanner =
     deleted === "1" ? (
-      <div className="bg-emerald-600 px-4 py-2 text-center text-sm font-medium text-white">
+      <div className="bg-emerald-700 px-4 py-2 text-center text-sm font-medium text-white">
         Twoje dane zostały usunięte.
       </div>
     ) : null;
@@ -200,7 +200,11 @@ export default async function ParticipantEventPage({
                   </span>
                 )}
               </div>
-              <Progress value={progressPct} className="h-2" />
+              <Progress
+                value={progressPct}
+                className="h-2"
+                aria-label={nextThreshold ? `Postęp do poziomu ${LEVEL_LABELS[computeLevel(nextThreshold)]}` : "Postęp poziomu"}
+              />
               <p className="text-xs text-muted-foreground">
                 {nextThreshold
                   ? `Pozostało do ${LEVEL_LABELS[computeLevel(nextThreshold)]}: ${nextThreshold - pts} pkt`

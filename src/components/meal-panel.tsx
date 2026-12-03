@@ -234,7 +234,7 @@ export function MealPanel({
                   size="sm"
                   onClick={() => run(a.id, () => redeemByIdAction(a.id))}
                   disabled={isBusy}
-                  className="shrink-0 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700"
+                  className="shrink-0 rounded-full bg-emerald-700 px-4 text-white hover:bg-emerald-800"
                 >
                   <Check className="size-4" />
                   {labels.action}

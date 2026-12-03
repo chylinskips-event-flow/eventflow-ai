@@ -20,7 +20,7 @@
   --muted-foreground:       #606579;
   --accent:                 #ECEEF5;
   --accent-foreground:      #171A2B;
-  --destructive:            #E5484D;   /* klasyczna czerwień — akcje niszczące/błędy */
+  --destructive:            #D92D32;   /* czerwień akcji niszczących/błędów — biały tekst i tekst na bieli ≥ 4,5:1 */
   --destructive-foreground: #FFFFFF;
   --border:                 #E4E6EF;
   --input:                  #E4E6EF;

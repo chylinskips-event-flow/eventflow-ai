@@ -301,7 +301,7 @@ export function ReceptionPanel({
                   size="sm"
                   onClick={() => handleCheckIn(a.id)}
                   disabled={isBusy || linkInactive}
-                  className="shrink-0 rounded-full bg-emerald-600 px-4 text-white hover:bg-emerald-700"
+                  className="shrink-0 rounded-full bg-emerald-700 px-4 text-white hover:bg-emerald-800"
                 >
                   <Check className="size-4" />
                   Zamelduj

@@ -40,7 +40,7 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
           </CardContent>
         </Card>
       ) : (
-        <PartnerGrid partners={partners} hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)} />
+        <PartnerGrid headingLevel={2} partners={partners} hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)} />
       )}
     </main>
   );

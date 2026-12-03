@@ -45,7 +45,7 @@ function SpeakerChip({ entry }: { entry: SpeakerEntry }) {
           className="size-5 rounded-full object-cover"
         />
       ) : (
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/20 text-[9px] font-bold text-primary">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-accent-foreground">
           {initials}
         </span>
       )}
