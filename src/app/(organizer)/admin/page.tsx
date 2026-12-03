@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, CalendarDays, CalendarPlus, MapPin, Plus, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, CalendarPlus, Layers, MapPin, Plus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
 import { getOrganizationEvents, type Event } from "@/lib/events";
+import { getSeriesNames } from "@/lib/event-series";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { eventTimingLabel } from "@/lib/event-timing";
@@ -67,7 +68,10 @@ export default async function OrganizerAdminPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const events = await getOrganizationEvents(organization.id);
+  const [events, seriesNames] = await Promise.all([
+    getOrganizationEvents(organization.id),
+    getSeriesNames(organization.id),
+  ]);
   // Powitanie po założeniu konta z cennika (?pakiet=) — tylko gdy ten pakiet naprawdę obowiązuje.
   const welcomePlan = pakiet ? await findPublicPlan(pakiet) : null;
   const welcome = welcomePlan && (await getPlanSelection(organization.id)) === welcomePlan.key ? welcomePlan : null;
@@ -136,7 +140,11 @@ export default async function OrganizerAdminPage({
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {rows.map(({ event, attendees }) => (
               <li key={event.id}>
-                <EventCard event={event} attendees={attendees} />
+                <EventCard
+                  event={event}
+                  attendees={attendees}
+                  seriesName={event.series_id ? (seriesNames.get(event.series_id) ?? null) : null}
+                />
               </li>
             ))}
             <li>
@@ -155,7 +163,15 @@ export default async function OrganizerAdminPage({
   );
 }
 
-function EventCard({ event, attendees }: { event: Event; attendees: number }) {
+function EventCard({
+  event,
+  attendees,
+  seriesName,
+}: {
+  event: Event;
+  attendees: number;
+  seriesName: string | null;
+}) {
   const href = `/admin/events/${event.id}`;
   const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone) ?? "Termin nieustalony";
   const timing = event.status === "draft" ? null : eventTimingLabel(event);
@@ -208,6 +224,13 @@ function EventCard({ event, attendees }: { event: Event; attendees: number }) {
               {timing && <span className="ml-1.5 font-medium text-foreground">· {timing}</span>}
             </dd>
           </div>
+          {seriesName && (
+            <div className="flex items-start gap-2">
+              <dt className="sr-only">Seria</dt>
+              <Layers className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <dd className="line-clamp-1">Seria: {seriesName}</dd>
+            </div>
+          )}
           {event.location && (
             <div className="flex items-start gap-2">
               <dt className="sr-only">Miejsce</dt>

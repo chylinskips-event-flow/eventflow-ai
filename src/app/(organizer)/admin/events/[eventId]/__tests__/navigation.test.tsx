@@ -42,7 +42,7 @@ describe("menu wydarzenia w sekcjach", () => {
   it("sekcje i kolejność pozycji jak w briefie; Loteria i Nagrody w Zaangażowaniu", () => {
     const sections = buildNavSections(base, { gamificationEnabled: true, hasLottery: true });
     expect(sections.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([
-      ["Wydarzenie", ["Pulpit", "Ustawienia", "Raport"]],
+      ["Wydarzenie", ["Pulpit", "Ustawienia", "Raport", "Edycje"]],
       ["Przygotowanie", ["Treść", "Prelegenci", "Agenda", "Bilety"]],
       ["Ludzie i partnerzy", ["Uczestnicy", "Partnerzy"]],
       ["Dzień eventu", ["Recepcja", "Wejścia", "Posiłki", "Prowadzący", "Q&A i ankiety", "Komunikaty", "Galeria"]],
@@ -74,6 +74,7 @@ describe("menu wydarzenia w sekcjach", () => {
         `${base}/sessions`,
         `${base}/settings`,
         `${base}/raport`,
+        `${base}/edycje`,
         `${base}/speakers`,
         `${base}/tickets`,
       ].sort(),

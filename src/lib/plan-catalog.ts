@@ -135,7 +135,12 @@ export const PLAN_CATALOG: CatalogGroup[] = [
         description: "Uczestnicy i partnerzy widzą tylko Twoją markę: strony wydarzenia, panel partnera i maile bez oznaczeń Eventro.",
         ready: true,
       },
-      { key: "multi_edition", short: "Serie wydarzeń", title: "Serie i wiele edycji", description: "Cykliczne wydarzenia i kolejne edycje w jednym miejscu.", ready: false },
+      {
+        key: "multi_edition", short: "Serie wydarzeń",
+        title: "Serie i wiele edycji",
+        description: "Kolejna edycja jako kopia wydarzenia (bilety, strona, agenda, partnerzy) i porównanie frekwencji między edycjami.",
+        ready: true,
+      },
       { key: "sso", short: "SSO", title: "SSO", description: "Logowanie zespołu przez firmowe konto.", ready: false },
       { key: "api", short: "API", title: "API", description: "Integracja z systemami organizatora.", ready: false },
       { key: "ai_support", short: "Asystent AI", title: "Wsparcie AI", description: "Asystent AI przy przygotowaniu wydarzenia.", ready: false },

@@ -33,6 +33,8 @@ export type Event = {
   lottery_points_per_ticket: number | null;
   reception_token: string | null;
   badge_bg_url: string | null;
+  /** Seria (edycje wydarzenia); brak kolumny przed migracją = undefined. */
+  series_id?: string | null;
   created_at: string;
   updated_at: string;
 };
