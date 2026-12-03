@@ -2,8 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Atrapa klienta service-role: tabela → wynik zapytania.
 const tables: Record<string, { data: unknown; error: { message: string } | null }> = {};
+const queried: string[] = [];
 const createAdminClient = vi.fn(() => ({
   from: (table: string) => {
+    queried.push(table);
     const result = tables[table] ?? { data: null, error: null };
     const builder = {
       select: () => builder,
@@ -48,6 +50,7 @@ async function load() {
 
 beforeEach(() => {
   createAdminClient.mockClear();
+  queried.length = 0;
   for (const k of Object.keys(tables)) delete tables[k];
 });
 
@@ -56,7 +59,7 @@ afterEach(() => {
 });
 
 describe("entitlements (BILLING_ENABLED=false)", () => {
-  it("pełny dostęp, prowizja 0% i zero zapytań do bazy", async () => {
+  it("bez wybranego pakietu: pełny dostęp, prowizja 0%, czytany tylko wybór pakietu", async () => {
     vi.stubEnv("BILLING_ENABLED", "");
     const e = await load();
     expect(await e.hasFeature("org", "business_mixer")).toBe(true);
@@ -64,7 +67,52 @@ describe("entitlements (BILLING_ENABLED=false)", () => {
     expect(await e.getTicketCommissionPct("org")).toBe(0);
     expect(await e.featureGate("org", "badges")).toEqual({ ok: true });
     expect(await e.isAttendeeLimitReached({ id: "ev", organization_id: "org" })).toBe(false);
-    expect(createAdminClient).not.toHaveBeenCalled();
+    expect(new Set(queried)).toEqual(new Set(["plan_selections"]));
+  });
+
+  it("pakiet wybrany na czas testów działa od razu — funkcje i limity, bez prowizji", async () => {
+    vi.stubEnv("BILLING_ENABLED", "");
+    tables.plans = { data: plans, error: null };
+    tables.plan_selections = { data: { plan_key: "free" }, error: null };
+    const e = await load();
+    expect(await e.hasFeature("org", "business_mixer")).toBe(false);
+    expect(await e.featureGate("org", "business_mixer")).toEqual({
+      ok: false,
+      message: "Business Mixer — dostępne w pakiecie Business i wyższych.",
+    });
+    expect(await e.getLimit("org", "max_attendees_per_event")).toBe(75);
+    expect(await e.getTicketCommissionPct("org")).toBe(0);
+    const ent = await e.getEntitlements("org");
+    expect(ent.source).toBe("selection");
+    expect(ent.planName).toBe("Free");
+  });
+
+  it("override nie zmienia pakietu wybranego do testów", async () => {
+    vi.stubEnv("BILLING_ENABLED", "");
+    tables.plans = { data: plans, error: null };
+    tables.plan_selections = { data: { plan_key: "free" }, error: null };
+    tables.entitlement_overrides = { data: { plan_key: "business", features: null, limits: null, expires_at: null }, error: null };
+    const e = await load();
+    expect(await e.hasFeature("org", "badges")).toBe(false);
+  });
+
+  it("błąd odczytu wyboru (np. migracja niezastosowana) → pełny dostęp", async () => {
+    vi.stubEnv("BILLING_ENABLED", "");
+    tables.plan_selections = { data: null, error: { message: "relation does not exist" } };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = await load();
+    expect(await e.hasFeature("org", "business_mixer")).toBe(true);
+  });
+});
+
+describe("entitlements (BILLING_ENABLED=true) a wybór testowy", () => {
+  it("po włączeniu billingu wybór pakietu jest ignorowany", async () => {
+    vi.stubEnv("BILLING_ENABLED", "true");
+    tables.plans = { data: plans, error: null };
+    tables.plan_selections = { data: { plan_key: "business" }, error: null };
+    const e = await load();
+    expect(await e.hasFeature("org", "business_mixer")).toBe(false);
+    expect(queried).not.toContain("plan_selections");
   });
 });
 
@@ -76,7 +124,7 @@ describe("entitlements (BILLING_ENABLED=true)", () => {
     expect(await e.hasFeature("org", "business_mixer")).toBe(false);
     expect(await e.featureGate("org", "business_mixer")).toEqual({
       ok: false,
-      message: "Business Mixer — dostępne w planie Business i wyższych.",
+      message: "Business Mixer — dostępne w pakiecie Business i wyższych.",
     });
     expect(await e.getTicketCommissionPct("org")).toBe(4);
   });

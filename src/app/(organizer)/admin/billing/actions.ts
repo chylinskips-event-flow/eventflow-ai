@@ -2,7 +2,9 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
 import { getOrigin } from "@/lib/request-origin";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -119,4 +121,61 @@ export async function openPortal(): Promise<void> {
 
   if (!url) fail("stripe");
   redirect(url);
+}
+
+/**
+ * Wybór pakietu na czas testów — bez płatności, tylko przy wyłączonym billingu.
+ * Pakiet obowiązuje od razu (funkcje i limity), zmiana i powrót do pełnego dostępu w każdej chwili.
+ */
+export async function selectTestPlan(formData: FormData): Promise<void> {
+  if (isBillingEnabled()) fail("selection_disabled");
+  const organization = await getOwnOrganization();
+  if (!organization) redirect("/onboarding");
+
+  const planKey = formData.get("plan");
+  if (typeof planKey !== "string" || !planKey) fail("invalid_plan");
+
+  const admin = createAdminClient();
+  const { data: plan } = await admin
+    .from("plans")
+    .select("key")
+    .eq("key", planKey)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (!plan) fail("invalid_plan");
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { error } = await admin
+    .from("plan_selections")
+    .upsert(
+      { organization_id: organization.id, plan_key: planKey, selected_by: user?.id ?? null },
+      { onConflict: "organization_id" },
+    );
+  if (error) {
+    console.error("[billing] plan selection failed:", error.message);
+    fail("selection_failed");
+  }
+  revalidatePath("/admin", "layout");
+  redirect(`${BILLING_PATH}?selected=${encodeURIComponent(planKey)}`);
+}
+
+/** Powrót do pełnego dostępu pilotażu — usuwa wybór pakietu. */
+export async function clearTestPlan(): Promise<void> {
+  if (isBillingEnabled()) fail("selection_disabled");
+  const organization = await getOwnOrganization();
+  if (!organization) redirect("/onboarding");
+  const { error } = await createAdminClient()
+    .from("plan_selections")
+    .delete()
+    .eq("organization_id", organization.id);
+  if (error) {
+    console.error("[billing] plan selection clear failed:", error.message);
+    fail("selection_failed");
+  }
+  revalidatePath("/admin", "layout");
+  redirect(`${BILLING_PATH}?selected=pilot`);
 }

@@ -5,6 +5,7 @@ import {
   FEATURE_LABELS,
   LIMIT_KEYS,
   computeEntitlements,
+  computeSelectionEntitlements,
   minPlanForFeature,
   type Entitlements,
   type FeatureKey,
@@ -51,13 +52,37 @@ const getActivePlans = cache(async (): Promise<PlanRow[] | null> => {
 });
 
 /**
+ * Pakiet wybrany na czas testów (tabela plan_selections) albo null. Działa tylko przy
+ * wyłączonym billingu. Błąd odczytu (np. migracja niezastosowana) = brak wyboru, czyli
+ * pełny dostęp — nie odcinamy organizatora.
+ */
+export const getPlanSelection = cache(async (organizationId: string): Promise<string | null> => {
+  if (isBillingEnabled()) return null;
+  const { data, error } = await createAdminClient()
+    .from("plan_selections")
+    .select("plan_key")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) {
+    console.error("[entitlements] plan_selections read failed:", error.message);
+    return null;
+  }
+  return (data?.plan_key as string | undefined) ?? null;
+});
+
+/**
  * Uprawnienia organizacji — jedno źródło prawdy, liczone wyłącznie serwerowo.
  * Cache'owane na czas jednego requestu.
  */
 export const getEntitlements = cache(
   async (organizationId: string): Promise<Entitlements> => {
     if (!isBillingEnabled()) {
-      return computeEntitlements({ billingEnabled: false });
+      // Pilotaż: pełny dostęp, chyba że organizator wybrał pakiet na czas testów.
+      const selected = await getPlanSelection(organizationId);
+      if (!selected) return computeEntitlements({ billingEnabled: false });
+      const plans = await getActivePlans();
+      if (!plans) return computeEntitlements({ billingEnabled: false });
+      return computeSelectionEntitlements(plans, selected);
     }
 
     const admin = createAdminClient();
@@ -120,12 +145,13 @@ export async function getTicketCommissionPct(
 
 /** Komunikat „dostępne w planie X" dla funkcji spoza planu. */
 export async function upgradeMessage(feature: FeatureKey): Promise<string> {
-  const plans = isBillingEnabled() ? await getActivePlans() : null;
+  // Przy wyłączonym billingu komunikat pojawia się tylko po wyborze pakietu na czas testów.
+  const plans = await getActivePlans();
   const planName = plans ? minPlanForFeature(plans, feature) : null;
   const label = FEATURE_LABELS[feature];
   return planName
-    ? `${label} — dostępne w planie ${planName} i wyższych.`
-    : `${label} — niedostępne w Twoim planie.`;
+    ? `${label} — dostępne w pakiecie ${planName} i wyższych.`
+    : `${label} — niedostępne w Twoim pakiecie.`;
 }
 
 /** Miękka bramka funkcji: `{ ok: false, message }` zamiast wyjątku. */

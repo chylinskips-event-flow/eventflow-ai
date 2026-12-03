@@ -14,11 +14,9 @@ export function OrganizerTopBar({ email }: { email?: string | null }) {
           <Logo variant="adaptive" />
         </Link>
         <nav aria-label="Konto" className="flex min-w-0 items-center gap-1 sm:gap-2">
-          {isBillingEnabled() && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/admin/billing">Plan i płatności</Link>
-            </Button>
-          )}
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/billing">{isBillingEnabled() ? "Plan i płatności" : "Pakiety"}</Link>
+          </Button>
           {email && (
             <span className="hidden max-w-56 truncate text-sm text-muted-foreground md:inline" title={email}>
               {email}

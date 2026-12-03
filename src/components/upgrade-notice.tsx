@@ -28,7 +28,7 @@ export function UpgradeNotice({
           href="/admin/billing"
           className="w-fit font-medium text-primary underline underline-offset-4"
         >
-          Zobacz plany
+          Zobacz pakiety
         </Link>
       </div>
     </div>

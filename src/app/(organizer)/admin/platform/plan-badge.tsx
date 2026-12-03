@@ -6,6 +6,7 @@ const SOURCE_LABEL: Record<EffectivePlan["source"], string> = {
   subscription: "Stripe",
   default: "domyślny",
   billing_disabled: "brak konfiguracji",
+  selection: "wybór testowy",
 };
 
 /** Efektywny plan organizacji + skąd wynika (override / Stripe / domyślny Free). */
