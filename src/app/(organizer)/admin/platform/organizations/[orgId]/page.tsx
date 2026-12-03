@@ -1,5 +1,16 @@
 import { notFound } from "next/navigation";
-import { CalendarDays, CreditCard, Mail, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, Check, CreditCard, Mail, Package, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
+import { planTheme } from "@/components/pricing/plan-theme";
+import { formatPct } from "@/components/pricing/plan-card";
+import { isBillingEnabled } from "@/lib/entitlements";
+import {
+  FEATURE_KEYS,
+  FEATURE_LABELS,
+  computeSelectionEntitlements,
+  type PlanRow,
+} from "@/lib/entitlements-core";
+import { currentAccess, type PlatformSelection } from "@/lib/platform-selection";
+import { cn } from "@/lib/utils";
 import { pluralizePl } from "@/lib/format";
 import { auditLog, requireSuperAdmin } from "@/lib/platform-admin";
 import { getOrganization, getPlans, listEvents } from "@/lib/platform-data";
@@ -16,7 +27,7 @@ import {
   unsuspendOrganization,
 } from "../../actions";
 import { PlatformEventTable } from "../../event-table";
-import { PlanBadge, formatDate } from "../../plan-badge";
+import { PlanBadge, formatDate, formatDateTime } from "../../plan-badge";
 import { InitialsTile } from "../../platform-heading";
 import { PlatformCard } from "../../platform-card";
 
@@ -49,6 +60,7 @@ export default async function PlatformOrganizationPage({
   await auditLog(actor, "view_organization", { type: "organization", id: org.id });
 
   const override = org.override;
+  const billingEnabled = isBillingEnabled();
   const commission = override?.limits?.ticket_commission_pct;
 
   return (
@@ -88,8 +100,19 @@ export default async function PlatformOrganizationPage({
         </div>
       </div>
 
+      <SelectionCard
+        selection={org.selection}
+        plans={plans}
+        billingEnabled={billingEnabled}
+        effective={org.effective}
+      />
+
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <PlatformCard icon={CreditCard} title="Efektywny plan" description="Override → subskrypcja Stripe → Free.">
+        <PlatformCard
+          icon={CreditCard}
+          title={billingEnabled ? "Efektywny plan" : "Plan po włączeniu billingu"}
+          description="Override → subskrypcja Stripe → Free."
+        >
           <div className="flex flex-col gap-4 text-sm">
             <PlanBadge plan={org.effective} />
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-3">
@@ -233,5 +256,128 @@ export default async function PlatformOrganizationPage({
         <PlatformEventTable events={events} showOrganization={false} />
       </section>
     </>
+  );
+}
+
+/** Pakiet wybrany przez organizatora na czas testów: co obowiązuje, kiedy i kto wybrał, limity, funkcje. */
+function SelectionCard({
+  selection,
+  plans,
+  billingEnabled,
+  effective,
+}: {
+  selection: PlatformSelection | null;
+  plans: PlanRow[];
+  billingEnabled: boolean;
+  effective: { planKey: string | null; planName: string | null };
+}) {
+  const access = currentAccess(billingEnabled, selection, effective);
+  const description = billingEnabled
+    ? "Billing włączony — wybór z okresu testów nie obowiązuje, liczy się plan efektywny poniżej."
+    : "Billing wyłączony — organizator korzysta bezpłatnie z funkcji i limitów wybranego pakietu, bez prowizji od biletów.";
+
+  if (!selection) {
+    return (
+      <PlatformCard icon={Package} title="Wybrany pakiet" description={description}>
+        <p className="rounded-xl bg-muted/50 p-3 text-sm">
+          Organizator nie wybrał pakietu.{" "}
+          {access.kind === "pilot" ? (
+            <>
+              Obowiązuje <strong className="font-medium">pełny dostęp pilotażu</strong> — wszystkie funkcje, bez limitów.
+            </>
+          ) : (
+            <>
+              Obowiązuje plan <strong className="font-medium">{access.label}</strong>.
+            </>
+          )}
+        </p>
+      </PlatformCard>
+    );
+  }
+
+  const theme = planTheme(selection.plan_key);
+  const Icon = theme.icon;
+  const entitlements = selection.plan_active ? computeSelectionEntitlements(plans, selection.plan_key) : null;
+  const enabled = entitlements ? FEATURE_KEYS.filter((k) => entitlements.features[k]) : [];
+  const disabled = entitlements ? FEATURE_KEYS.filter((k) => !entitlements.features[k]) : [];
+  const status =
+    access.kind === "selection"
+      ? { label: "Obowiązuje teraz", variant: "success" as const }
+      : access.kind === "billing"
+        ? { label: "Nie obowiązuje — billing włączony", variant: "secondary" as const }
+        : { label: "Pakiet nieaktywny — pełny dostęp pilotażu", variant: "warning" as const };
+
+  const limit = (value: number | null | undefined) => (value == null ? "bez limitu" : `do ${value}`);
+
+  return (
+    <PlatformCard icon={Package} title="Wybrany pakiet" description={description}>
+      <div className="flex flex-col gap-5 text-sm">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", theme.tile)}>
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+          <span className="text-lg font-semibold">{selection.plan_name ?? selection.plan_key}</span>
+          <Badge variant={status.variant}>{status.label}</Badge>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-3">
+            <dt className="text-muted-foreground">Wybrany</dt>
+            <dd>{formatDateTime(selection.created_at)}</dd>
+            {selection.updated_at !== selection.created_at && (
+              <>
+                <dt className="text-muted-foreground">Ostatnia zmiana</dt>
+                <dd>{formatDateTime(selection.updated_at)}</dd>
+              </>
+            )}
+            <dt className="text-muted-foreground">Wybrał(a)</dt>
+            <dd className="break-all">{selection.selected_by_email ?? "—"}</dd>
+          </dl>
+
+          {entitlements && (
+            <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-2 rounded-xl bg-muted/50 p-3">
+              <dt className="text-muted-foreground">Uczestnicy na wydarzenie</dt>
+              <dd className="tabular-nums">{limit(entitlements.limits.max_attendees_per_event)}</dd>
+              <dt className="text-muted-foreground">Aktywne wydarzenia</dt>
+              <dd className="tabular-nums">{limit(entitlements.limits.max_events)}</dd>
+              <dt className="text-muted-foreground">Prowizja od biletów</dt>
+              <dd className="tabular-nums">
+                {formatPct(entitlements.limits.ticket_commission_pct ?? 0)}
+                {!billingEnabled && <span className="text-muted-foreground"> (okres testów)</span>}
+              </dd>
+            </dl>
+          )}
+        </div>
+
+        {entitlements && (
+          <div className="flex flex-col gap-3">
+            <h3 className="font-medium">
+              Funkcje{" "}
+              <span className="font-normal text-muted-foreground">
+                — włączone {enabled.length} z {FEATURE_KEYS.length}
+              </span>
+            </h3>
+            <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {[...enabled, ...disabled].map((key) => {
+                const on = entitlements.features[key];
+                return (
+                  <li key={key} className={cn("flex items-start gap-2", !on && "text-muted-foreground")}>
+                    {on ? (
+                      <Check className={cn("mt-0.5 size-4 shrink-0", theme.check)} aria-hidden="true" />
+                    ) : (
+                      <X className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      <span className="sr-only">{on ? "Włączone: " : "Wyłączone: "}</span>
+                      {FEATURE_LABELS[key]}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+    </PlatformCard>
   );
 }

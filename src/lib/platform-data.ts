@@ -6,6 +6,9 @@ import {
   type OverrideRow,
   type PlanRow,
 } from "@/lib/entitlements-core";
+import type { PlatformSelection } from "@/lib/platform-selection";
+
+export type { PlatformSelection };
 
 export type PlatformPlan = PlanRow;
 
@@ -45,6 +48,8 @@ export type PlatformOrganization = {
   effective: EffectivePlan;
   override: PlatformOverride | null;
   subscription: PlatformSubscription | null;
+  /** Pakiet wybrany na czas testów (bezpłatnie) — obowiązuje tylko przy wyłączonym billingu. */
+  selection: PlatformSelection | null;
   suspension: { reason: string | null; created_at: string } | null;
 };
 
@@ -86,6 +91,27 @@ function effectivePlan(
       override?.expires_at && new Date(override.expires_at) <= now,
     ),
   };
+}
+
+type SelectionRow = {
+  organization_id: string;
+  plan_key: string;
+  selected_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Wybory pakietów na czas testów. Błąd (np. migracja niezastosowana) = brak wyborów, panel działa dalej. */
+async function planSelections(): Promise<SelectionRow[]> {
+  const { data, error } = await createAdminClient()
+    .from("plan_selections")
+    .select("organization_id, plan_key, selected_by, created_at, updated_at")
+    .range(0, 4999);
+  if (error) {
+    console.error("[platform] plan_selections read failed:", error.message);
+    return [];
+  }
+  return (data ?? []) as SelectionRow[];
 }
 
 /** E-maile właścicieli z Supabase Auth (stronicowane). */
@@ -130,7 +156,7 @@ async function getEventCounts(
 
 export async function listOrganizations(): Promise<PlatformOrganization[]> {
   const admin = createAdminClient();
-  const [orgs, events, subs, overrides, suspensions, plans, emails] = await Promise.all([
+  const [orgs, events, subs, overrides, suspensions, plans, emails, selections] = await Promise.all([
     admin
       .from("organizations")
       .select("id, name, slug, owner_user_id, billing_email, created_at")
@@ -148,6 +174,7 @@ export async function listOrganizations(): Promise<PlatformOrganization[]> {
     admin.from("organization_suspensions").select("organization_id, reason, created_at").range(0, 4999),
     getPlans(),
     ownerEmails(),
+    planSelections(),
   ]);
   for (const res of [orgs, events, subs, overrides, suspensions]) {
     if (res.error) throw new Error(`platform read failed: ${res.error.message}`);
@@ -160,12 +187,16 @@ export async function listOrganizations(): Promise<PlatformOrganization[]> {
   const subBy = new Map((subs.data ?? []).map((s) => [s.organization_id as string, s]));
   const ovBy = new Map((overrides.data ?? []).map((o) => [o.organization_id as string, o]));
   const susBy = new Map((suspensions.data ?? []).map((s) => [s.organization_id as string, s]));
+  const selBy = new Map(selections.map((s) => [s.organization_id, s]));
+  const planBy = new Map(plans.map((p) => [p.key, p]));
   const now = new Date();
 
   return (orgs.data ?? []).map((o) => {
     const subscription = (subBy.get(o.id) ?? null) as PlatformSubscription | null;
     const override = (ovBy.get(o.id) ?? null) as PlatformOverride | null;
     const suspension = susBy.get(o.id) ?? null;
+    const sel = selBy.get(o.id);
+    const selPlan = sel ? planBy.get(sel.plan_key) : undefined;
     return {
       id: o.id,
       name: o.name,
@@ -178,6 +209,16 @@ export async function listOrganizations(): Promise<PlatformOrganization[]> {
       effective: effectivePlan(plans, subscription, override, now),
       override,
       subscription,
+      selection: sel
+        ? {
+            plan_key: sel.plan_key,
+            plan_name: selPlan?.name ?? null,
+            plan_active: Boolean(selPlan?.is_active),
+            selected_by_email: sel.selected_by ? (emails.get(sel.selected_by) ?? null) : null,
+            created_at: sel.created_at,
+            updated_at: sel.updated_at,
+          }
+        : null,
       suspension: suspension
         ? { reason: suspension.reason, created_at: suspension.created_at }
         : null,

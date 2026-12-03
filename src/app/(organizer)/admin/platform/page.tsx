@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { Ban, Building2, ChevronRight, CreditCard, SlidersHorizontal } from "lucide-react";
+import { Ban, Building2, ChevronRight, CreditCard, Package, SlidersHorizontal } from "lucide-react";
 import { auditLog, requireSuperAdmin } from "@/lib/platform-admin";
+import { isBillingEnabled } from "@/lib/entitlements";
 import { listOrganizations } from "@/lib/platform-data";
+import { selectionCounts } from "@/lib/platform-selection";
 import { pluralizePl } from "@/lib/format";
 import { StatTile } from "@/components/admin-section";
 import { Badge } from "@/components/ui/badge";
-import { PlanBadge, formatDate } from "./plan-badge";
+import { PlanBadge, SelectionBadge, formatDate } from "./plan-badge";
 import { InitialsTile, PlatformHeading } from "./platform-heading";
 
 export default async function PlatformOrganizationsPage() {
@@ -17,22 +19,35 @@ export default async function PlatformOrganizationsPage() {
   const overrides = organizations.filter((o) => o.effective.source === "override").length;
   const suspended = organizations.filter((o) => o.suspension).length;
   const pastDue = organizations.filter((o) => o.subscription?.status === "past_due").length;
+  const billingEnabled = isBillingEnabled();
+  const chosen = selectionCounts(organizations.map((o) => o.selection));
+  const chosenTotal = chosen.reduce((sum, c) => sum + c.count, 0);
 
   return (
     <>
       <PlatformHeading
         icon={Building2}
         title="Organizacje"
-        description="Efektywny plan: override → subskrypcja Stripe → Free."
+        description={
+          billingEnabled
+            ? "Efektywny plan: override → subskrypcja Stripe → Free. Wybory pakietów z okresu testów nie obowiązują."
+            : "Billing wyłączony: obowiązuje pakiet wybrany przez organizatora (bezpłatnie), a bez wyboru — pełny dostęp pilotażu. „Plan (billing)” to plan po włączeniu płatności."
+        }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatTile icon={Building2} label="Organizacje" value={organizations.length} />
         <StatTile
           icon={CreditCard}
           label="Na płatnym planie"
           value={paid}
           hint={pastDue > 0 ? `${pastDue} z zaległą płatnością` : undefined}
+        />
+        <StatTile
+          icon={Package}
+          label="Wybrały pakiet"
+          value={chosenTotal}
+          hint={chosen.length > 0 ? chosen.map((c) => `${c.name} ${c.count}`).join(" · ") : undefined}
         />
         <StatTile icon={SlidersHorizontal} label="Z override" value={overrides} />
         <StatTile icon={Ban} label="Zawieszone" value={suspended} />
@@ -62,6 +77,10 @@ export default async function PlatformOrganizationsPage() {
                       {o.owner_email ?? "—"} · {o.event_count}{" "}
                       {pluralizePl(o.event_count, ["event", "eventy", "eventów"])}
                     </span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-xs text-muted-foreground">Wybrany:</span>
+                      <SelectionBadge selection={o.selection} />
+                    </span>
                     <PlanBadge plan={o.effective} />
                   </div>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -78,7 +97,8 @@ export default async function PlatformOrganizationsPage() {
                   <th className="px-4 py-2.5 font-medium">Właściciel</th>
                   <th className="px-4 py-2.5 font-medium">Rejestracja</th>
                   <th className="px-4 py-2.5 text-right font-medium">Eventy</th>
-                  <th className="px-4 py-2.5 font-medium">Plan</th>
+                  <th className="px-4 py-2.5 font-medium">Wybrany pakiet</th>
+                  <th className="px-4 py-2.5 font-medium">Plan (billing)</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -106,6 +126,9 @@ export default async function PlatformOrganizationsPage() {
                     <td className="px-4 py-3 text-muted-foreground">{o.owner_email ?? "—"}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDate(o.created_at)}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{o.event_count}</td>
+                    <td className="px-4 py-3">
+                      <SelectionBadge selection={o.selection} showDate />
+                    </td>
                     <td className="px-4 py-3">
                       <PlanBadge plan={o.effective} />
                       {o.subscription?.status === "past_due" && (
