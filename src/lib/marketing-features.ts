@@ -25,8 +25,8 @@ export type EventPhase = "przed" | "w-dniu" | "na-sali" | "po";
 export const PHASES: { key: EventPhase; title: string; lead: string }[] = [
   { key: "przed", title: "Przed wydarzeniem", lead: "Strona, rejestracja i bilety gotowe w jedno popołudnie." },
   { key: "w-dniu", title: "W dniu wydarzenia", lead: "Sprawne wejście, identyfikatory, posiłki i strefy." },
-  { key: "na-sali", title: "Na sali", lead: "Pytania, ankiety, rozmowy przy stolikach i grywalizacja." },
-  { key: "po", title: "Po wydarzeniu", lead: "Kontakty, zdjęcia i dane dla partnerów." },
+  { key: "na-sali", title: "Na sali", lead: "Pytania z sali, rozmowy z właściwymi osobami i grywalizacja." },
+  { key: "po", title: "Po wydarzeniu", lead: "Zdjęcia dla uczestników i kontakty dla partnerów." },
 ];
 
 export type MarketingPoint = { text: string; feature?: FeatureKey };
@@ -174,6 +174,21 @@ export const MODULES: MarketingModule[] = [
     image: { src: "/funkcje/mixer.webp", alt: "Ekran rzutnika Business Mixera ze stolikami", kind: "desktop" },
   },
   {
+    id: "networking",
+    phase: "na-sali",
+    icon: Sparkles,
+    title: "Networking z dopasowaniem AI",
+    lead: "Na wydarzeniu uczestnik widzi, z kim warto porozmawiać i dlaczego — odnajduje tę osobę i wymienia kontakt na miejscu.",
+    points: [
+      { text: "Dopasowania AI na podstawie profili i celów uczestników, z uzasadnieniem" },
+      { text: "Pierwsze pytanie do rozmowy przy każdej podpowiedzi" },
+      { text: "Wymiana kontaktów kodem QR i prośby o kontakt za zgodą obu stron" },
+      { text: "Dzień po wydarzeniu mail z listą nawiązanych kontaktów" },
+    ],
+    feature: null,
+    image: { src: "/funkcje/networking.webp", alt: "Polecane kontakty z uzasadnieniem dopasowania na telefonie", kind: "phone" },
+  },
+  {
     id: "grywalizacja",
     phase: "na-sali",
     icon: Gamepad2,
@@ -186,20 +201,6 @@ export const MODULES: MarketingModule[] = [
     ],
     feature: "gamification",
     image: { src: "/funkcje/grywalizacja.webp", alt: "Ranking uczestników na telefonie", kind: "phone" },
-  },
-  {
-    id: "networking",
-    phase: "po",
-    icon: Sparkles,
-    title: "Networking z AI",
-    lead: "Podpowiedzi, z kim warto porozmawiać — z uzasadnieniem i pierwszym pytaniem.",
-    points: [
-      { text: "Dopasowania AI na podstawie profili i celów uczestników" },
-      { text: "Wymiana kontaktów kodem QR i prośby o kontakt za zgodą obu stron" },
-      { text: "Dzień po wydarzeniu mail z listą nawiązanych kontaktów" },
-    ],
-    feature: null,
-    image: { src: "/funkcje/networking.webp", alt: "Lista uczestników z podpowiedziami kontaktów", kind: "phone" },
   },
   {
     id: "partnerzy",

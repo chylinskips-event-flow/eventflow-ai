@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeatureShot } from "@/components/marketing/feature-shot";
-import { planLimits } from "@/components/pricing/plan-card";
+import { planTheme } from "@/components/pricing/plan-theme";
 import { DIFFERENTIATORS, MODULES, PHASES } from "@/lib/marketing-features";
 import { formatPlanPrice } from "@/lib/plan-catalog";
 import { getPublicPlans } from "@/lib/plans-public";
@@ -295,23 +295,25 @@ export default async function Home() {
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map((plan) => {
                 const price = formatPlanPrice(plan);
+                const theme = planTheme(plan.key);
                 return (
-                  <li key={plan.key} className="flex flex-col gap-3 rounded-2xl border bg-card p-5">
-                    <h3 className="font-semibold">{plan.name}</h3>
-                    <p>
-                      <span className="text-2xl font-bold tracking-tight">{price.amount}</span>
-                      {price.unit && <span className="block text-xs text-muted-foreground">{price.unit}</span>}
-                    </p>
-                    <ul className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-                      {planLimits(plan)
-                        .slice(0, 2)
-                        .map(({ text }) => (
-                          <li key={text} className="flex gap-2">
-                            <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                            {text}
-                          </li>
-                        ))}
-                    </ul>
+                  <li key={plan.key} className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
+                    <div className={`h-1.5 ${theme.bar}`} aria-hidden="true" />
+                    <div className="flex flex-1 flex-col gap-4 p-5">
+                      <div className="flex items-center gap-3">
+                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${theme.tile}`}>
+                          <theme.icon className="size-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold">{plan.name}</h3>
+                          <p className="truncate text-xs text-muted-foreground">{theme.tagline}</p>
+                        </div>
+                      </div>
+                      <p>
+                        <span className="text-2xl leading-none font-bold tracking-tight">{price.amount}</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">{price.unit ?? "\u00a0"}</span>
+                      </p>
+                    </div>
                   </li>
                 );
               })}

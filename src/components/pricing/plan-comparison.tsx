@@ -3,6 +3,7 @@ import { ALWAYS_INCLUDED, PLAN_CATALOG, formatPlanPrice, type CatalogGroup } fro
 import type { PublicPlan } from "@/lib/plans-public";
 import { Badge } from "@/components/ui/badge";
 import { formatPct } from "./plan-card";
+import { planTheme } from "./plan-theme";
 
 function attendeesText(limit: number | null | undefined) {
   return limit == null ? "Bez limitu" : `Do ${limit}`;
@@ -59,7 +60,10 @@ export function PlanComparison({
               </th>
               {plans.map((plan) => (
                 <th key={plan.key} scope="col" className="p-3 text-center font-semibold">
-                  <span className="block">{plan.name}</span>
+                  <span className="flex items-center justify-center gap-1.5">
+                    <span className={`size-2 rounded-full ${planTheme(plan.key).dot}`} aria-hidden="true" />
+                    {plan.name}
+                  </span>
                   <span className="block text-xs font-normal text-muted-foreground">{formatPlanPrice(plan).amount}</span>
                 </th>
               ))}

@@ -27,7 +27,7 @@ import {
 } from "@/lib/billing";
 import { PURCHASABLE_PLAN_KEYS, type BillingInterval } from "@/lib/billing-core";
 import { getPublicPlans, type PublicPlan } from "@/lib/plans-public";
-import { PlanCard, formatPct } from "@/components/pricing/plan-card";
+import { PlanCard, formatPct, planButtonClass } from "@/components/pricing/plan-card";
 import { PlanComparison } from "@/components/pricing/plan-comparison";
 import { pluralizePl } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -423,7 +423,7 @@ export default async function BillingPage({
                         <form action={startCheckout}>
                           <input type="hidden" name="plan" value={plan.key} />
                           <input type="hidden" name="interval" value="monthly" />
-                          <Button type="submit" className="w-full">
+                          <Button type="submit" className={`w-full ${planButtonClass(plan.key)}`}>
                             Wybierz {plan.name}
                             {planPrices.monthly.info ? ` — ${formatStripePrice(planPrices.monthly.info)}` : ""}
                           </Button>

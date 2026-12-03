@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, ChevronDown, FlaskConical, Mail, Building2, CalendarPlus, Package } from "lucide-react";
 import { MarketingHeader } from "@/components/marketing-header";
 import { LegalFooter } from "@/components/legal-footer";
-import { PlanCard } from "@/components/pricing/plan-card";
+import { PlanCard, planButtonClass } from "@/components/pricing/plan-card";
 import { PlanComparison } from "@/components/pricing/plan-comparison";
 import { Button } from "@/components/ui/button";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -126,7 +126,7 @@ export default async function PricingPage() {
                 <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   {plans.map((plan, index) => (
                     <PlanCard key={plan.key} plan={plan} previous={index > 0 ? plans[index - 1] : null}>
-                      <Button asChild className="w-full">
+                      <Button asChild className={`w-full ${planButtonClass(plan.key)}`}>
                         <Link href={`/start?plan=${encodeURIComponent(plan.key)}`}>
                           Wybierz {plan.name}
                           <ArrowRight className="size-4" aria-hidden="true" />
