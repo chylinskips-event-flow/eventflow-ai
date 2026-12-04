@@ -23,7 +23,7 @@ export default function PrivacyPage() {
   return (
     <LegalShell
       title="Polityka prywatności serwisu Eventro"
-      version="Wersja 1.2 · obowiązuje od: 3 grudnia 2026 r."
+      version="Wersja 1.3 · obowiązuje od: 4 grudnia 2026 r."
       toc={TOC}
       other={{ href: "/terms", label: "Regulamin" }}
     >
@@ -240,7 +240,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Anthropic</strong> — przetwarzanie na potrzeby dopasowań
-          (matchmaking) opartych na AI.
+          (matchmaking) opartych na AI oraz asystenta AI w panelu
+          organizatora (treść pytań organizatora i dane wydarzenia, np.
+          agenda z imionami i nazwiskami prelegentów; bez danych osobowych
+          uczestników).
         </li>
       </ul>
       <p>

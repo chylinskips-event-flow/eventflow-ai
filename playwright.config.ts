@@ -43,7 +43,9 @@ export default defineConfig({
         RESEND_API_KEY: "re_e2e_fake",
         RESEND_FROM: "Eventro E2E <e2e@example.test>",
         RESEND_BASE_URL: FAKE_RESEND_URL,
-        ANTHROPIC_API_KEY: "e2e-disabled",
+        // Model AI: atrapa na tym samym serwerze co maile (asystent organizatora, dopasowania).
+        ANTHROPIC_API_KEY: "sk-ant-e2e-fake",
+        ANTHROPIC_BASE_URL: FAKE_RESEND_URL,
         CRON_SECRET: "e2e-cron-secret",
         BILLING_ENABLED: "false",
         // Bez NEXT_PUBLIC_ROOT_DOMAIN linki w mailach budują się z adresu lokalnego serwera.

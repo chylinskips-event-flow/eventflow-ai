@@ -153,7 +153,12 @@ export const PLAN_CATALOG: CatalogGroup[] = [
         description: "Klucze API: odczyt wydarzeń, uczestników, agendy i zamówień oraz dodawanie uczestników z innych systemów.",
         ready: true,
       },
-      { key: "ai_support", short: "Asystent AI", title: "Wsparcie AI", description: "Asystent AI przy przygotowaniu wydarzenia.", ready: false },
+      {
+        key: "ai_support", short: "Asystent AI",
+        title: "Wsparcie AI",
+        description: "Asystent AI w panelu wydarzenia: odpowiada na pytania o wydarzenie i o Eventro, pisze opisy, maile, posty i pytania do ankiet.",
+        ready: true,
+      },
     ],
   },
 ];

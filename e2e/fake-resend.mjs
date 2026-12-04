@@ -1,9 +1,45 @@
 // Atrapa API Resend dla testów E2E. Aplikacja wysyła tu maile przez RESEND_BASE_URL,
 // więc nic nie wychodzi do prawdziwych adresów. Testy czytają wysłane maile przez GET /__messages.
+// Ten sam serwer udaje API modelu (ANTHROPIC_BASE_URL): POST /v1/messages ze stream: true
+// odpowiada strumieniem SSE „Odpowiedź testowa: …”; zapytania do wglądu pod GET /__anthropic.
+// Słowo ODMOWA w pytaniu = odmowa modelu (stop_reason "refusal").
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? 3199);
 const messages = [];
+const anthropicRequests = [];
+
+function sse(res, events) {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
+  for (const [type, data] of events) res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  res.end();
+}
+
+function fakeAnthropic(req, res) {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    const payload = JSON.parse(body || "{}");
+    anthropicRequests.push({ headers: { "anthropic-beta": req.headers["anthropic-beta"] ?? null }, body: payload });
+    if (!payload.stream) {
+      // Dopasowania (matchmaking) i inne wywołania bez strumienia — błąd bez ponawiania, jak bez klucza.
+      return send(res, 400, { type: "error", error: { type: "invalid_request_error", message: "e2e fake" } });
+    }
+    const question = [...(payload.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "";
+    const refusal = String(question).includes("ODMOWA");
+    const text = refusal ? "Częściowa" : `Odpowiedź testowa: ${question}`;
+    const parts = text.match(/.{1,12}/gsu) ?? [text];
+    const usage = { input_tokens: 10, output_tokens: parts.length };
+    sse(res, [
+      ["message_start", { message: { id: "msg_e2e", type: "message", role: "assistant", model: payload.model, content: [], stop_reason: null, stop_sequence: null, usage } }],
+      ["content_block_start", { index: 0, content_block: { type: "text", text: "" } }],
+      ...parts.map((part) => ["content_block_delta", { index: 0, delta: { type: "text_delta", text: part } }]),
+      ["content_block_stop", { index: 0 }],
+      ["message_delta", { delta: { stop_reason: refusal ? "refusal" : "end_turn", stop_sequence: null }, usage }],
+      ["message_stop", {}],
+    ]);
+  });
+}
 
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json" });
@@ -22,6 +58,8 @@ http
       messages.length = 0;
       return send(res, 200, { ok: true });
     }
+    if (req.method === "GET" && url.pathname === "/__anthropic") return send(res, 200, anthropicRequests);
+    if (req.method === "POST" && url.pathname === "/v1/messages") return fakeAnthropic(req, res);
     if (req.method === "POST" && url.pathname === "/emails") {
       let body = "";
       req.on("data", (chunk) => (body += chunk));
