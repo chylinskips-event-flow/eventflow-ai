@@ -1,14 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiEvent, authenticateApi } from "@/lib/api-auth";
-import {
-  ATTENDEE_API_COLUMNS,
-  ATTENDEE_STATUSES,
-  apiAttendee,
-  apiError,
-  apiList,
-  parseNewAttendee,
-  parsePage,
-} from "@/lib/api-core";
+import { apiAttendee, apiError, apiJson, apiList, ATTENDEE_API_COLUMNS, ATTENDEE_STATUSES, parseNewAttendee, parsePage } from "@/lib/api-core";
 import { ACTIVE_REGISTRATION_STATUSES } from "@/lib/duplicate-registration";
 import { importGuests, resendTicket } from "@/lib/guest-import";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -96,7 +88,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   const { data: existing } = await findExisting();
   if (existing) {
-    return Response.json({ data: apiAttendee(existing), created: false, ticket_sent: false }, { status: 200 });
+    return apiJson({ data: apiAttendee(existing), created: false, ticket_sent: false }, { status: 200 });
   }
 
   const result = await importGuests(event, [
@@ -115,7 +107,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     const sent = await resendTicket(event, request.nextUrl.origin, created.id as string);
     ticketSent = sent.ok;
   }
-  return Response.json(
+  return apiJson(
     { data: apiAttendee({ ...created, ticket_sent_at: ticketSent ? new Date().toISOString() : created.ticket_sent_at }), created: true, ticket_sent: ticketSent },
     { status: 201 },
   );

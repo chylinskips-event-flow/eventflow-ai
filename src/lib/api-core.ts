@@ -44,12 +44,23 @@ export type ApiErrorCode =
   | "limit_reached"
   | "server_error";
 
-export function apiError(status: number, code: ApiErrorCode, message: string, headers?: HeadersInit): Response {
-  return Response.json({ error: { code, message } }, { status, headers: { "Cache-Control": "no-store", ...headers } });
+/**
+ * Odpowiedź JSON API z jawnym kodowaniem UTF-8. Bez „charset” część klientów (np. Windows
+ * PowerShell 5) czyta treść jako ISO-8859-1 i psuje polskie znaki („Łódź” → „Å�Ã³dÅº”).
+ */
+export function apiJson(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...init.headers },
+  });
+}
+
+export function apiError(status: number, code: ApiErrorCode, message: string, headers?: Record<string, string>): Response {
+  return apiJson({ error: { code, message } }, { status, headers });
 }
 
 export function apiList<T>(data: T[], page: { limit: number; offset: number }, total: number | null): Response {
-  return Response.json(
+  return apiJson(
     {
       data,
       pagination: {
@@ -59,7 +70,6 @@ export function apiList<T>(data: T[], page: { limit: number; offset: number }, t
         has_more: total == null ? data.length === page.limit : page.offset + data.length < total,
       },
     },
-    { headers: { "Cache-Control": "no-store" } },
   );
 }
 

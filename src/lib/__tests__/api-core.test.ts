@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   apiAttendee,
+  apiError,
+  apiJson,
+  apiList,
   bearerKey,
   createRateLimiter,
   generateApiKey,
@@ -100,5 +103,21 @@ describe("createRateLimiter", () => {
     expect(limit("b").ok).toBe(true);
     t = 60_000;
     expect(limit("a").ok).toBe(true);
+  });
+});
+
+describe("kodowanie odpowiedzi", () => {
+  it("każda odpowiedź JSON ma charset=utf-8 i bez cache; polskie znaki zostają", async () => {
+    const res = apiJson({ data: { name: "Next Stop Łódź" } }, { status: 201 });
+    expect(res.status).toBe(201);
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(new TextDecoder("utf-8").decode(bytes)).toContain("Łódź");
+
+    for (const r of [apiError(404, "not_found", "Wydarzenie nie istnieje.", { "Retry-After": "1" }), apiList([], { limit: 50, offset: 0 }, 0)]) {
+      expect(r.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    }
+    expect(apiError(429, "rate_limited", "x", { "Retry-After": "7" }).headers.get("retry-after")).toBe("7");
   });
 });
