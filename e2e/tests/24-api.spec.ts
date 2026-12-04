@@ -31,6 +31,19 @@ test.describe("panel i API", () => {
     await expect(shown).toBeVisible();
     readKey = (await shown.textContent())!.trim();
 
+    // „Wypróbuj”: nowy klucz jest już w polu; prawdziwe zapytanie z przeglądarki.
+    await expect(page.getByLabel("Klucz API")).toHaveValue(readKey);
+    await page.getByLabel("Zapytanie").selectOption({ label: "GET Lista wydarzeń" });
+    await page.getByRole("button", { name: "Wyślij zapytanie" }).click();
+    await expect(page.getByText("Odpowiedź:")).toBeVisible();
+    await expect(page.getByLabel("Treść odpowiedzi")).toContainText(state().events.open.name);
+    await expect(page.locator("text=Odpowiedź:").locator("..").getByText("200", { exact: true })).toBeVisible();
+    // Polecenia do terminala nie pokazują pełnego klucza.
+    await expect(page.getByText(readKey.slice(0, 12) + "…").first()).toBeAttached();
+    await page.getByLabel("Klucz API").fill("evk_" + "x".repeat(43));
+    await page.getByRole("button", { name: "Wyślij zapytanie" }).click();
+    await expect(page.locator("text=Odpowiedź:").locator("..").getByText("401", { exact: true })).toBeVisible();
+
     await page.reload();
     await expect(page.locator("code", { hasText: /^evk_/ })).toHaveCount(0);
     await expect(page.getByText(`Raporty ${RUN}`)).toBeVisible();
