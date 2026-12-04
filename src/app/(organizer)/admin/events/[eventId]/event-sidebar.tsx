@@ -59,7 +59,7 @@ export function buildNavSections(
       id: "prep",
       label: "Przygotowanie",
       items: [
-        { href: `${base}/content`,  icon: FileText,     label: "Treść"      },
+        { href: `${base}/content`,  icon: FileText,     label: "Strona wydarzenia" },
         { href: `${base}/speakers`, icon: Mic,          label: "Prelegenci" },
         { href: `${base}/sessions`, icon: CalendarDays, label: "Agenda"     },
         { href: `${base}/tickets`,  icon: ShoppingBag,  label: "Bilety"     },
@@ -90,7 +90,7 @@ export function buildNavSections(
       id: "engagement",
       label: "Zaangażowanie",
       items: [
-        { href: `${base}/quests`, icon: Target, label: "Questy" },
+        { href: `${base}/quests`, icon: Target, label: "Grywalizacja" },
         ...(gamificationEnabled
           ? [{ href: `${base}/rewards`, icon: Gift, label: "Nagrody" }]
           : []),
@@ -185,7 +185,10 @@ export function EventSidebar({
       </div>
 
       {event && (
-        <div className="mx-3 mb-1 flex shrink-0 items-center gap-3 rounded-xl border border-ev-sidebar-border bg-ev-sidebar-hover/60 p-2.5">
+        <div
+          data-tour={variant === "desktop" ? "event-card" : undefined}
+          className="mx-3 mb-1 flex shrink-0 items-center gap-3 rounded-xl border border-ev-sidebar-border bg-ev-sidebar-hover/60 p-2.5"
+        >
           <span
             className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ev-sidebar-active text-xs font-bold text-white"
             style={event.primaryColor ? { backgroundColor: event.primaryColor } : undefined}
@@ -230,6 +233,7 @@ export function EventSidebar({
                       <Link
                         href={item.href}
                         ref={active ? (el) => { activeRefs.current[variant] = el; } : undefined}
+                        data-tour={variant === "desktop" ? `nav:${item.href.slice(base.length) || "/"}` : undefined}
                         aria-current={active ? "page" : undefined}
                         onClick={() => setIsOpen(false)}
                         className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ev-sidebar-active-fg md:py-1.5 ${

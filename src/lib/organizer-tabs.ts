@@ -94,7 +94,7 @@ export function mixerTabs(s: { status: string; activeCount: number }): TabBarIte
   const draft = s.status === "draft";
   return [
     { key: "uczestnicy", label: `Uczestnicy (${s.activeCount})` },
-    { key: "parametry", label: "Parametry" },
+    { key: "parametry", label: "Edytuj parametry" },
     {
       key: "plan",
       label: "Plan",

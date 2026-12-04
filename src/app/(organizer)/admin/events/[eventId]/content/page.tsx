@@ -84,7 +84,7 @@ export default async function EventContentPage({
   );
 
   return (
-    <PageShell icon={FileText} title="Treść" description="Baner, opis wydarzenia i dodatkowe sekcje strony publicznej.">
+    <PageShell icon={FileText} title="Strona wydarzenia" description="Baner, opis i układ publicznej strony wydarzenia.">
       {!pageBuilderGate.ok && <UpgradeNotice message={pageBuilderGate.message} />}
 
       <TabbedSections

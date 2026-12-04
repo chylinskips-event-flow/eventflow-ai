@@ -246,6 +246,16 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Polskie szablony maili logowania (na produkcji te same treści wkleja się w panelu Supabase:
+# Authentication → Emails → Templates: „Magic link” i „Confirm signup”).
+[auth.email.template.magic_link]
+subject = "Twój link do logowania w Eventro"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.email.template.confirmation]
+subject = "Potwierdź adres e-mail w Eventro"
+content_path = "./supabase/templates/confirmation.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

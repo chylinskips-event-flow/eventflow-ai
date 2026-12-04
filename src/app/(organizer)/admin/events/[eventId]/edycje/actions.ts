@@ -99,6 +99,16 @@ export async function createNextEdition(
     return { status: "error", message: "Nie udało się utworzyć edycji. Spróbuj ponownie." };
   }
 
+  // Ustawienia dodane po funkcji klonowania w bazie: obowiązkowe dane uczestnika i zdjęcie na identyfikatorze.
+  const { error: settingsError } = await admin
+    .from("events")
+    .update({
+      required_attendee_fields: event.required_attendee_fields ?? [],
+      badge_avatar: event.badge_avatar ?? "zdjecie_lub_inicjaly",
+    })
+    .eq("id", newId);
+  if (settingsError) console.error("[editions] settings copy failed:", settingsError.message);
+
   const failedFiles = await copyEditionAssets(event.id, newId).catch((e) => {
     console.error("[editions] asset copy failed:", e instanceof Error ? e.message : e);
     return 1;

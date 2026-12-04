@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SECTION_STYLE,
+  describeSectionStyle,
+  parseSectionStyle,
+  sectionAnchor,
+  validateSectionStyle,
+} from "../event-section-style";
+
+describe("parseSectionStyle", () => {
+  it("brak albo śmieci → domyślny wygląd", () => {
+    expect(parseSectionStyle(undefined)).toEqual(DEFAULT_SECTION_STYLE);
+    expect(parseSectionStyle({ background: "neon", width: 5, align: "prawo" })).toEqual(DEFAULT_SECTION_STYLE);
+  });
+
+  it("zdjęcie bez pliku → ciemne tło; napis w menu przycięty", () => {
+    expect(parseSectionStyle({ background: "zdjecie" }).background).toBe("ciemne");
+    const s = parseSectionStyle({ background: "zdjecie", background_image: "ev/s/bg.webp", menu_label: `  ${"x".repeat(40)} ` });
+    expect(s.background).toBe("zdjecie");
+    expect(s.menu_label).toHaveLength(30);
+  });
+
+  it("pusty napis w menu = sekcji nie ma w menu", () => {
+    expect(parseSectionStyle({ menu_label: "   " })).not.toHaveProperty("menu_label");
+  });
+});
+
+describe("validateSectionStyle", () => {
+  it("przyjmuje poprawny styl, odrzuca nieznane wartości i za długi napis", () => {
+    expect(validateSectionStyle({ background: "szare", width: "szeroka", align: "srodek", menu_label: "Opinie" })).toBeNull();
+    expect(validateSectionStyle({ background: "x", width: "normalna", align: "lewo" })).toMatch(/tło/);
+    expect(validateSectionStyle({ background: "brak", width: "normalna", align: "lewo", menu_label: "x".repeat(31) })).toMatch(/30/);
+    expect(validateSectionStyle(null)).toBeTruthy();
+  });
+});
+
+describe("opis i kotwica", () => {
+  it("opis tylko zmienionych ustawień; kotwica z początku id", () => {
+    expect(describeSectionStyle(DEFAULT_SECTION_STYLE)).toBeNull();
+    expect(describeSectionStyle({ background: "szare", width: "szeroka", align: "srodek", menu_label: "FAQ" })).toBe(
+      "tło: szare · szeroka · do środka · w menu: „FAQ”",
+    );
+    expect(sectionAnchor("1a3c97b0-b626-4521")).toBe("s-1a3c97b0");
+  });
+});

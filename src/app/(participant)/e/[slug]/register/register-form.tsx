@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { registerAttendee, type RegisterAttendeeState } from "./actions";
 import type { Event } from "@/lib/events";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 import { GOAL_OPTIONS, NO_GOAL_VALUE } from "@/lib/attendee-options";
 import { cn } from "@/lib/utils";
+import { parseRequiredFields, type AttendeeField } from "@/lib/attendee-fields";
 
 const initialState: RegisterAttendeeState = { status: "idle" };
 
@@ -34,9 +35,14 @@ export function RegisterForm({
   interestOptions: string[];
 }) {
   const action = registerAttendee.bind(null, event.id, event.slug);
+  const required = parseRequiredFields(event.required_attendee_fields);
+  const mark = (f: AttendeeField) => (required.includes(f) ? " *" : " (opcjonalnie)");
   const [state, formAction, isPending] = useActionState(action, initialState);
 
   const [firstName, setFirstName] = useState("");
+  // Kontrolowane — po błędzie z serwera formularz się resetuje, a zgody mają zostać zaznaczone.
+  const [gdprConsent, setGdprConsent] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
@@ -75,7 +81,16 @@ export function RegisterForm({
           <CardDescription>Pola oznaczone * są wymagane.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={formAction} className="flex flex-col gap-5">
+          <form
+            // Wysyłka przez onSubmit (nie action): bez automatycznego resetu formularza po błędzie,
+            // który odznaczał zgody (Radix wraca do stanu początkowego przy „reset”).
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              startTransition(() => formAction(data));
+            }}
+            className="flex flex-col gap-5"
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="first_name">Imię *</Label>
@@ -117,10 +132,11 @@ export function RegisterForm({
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="company">Firma (opcjonalnie)</Label>
+              <Label htmlFor="company">Firma{mark("company")}</Label>
               <Input
                 id="company"
                 name="company"
+                required={required.includes("company")}
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
                 autoComplete="organization"
@@ -128,10 +144,11 @@ export function RegisterForm({
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="job_title">Stanowisko (opcjonalnie)</Label>
+              <Label htmlFor="job_title">Stanowisko{mark("job_title")}</Label>
               <Input
                 id="job_title"
                 name="job_title"
+                required={required.includes("job_title")}
                 value={jobTitle}
                 onChange={(e) => setJobTitle(e.target.value)}
                 autoComplete="organization-title"
@@ -139,17 +156,18 @@ export function RegisterForm({
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="industry">Branża (opcjonalnie)</Label>
+              <Label htmlFor="industry">Branża{mark("industry")}</Label>
               <Input
                 id="industry"
                 name="industry"
+                required={required.includes("industry")}
                 value={industry}
                 onChange={(e) => setIndustry(e.target.value)}
                 className="h-12 text-base"
               />
             </div>
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium leading-none">Zainteresowania (opcjonalnie)</legend>
+              <legend className="mb-2 text-sm font-medium leading-none">Zainteresowania{mark("interests")}</legend>
               <div className="flex flex-wrap gap-2">
                 {interestOptions.map((option) => {
                   const selected = interests.includes(option);
@@ -181,7 +199,7 @@ export function RegisterForm({
               ))}
             </fieldset>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="goal">Cel udziału (opcjonalnie)</Label>
+              <Label htmlFor="goal">Cel udziału{mark("goal")}</Label>
               <input
                 type="hidden"
                 name="goal"
@@ -203,7 +221,13 @@ export function RegisterForm({
             </div>
             <div className="flex flex-col gap-4 border-t pt-4">
               <div className="flex items-start gap-3">
-                <Checkbox id="gdpr_consent" name="gdpr_consent" required />
+                <Checkbox
+                  id="gdpr_consent"
+                  name="gdpr_consent"
+                  required
+                  checked={gdprConsent}
+                  onCheckedChange={(v) => setGdprConsent(v === true)}
+                />
                 <Label htmlFor="gdpr_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na przetwarzanie moich danych osobowych w celu
                   organizacji wydarzenia „{event.name}” zgodnie z RODO oraz{" "}
@@ -222,6 +246,8 @@ export function RegisterForm({
                 <Checkbox
                   id="marketing_consent"
                   name="marketing_consent"
+                  checked={marketingConsent}
+                  onCheckedChange={(v) => setMarketingConsent(v === true)}
                 />
                 <Label htmlFor="marketing_consent" className="block text-sm leading-snug font-normal">
                   Wyrażam zgodę na otrzymywanie informacji marketingowych

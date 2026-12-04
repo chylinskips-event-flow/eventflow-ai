@@ -29,7 +29,7 @@ export default async function QuestsPage({
   if (!event) notFound();
 
   const gate = await featureGate(event.organization_id, "gamification");
-  if (!gate.ok) return <FeatureLockedPage title="Questy" message={gate.message} />;
+  if (!gate.ok) return <FeatureLockedPage title="Grywalizacja" message={gate.message} />;
 
   // Po getOwnEvent — service_role (questy nie mają polityki dla organizatora).
   const supabase = createAdminClient();
@@ -61,7 +61,7 @@ export default async function QuestsPage({
   return (
     <PageShell
       icon={Target}
-      title="Questy"
+      title="Grywalizacja"
       description="Zadania dla uczestników — punkty, poziomy, grywalizacja."
       actions={
         <QuestFormDialog

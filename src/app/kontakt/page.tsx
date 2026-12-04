@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Check, Clock, Mail } from "lucide-react";
-import { LegalFooter } from "@/components/legal-footer";
+import { SiteFooter } from "@/components/site-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 import { planTheme } from "@/components/pricing/plan-theme";
 import { EMAIL_REPLY_TO } from "@/lib/email/config";
@@ -116,7 +116,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
         </div>
       </main>
 
-      <LegalFooter />
+      <SiteFooter />
     </div>
   );
 }

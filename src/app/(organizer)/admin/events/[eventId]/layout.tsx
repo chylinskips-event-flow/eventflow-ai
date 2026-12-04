@@ -8,6 +8,7 @@ import { signOut } from "../../../actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EventSidebar } from "./event-sidebar";
+import { EventTour, TourButton } from "./event-tour";
 import { ShareEventDialog } from "@/components/share-event-dialog";
 import { PendingContent } from "@/components/navigation-progress";
 import { AdminPageSkeleton } from "@/components/page-skeletons";
@@ -96,7 +97,8 @@ export default async function EventLayout({
             )}
           </div>
           {event?.slug && (
-            <div className="flex shrink-0 items-center gap-2">
+            <div data-tour="top-actions" className="flex shrink-0 items-center gap-2">
+              <TourButton />
               <ShareEventDialog
                 compactOnMobile
                 url={buildEventApexUrl(event.slug, origin)}
@@ -126,6 +128,7 @@ export default async function EventLayout({
           </PendingContent>
         </div>
       </div>
+      <EventTour />
     </div>
   );
 }

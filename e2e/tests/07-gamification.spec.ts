@@ -99,7 +99,7 @@ test.describe("grywalizacja", () => {
   test("organizator dodaje quest „Odwiedziny stoiska” dla partnera", async ({ page }) => {
     const { events } = state();
     await page.goto(`/admin/events/${events.open.id}/quests`);
-    await expect(page.getByRole("heading", { level: 1, name: "Questy" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Grywalizacja" })).toBeVisible();
 
     await page.getByRole("button", { name: "Dodaj quest" }).first().click();
     const dialog = page.getByRole("dialog");

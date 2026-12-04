@@ -62,6 +62,8 @@ import {
   reorderEventSections,
 } from "./event-sections-actions";
 import { EventSectionForm } from "./event-section-form";
+import { SectionStyleDialog } from "./section-style-dialog";
+import { describeSectionStyle, parseSectionStyle } from "@/lib/event-section-style";
 
 interface Props {
   eventId: string;
@@ -274,7 +276,12 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
               {item.type === ALWAYS_VISIBLE_BLOCK && " · zawsze widoczny"}
             </span>
           ) : (
-            <SectionPreview section={item.section} />
+            <>
+              <SectionPreview section={item.section} />
+              {describeSectionStyle(parseSectionStyle(item.section.content.style)) && (
+                <span className="text-xs text-primary">{describeSectionStyle(parseSectionStyle(item.section.content.style))}</span>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -307,6 +314,7 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
 
       {!builtin && (
         <>
+          {canArrange && <SectionStyleDialog eventId={eventId} section={item.section} label={label} />}
           <Button type="button" variant="ghost" size="sm" onClick={onEdit} aria-label={`Edytuj sekcję: ${label}`}>
             <Pencil className="size-4" />
           </Button>

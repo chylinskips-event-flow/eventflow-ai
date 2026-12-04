@@ -3,13 +3,26 @@
 import QRCode from "qrcode";
 import { B1_LABEL_SIZE, fitText, type BadgeLabelData } from "@/lib/badge-label-core";
 
-const MARGIN = 12;
-const QR_BOX = 136;
-const QR_GAP = 10;
+const BASE_MARGIN = 12;
+const BASE_QR_BOX = 136;
+const BASE_QR_GAP = 10;
 const FONT = "Arial, Helvetica, sans-serif";
 
-export function drawBadgeLabel(canvas: HTMLCanvasElement, label: BadgeLabelData) {
-  const { w_px: w, h_px: h } = B1_LABEL_SIZE;
+/**
+ * Rysuje etykietę w rozmiarze `size` (domyślnie B1 50×30 mm, 384×240 px). Wymiary układu
+ * skalują się od wysokości wzorcowej etykiety B1 (240 px).
+ */
+export function drawBadgeLabel(
+  canvas: HTMLCanvasElement,
+  label: BadgeLabelData,
+  size: { w: number; h: number } = { w: B1_LABEL_SIZE.w_px, h: B1_LABEL_SIZE.h_px },
+) {
+  const { w, h } = size;
+  const k = h / B1_LABEL_SIZE.h_px;
+  const MARGIN = Math.round(BASE_MARGIN * k);
+  const QR_BOX = Math.round(BASE_QR_BOX * k);
+  const QR_GAP = Math.round(BASE_QR_GAP * k);
+  const sz = (list: number[]) => list.map((n) => Math.round(n * k));
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -44,16 +57,16 @@ export function drawBadgeLabel(canvas: HTMLCanvasElement, label: BadgeLabelData)
     return top + lines.length * lineHeight;
   };
 
-  const event = fitText(label.eventName, { maxWidth, maxLines: 1, sizes: [18, 16] }, measure("normal"));
+  const event = fitText(label.eventName, { maxWidth, maxLines: 1, sizes: sz([18, 16]) }, measure("normal"));
   const eventTop = h - MARGIN - Math.round(event.size * 1.15);
   write("normal", event.size, event.lines, eventTop);
 
-  const name = fitText(label.name, { maxWidth, maxLines: 3, sizes: [38, 34, 30, 26, 22, 20, 18] }, measure("bold"));
+  const name = fitText(label.name, { maxWidth, maxLines: 3, sizes: sz([38, 34, 30, 26, 22, 20, 18]) }, measure("bold"));
   let y = write("bold", name.size, name.lines, MARGIN);
   if (label.company) {
-    const company = fitText(label.company, { maxWidth, maxLines: 2, sizes: [20, 18] }, measure("normal"));
-    const lines = company.lines.slice(0, Math.max(1, Math.floor((eventTop - y - 6) / Math.round(company.size * 1.15))));
-    y += 6;
+    const company = fitText(label.company, { maxWidth, maxLines: 2, sizes: sz([20, 18]) }, measure("normal"));
+    const lines = company.lines.slice(0, Math.max(1, Math.floor((eventTop - y - Math.round(6 * k)) / Math.round(company.size * 1.15))));
+    y += Math.round(6 * k);
     if (y + Math.round(company.size * 1.15) <= eventTop) write("normal", company.size, lines, y);
   }
 

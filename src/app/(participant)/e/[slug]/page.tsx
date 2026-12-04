@@ -6,6 +6,7 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
 import { Fragment } from "react";
+import { ATTENDEE_FIELD_LABELS, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
 import {
   Calendar, MapPin,
   CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
@@ -33,6 +34,8 @@ import { getEventSections } from "@/lib/event-sections";
 import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
 import { EventSectionBlock } from "@/components/event-sections";
+import { SectionFrame } from "@/components/event-sections/section-frame";
+import { parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
@@ -301,6 +304,21 @@ export default async function ParticipantEventPage({
     );
 
     // Przypomnienie o kontaktach z networkingu bez znacznika „odezwano się”.
+    // Obowiązkowe dane ustawione przez organizatora, a brakujące (np. po zakupie biletu).
+    const missingProfile = missingRequiredFields(parseRequiredFields(event.required_attendee_fields), attendee);
+    const profileCard =
+      missingProfile.length > 0 ? (
+        <Link
+          href={buildEventInternalPath(slug, "/profile", origin)}
+          className="flex flex-col gap-1 rounded-2xl border border-primary/30 bg-primary/5 p-4 shadow-sm transition-colors hover:border-primary/50"
+        >
+          <span className="font-semibold">Uzupełnij profil</span>
+          <span className="text-sm text-muted-foreground">
+            Organizator prosi o: {missingProfile.map((f) => ATTENDEE_FIELD_LABELS[f].toLowerCase()).join(", ")}.
+          </span>
+        </Link>
+      ) : null;
+
     const followUpCard =
       toFollowUp > 0 ? (
         <Link
@@ -437,6 +455,7 @@ export default async function ParticipantEventPage({
               timezone={event.timezone}
               agendaHref={buildEventInternalPath(slug, "/agenda", origin)}
             />
+            {profileCard}
             {followUpCard}
             {businessCard}
             {navGrid}
@@ -451,8 +470,9 @@ export default async function ParticipantEventPage({
         <div className="relative z-10 mx-auto -mt-16 flex w-full max-w-2xl flex-col gap-5 px-4 pb-8">
           {checkinCard}
           {gamificationBar}
+          {profileCard}
           {followUpCard}
-            {businessCard}
+          {businessCard}
           {navGrid}
         </div>
       </main>
@@ -505,7 +525,7 @@ export default async function ParticipantEventPage({
   // Wydarzenie z biletami nie ma darmowej rejestracji, także po zamknięciu sprzedaży.
   const registerHref = usesTickets ? "#register" : buildEventInternalPath(slug, "/register", origin);
 
-  // Układ strony ustawiony przez organizatora (Treść → Sekcje strony): bloki stałe i sekcje dodatkowe.
+  // Układ strony ustawiony przez organizatora (Strona wydarzenia → Sekcje strony): bloki stałe i sekcje dodatkowe.
   const layout = visibleLayout(eventSections);
   const blockLinks: Record<BuiltinBlockType, { href: string; label: string } | null> = {
     blok_opis: sections.length > 0 ? { href: "#about", label: "O wydarzeniu" } : null,
@@ -515,7 +535,11 @@ export default async function ParticipantEventPage({
     blok_rejestracja: { href: "#register", label: usesTickets ? "Bilety" : "Rejestracja" },
   };
   const navLinks = layout
-    .map((item) => (item.kind === "builtin" ? blockLinks[item.type] : null))
+    .map((item) => {
+      if (item.kind === "builtin") return blockLinks[item.type];
+      const label = parseSectionStyle(item.section.content.style).menu_label;
+      return label ? { href: `#${sectionAnchor(item.section.id)}`, label } : null;
+    })
     .filter((link): link is { href: string; label: string } => link !== null);
 
   const showPreviewBanner =
@@ -863,11 +887,14 @@ export default async function ParticipantEventPage({
         item.kind === "builtin" ? (
           <Fragment key={item.key}>{blocks[item.type]}</Fragment>
         ) : (
-          <EventSectionBlock
+          <SectionFrame
             key={item.key}
-            section={item.section}
-            event={{ startsAt: event.starts_at, endsAt: event.ends_at }}
-          />
+            sectionId={item.section.id}
+            style={parseSectionStyle(item.section.content.style)}
+            primaryColor={event.primary_color}
+          >
+            <EventSectionBlock section={item.section} event={{ startsAt: event.starts_at, endsAt: event.ends_at }} />
+          </SectionFrame>
         ),
       )}
     </main>

@@ -213,7 +213,7 @@ function TemplateFormContent({
           variant={mode === "html" ? "default" : "outline"}
           onClick={() => setMode("html")}
         >
-          Zaawansowane (HTML)
+          Edytuj szablon
         </Button>
       </div>
       <input type="hidden" name="body_mode" value={mode} />

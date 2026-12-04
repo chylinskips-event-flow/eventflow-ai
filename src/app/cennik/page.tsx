@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, FlaskConical, Mail, Building2, CalendarPlus, Package } from "lucide-react";
 import { MarketingHeader } from "@/components/marketing-header";
-import { LegalFooter } from "@/components/legal-footer";
+import { SiteFooter } from "@/components/site-footer";
 import { PlanCard, planButtonClass } from "@/components/pricing/plan-card";
 import { PlanComparison } from "@/components/pricing/plan-comparison";
 import { Button } from "@/components/ui/button";
@@ -183,7 +183,7 @@ export default async function PricingPage() {
         </div>
       </main>
 
-      <LegalFooter />
+      <SiteFooter />
     </div>
   );
 }

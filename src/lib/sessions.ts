@@ -24,6 +24,8 @@ export type Session = {
   room: string | null;
   starts_at: string | null;
   ends_at: string | null;
+  /** Pytania z sali do tej sesji (organizator może je wyłączyć); brak = włączone. */
+  questions_enabled?: boolean;
   speakers: SessionSpeaker[];
   created_at: string;
   updated_at: string;
@@ -33,7 +35,7 @@ export type Session = {
 // Jawna lista kolumn sesji (nie "*"): obiekty Session trafiają do komponentów klienckich,
 // a tabela ma kolumny-sekrety (qa_present_token — dostęp do rzutnika Q&A), które nie mogą
 // znaleźć się w danych strony uczestnika ani panelu moderatora.
-export const SESSION_COLUMNS = "id, event_id, title, description, track, room, starts_at, ends_at, created_at, updated_at";
+export const SESSION_COLUMNS = "id, event_id, title, description, track, room, starts_at, ends_at, questions_enabled, created_at, updated_at";
 const SESSION_SELECT = `${SESSION_COLUMNS}, session_speakers(role, position, speakers(*))`;
 
 type SessionRow = Omit<Session, "speakers"> & {

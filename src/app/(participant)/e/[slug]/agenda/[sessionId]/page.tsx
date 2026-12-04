@@ -154,6 +154,7 @@ export default async function SessionPage({
           sessionId={session.id}
           engagement={engagement}
           canAsk={canAskQuestions(status)}
+          questionsEnabled={session.questions_enabled !== false}
           canRate={canRateSession(session, status, now)}
           autoRefresh={status === "live" || status === "published"}
           speakers={session.speakers.map(({ speaker }) => ({

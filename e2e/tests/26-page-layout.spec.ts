@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { admin, loginWithMagicLink, state } from "../helpers";
 
-// Układ strony wydarzenia: bloki stałe i sekcje na jednej liście (Treść → Sekcje strony),
+const PNG_1PX = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+// Układ strony wydarzenia: bloki stałe i sekcje na jednej liście (Strona wydarzenia → Sekcje strony),
 // nowe sekcje (liczby, wideo), zmiana kolejności klawiaturą i ukrycie bloku — widoczne na stronie publicznej.
 
 test.describe.configure({ mode: "serial" });
@@ -120,5 +125,46 @@ test.describe("organizator", () => {
     expect(order.liczby).toBeGreaterThan(0);
     expect(order.liczby).toBeLessThan(order.wideo);
     expect(order.wideo).toBeLessThan(order.rejestracja);
+  });
+
+  test("wygląd sekcji: szare tło, środek i pozycja w menu; wideo na zdjęciu (ciemny motyw)", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/content?tab=strona`);
+
+    await page.getByRole("button", { name: "Wygląd sekcji: Liczby" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.getByText("Szare", { exact: true }).click();
+    await dialog.getByText("Do środka", { exact: true }).click();
+    await dialog.getByLabel("Pokaż w menu strony").check();
+    await dialog.getByLabel("Napis w menu").fill("W liczbach");
+    await dialog.getByRole("button", { name: "Zapisz" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("tło: szare · do środka · w menu: „W liczbach”")).toBeVisible();
+
+    await page.getByRole("button", { name: "Wygląd sekcji: Wideo" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByText("Zdjęcie", { exact: true }).click();
+    await expect(dialog.getByRole("button", { name: "Zapisz" })).toBeDisabled();
+    await dialog.getByLabel("Zdjęcie tła").setInputFiles({ name: "tlo.png", mimeType: "image/png", buffer: PNG_1PX });
+    await expect(dialog.getByRole("button", { name: "Zmień zdjęcie" })).toBeVisible({ timeout: 15_000 });
+    await dialog.getByRole("button", { name: "Zapisz" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // Edycja treści nie kasuje wyglądu.
+    await page.getByRole("button", { name: "Edytuj sekcję: Liczby" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Zapisz" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("tło: szare · do środka · w menu: „W liczbach”")).toBeVisible();
+
+    await page.goto(`/e/${event.slug}`);
+    const link = page.getByRole("navigation", { name: "Sekcje strony" }).getByRole("link", { name: "W liczbach" });
+    await expect(link).toBeVisible();
+    const href = await link.getAttribute("href");
+    const frame = page.locator(`[data-section-frame]${href}`);
+    await expect(frame).toHaveAttribute("data-section-bg", "szare");
+    await expect(frame).toHaveAttribute("data-section-align", "srodek");
+    await expect(frame.getByText("300+")).toBeVisible();
+    const videoFrame = page.locator("[data-section-frame][data-section-bg=zdjecie]");
+    await expect(videoFrame).toHaveClass(/\bdark\b/);
+    await expect(videoFrame.locator("iframe")).toHaveCount(1);
   });
 });

@@ -151,6 +151,7 @@ async function readSessionFields(
       room: trimmedRoom,
       starts_at: startsAtIso,
       ends_at: endsAtIso,
+      questions_enabled: formData.get("questions_enabled") === "on",
     },
     // Wiersze do session_speakers (bez session_id — dokładany przy zapisie).
     speakerLinks: speakerIds.map((id, index) => ({

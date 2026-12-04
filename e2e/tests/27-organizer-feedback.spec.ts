@@ -1,0 +1,163 @@
+import { expect, test } from "@playwright/test";
+import { admin, loginWithMagicLink, state } from "../helpers";
+
+// Poprawki po uwagach organizatora: obowiązkowe dane uczestnika, pytania z sali per sesja,
+// zdjęcie na identyfikatorze, samouczek panelu i stopka strony głównej.
+
+test.describe.configure({ mode: "serial" });
+
+const ORGANIZER_STATE = "e2e/.organizer-27.json";
+const RUN = Date.now().toString(36);
+let event = { id: "", slug: "" };
+let sessionId = "";
+
+test("przygotowanie: wydarzenie z sesją i logowanie", async ({ page }) => {
+  const db = admin();
+  const { data: open } = await db.from("events").select("organization_id, starts_at, ends_at").eq("id", state().events.open.id).single();
+  const { data: created } = await db
+    .from("events")
+    .insert({
+      organization_id: open!.organization_id,
+      name: `E2E Uwagi ${RUN}`,
+      slug: `e2e-uwagi-${RUN}`,
+      status: "published",
+      timezone: "Europe/Warsaw",
+      starts_at: open!.starts_at,
+      ends_at: open!.ends_at,
+      requires_approval: false,
+    })
+    .select("id, slug")
+    .single();
+  event = created!;
+  const { data: s } = await db
+    .from("sessions")
+    .insert({ event_id: event.id, title: "Sesja bez pytań", starts_at: open!.starts_at, ends_at: open!.ends_at })
+    .select("id")
+    .single();
+  sessionId = s!.id;
+
+  await loginWithMagicLink(page, "/login", state().organizerEmail);
+  await expect(page).toHaveURL(/\/admin/);
+  await page.context().storageState({ path: ORGANIZER_STATE });
+});
+
+test.describe("organizator", () => {
+  test.use({ storageState: ORGANIZER_STATE });
+
+  test("obowiązkowa firma i stanowisko: zapis w Ustawieniach, opis danych dla partnerów", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/settings`);
+    await page.getByRole("checkbox", { name: "Firma" }).check();
+    await page.getByRole("checkbox", { name: "Stanowisko" }).check();
+    await expect(page.getByText("imię, nazwisko, e-mail, firma, stanowisko")).toBeVisible();
+    await page.getByRole("button", { name: "Zapisz zmiany" }).first().click();
+    await expect
+      .poll(async () => (await admin().from("events").select("required_attendee_fields").eq("id", event.id).single()).data)
+      .toEqual({ required_attendee_fields: ["company", "job_title"] });
+  });
+
+  test("zdjęcie na identyfikatorze: wybór zapisany od razu", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/settings?tab=identyfikatory`);
+    await page.getByRole("radio", { name: "Bez zdjęcia i inicjałów" }).check();
+    await expect(page.getByRole("status").filter({ hasText: "Zapisano." })).toBeVisible();
+    await expect(page.getByText("Imię i nazwisko (bez zdjęcia i inicjałów)")).toBeVisible();
+    const { data } = await admin().from("events").select("badge_avatar").eq("id", event.id).single();
+    expect(data!.badge_avatar).toBe("brak");
+  });
+
+  test("sesja: wyłączenie pytań z sali", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/sessions`);
+    await page.getByRole("button", { name: "Edytuj sesję: Sesja bez pytań" }).click();
+    await page.getByRole("checkbox", { name: /Pytania z sali do tej sesji/ }).uncheck();
+    await page.getByRole("button", { name: "Zapisz zmiany" }).click();
+    await expect
+      .poll(async () => (await admin().from("sessions").select("questions_enabled").eq("id", sessionId).single()).data)
+      .toEqual({ questions_enabled: false });
+  });
+
+  test("samouczek: sam przy pierwszym wejściu, Dalej/Wstecz/Pomiń, potem tylko z przycisku", async ({ page }) => {
+    // Testy automatyczne nie dostają samouczka same z siebie — tu udajemy zwykłą przeglądarkę.
+    await page.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => false }));
+    await page.goto(`/admin/events/${event.id}`);
+    const tour = page.getByRole("dialog", { name: "Witaj w panelu wydarzenia" });
+    await expect(tour).toBeVisible();
+    await tour.getByRole("button", { name: "Dalej" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Dalej" }).click();
+    await expect(page.getByRole("dialog", { name: "Pulpit" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toContainText("Krok 3 z");
+    await page.getByRole("dialog").getByRole("button", { name: "Wstecz" }).click();
+    await expect(page.getByRole("dialog", { name: "Twoje wydarzenie" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Pomiń" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Samouczek" }).click();
+    await expect(page.getByRole("dialog", { name: "Witaj w panelu wydarzenia" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("nowe nazwy w menu", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}`);
+    const menu = page.getByRole("navigation", { name: "Menu wydarzenia" }).first();
+    await expect(menu.getByRole("link", { name: "Strona wydarzenia" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Treść" })).toHaveCount(0);
+  });
+});
+
+test.describe("uczestnik", () => {
+  test("rejestracja wymaga firmy i stanowiska (także po stronie serwera)", async ({ page }) => {
+    await page.goto(`/e/${event.slug}/register`);
+    await expect(page.getByText("Firma *")).toBeVisible();
+    await expect(page.getByText("Branża (opcjonalnie)")).toBeVisible();
+    await page.locator("#first_name").fill("Ola");
+    await page.locator("#last_name").fill("Firmowa");
+    await page.locator("#email").fill(`ola-${RUN}@e2e.test`);
+    await page.locator("#gdpr_consent").click();
+    // Omijamy walidację przeglądarki — serwer też musi odrzucić brak firmy.
+    await page.locator("#company").evaluate((el) => el.removeAttribute("required"));
+    await page.locator("#job_title").evaluate((el) => el.removeAttribute("required"));
+    await page.getByRole("button", { name: "Zarejestruj się" }).click();
+    await expect(page.getByText("Uzupełnij pole: Firma.")).toBeVisible();
+
+    await page.locator("#company").fill("Firma SA");
+    await page.locator("#job_title").fill("Dyrektorka");
+    await page.getByRole("button", { name: "Zarejestruj się" }).click();
+    await expect(page).toHaveURL(/\/welcome/);
+  });
+
+  test("pytania wyłączone w sesji: brak formularza pytań", async ({ page }) => {
+    const { data: a } = await admin()
+      .from("attendees")
+      .insert({ event_id: event.id, first_name: "Iza", last_name: "Bezpytań", email: `iza-${RUN}@e2e.test`, status: "approved", company: "X", job_title: "Y" })
+      .select("qr_code_token")
+      .single();
+    await page.goto(`/e/${event.slug}/a/${a!.qr_code_token}`);
+    await expect(page.getByText(/Cześć, Iza/)).toBeVisible();
+    await page.goto(`/e/${event.slug}/agenda/${sessionId}`);
+    await expect(page.getByRole("heading", { name: "Sesja bez pytań" })).toBeVisible();
+    await expect(page.getByLabel("Treść pytania")).toHaveCount(0);
+    await expect(page.getByText("Pytania do prelegenta")).toHaveCount(0);
+  });
+
+  test("panel uczestnika przypomina o brakujących obowiązkowych danych", async ({ page }) => {
+    const { data: a } = await admin()
+      .from("attendees")
+      .insert({ event_id: event.id, first_name: "Kuba", last_name: "Bilet", email: `kuba-${RUN}@e2e.test`, status: "approved" })
+      .select("qr_code_token")
+      .single();
+    await page.goto(`/e/${event.slug}/a/${a!.qr_code_token}`);
+    await expect(page.getByRole("link", { name: /Uzupełnij profil/ })).toContainText("firma, stanowisko");
+  });
+
+  test("stopka strony głównej z linkami", async ({ page }) => {
+    await page.goto("/");
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByRole("link", { name: "Cennik" })).toBeVisible();
+    await expect(footer.getByRole("link", { name: "Kontakt" })).toBeVisible();
+    await expect(footer.getByRole("link", { name: "Polityka prywatności" })).toBeVisible();
+    await expect(footer).toContainText("Eventro. Wszelkie prawa zastrzeżone.");
+  });
+});
