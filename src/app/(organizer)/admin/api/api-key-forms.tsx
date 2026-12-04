@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { Check, Copy, KeyRound, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,41 +10,16 @@ import { cn } from "@/lib/utils";
 import { createApiKey, revokeApiKey, type ApiKeyState } from "./actions";
 
 /** Tworzenie klucza; pełny klucz widoczny tylko raz, zaraz po utworzeniu. */
-export function CreateApiKeyForm() {
+export function CreateApiKeyForm({ onCreated }: { onCreated?: (key: string) => void } = {}) {
   const [state, action, pending] = useActionState(createApiKey, { status: "idle" } as ApiKeyState);
-  const [copied, setCopied] = useState(false);
+  // Nowy klucz od razu do „Wypróbuj” (tylko w pamięci strony).
+  useEffect(() => {
+    if (state.status === "success" && state.key) onCreated?.(state.key);
+  }, [state, onCreated]);
 
   return (
     <div className="flex flex-col gap-4">
-      {state.status === "success" && state.key && (
-        <div role="status" className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <p className="flex items-start gap-2 font-medium">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Skopiuj klucz teraz — później nie będzie można go zobaczyć.
-          </p>
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 font-mono text-xs break-all text-foreground">
-              {state.key}
-            </code>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(state.key!);
-                  setCopied(true);
-                } catch {
-                  // brak dostępu do schowka — klucz jest widoczny obok
-                }
-              }}
-            >
-              {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-              {copied ? "Skopiowano" : "Kopiuj"}
-            </Button>
-          </div>
-        </div>
-      )}
+      {state.status === "success" && state.key && <NewKeyBox key={state.key} value={state.key} />}
 
       <form action={action} className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
@@ -68,6 +43,38 @@ export function CreateApiKeyForm() {
           {pending ? "Tworzenie…" : "Utwórz klucz"}
         </Button>
       </form>
+    </div>
+  );
+}
+
+/** Pełny klucz zaraz po utworzeniu (stan „Skopiowano” osobny dla każdego klucza). */
+function NewKeyBox({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div role="status" className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+      <p className="flex items-start gap-2 font-medium">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        Skopiuj klucz teraz — później nie będzie można go zobaczyć. Wpisaliśmy go też w „Wypróbuj” poniżej.
+      </p>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 font-mono text-xs break-all text-foreground">{value}</code>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+            } catch {
+              // brak dostępu do schowka — klucz jest widoczny obok
+            }
+          }}
+        >
+          {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+          {copied ? "Skopiowano" : "Kopiuj"}
+        </Button>
+      </div>
     </div>
   );
 }

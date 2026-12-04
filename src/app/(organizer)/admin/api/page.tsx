@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { BookOpen, ChevronLeft, Code2, KeyRound, Lock } from "lucide-react";
+import { BookOpen, ChevronLeft, Code2, Lock } from "lucide-react";
 import { getOwnOrganization } from "@/lib/organizations";
 import { featureGate } from "@/lib/entitlements";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -10,7 +10,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OrganizerTopBar } from "../organizer-top-bar";
-import { CreateApiKeyForm, RevokeApiKeyButton } from "./api-key-forms";
+import { RevokeApiKeyButton } from "./api-key-forms";
+import { ApiWorkbench } from "./api-workbench";
 
 export const metadata = { title: "API" };
 
@@ -49,7 +50,16 @@ export default async function ApiPage() {
     featureGate(organization.id, "api"),
     headers(),
   ]);
-  const { data } = await createAdminClient()
+  const admin = createAdminClient();
+  const { data: eventRows } = await admin
+    .from("events")
+    .select("id, name")
+    .eq("organization_id", organization.id)
+    .is("deleted_at", null)
+    .order("starts_at", { ascending: false, nullsFirst: false })
+    .limit(100);
+  const events = (eventRows ?? []) as { id: string; name: string }[];
+  const { data } = await admin
     .from("organization_api_keys")
     .select("id, name, key_prefix, can_write, created_at, last_used_at, revoked_at")
     .eq("organization_id", organization.id)
@@ -94,37 +104,36 @@ export default async function ApiPage() {
             </Button>
           </section>
         ) : (
-          <section aria-labelledby="keys-heading" className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
-            <h2 id="keys-heading" className="flex items-center gap-2 font-semibold">
-              <KeyRound className="size-4 text-primary" aria-hidden="true" />
-              Klucze API
-            </h2>
-            {keys.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nie masz jeszcze kluczy.</p>
-            ) : (
-              <ul className="flex flex-col divide-y overflow-hidden rounded-xl border">
-                {keys.map((k) => (
-                  <li key={k.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{k.name}</span>
-                        <Badge variant={k.can_write ? "warning" : "secondary"}>{k.can_write ? "odczyt i zapis" : "odczyt"}</Badge>
-                        {k.revoked_at && <Badge variant="outline">unieważniony</Badge>}
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground">{k.key_prefix}…</span>
-                      <span className="text-xs text-muted-foreground">
-                        Utworzony {formatDate(k.created_at)} · ostatnio użyty {formatDate(k.last_used_at)}
-                      </span>
-                    </div>
-                    {!k.revoked_at && <RevokeApiKeyButton keyId={k.id} name={k.name} />}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="border-t pt-5">
-              <CreateApiKeyForm />
-            </div>
-          </section>
+          <ApiWorkbench
+            events={events}
+            baseUrl={base}
+            keysList={
+              <>
+                {keys.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nie masz jeszcze kluczy.</p>
+                ) : (
+                  <ul className="flex flex-col divide-y overflow-hidden rounded-xl border">
+                    {keys.map((k) => (
+                      <li key={k.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-3 text-sm">
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">{k.name}</span>
+                            <Badge variant={k.can_write ? "warning" : "secondary"}>{k.can_write ? "odczyt i zapis" : "odczyt"}</Badge>
+                            {k.revoked_at && <Badge variant="outline">unieważniony</Badge>}
+                          </span>
+                          <span className="font-mono text-xs text-muted-foreground">{k.key_prefix}…</span>
+                          <span className="text-xs text-muted-foreground">
+                            Utworzony {formatDate(k.created_at)} · ostatnio użyty {formatDate(k.last_used_at)}
+                          </span>
+                        </div>
+                        {!k.revoked_at && <RevokeApiKeyButton keyId={k.id} name={k.name} />}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            }
+          />
         )}
 
         <section aria-labelledby="docs-heading" className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
