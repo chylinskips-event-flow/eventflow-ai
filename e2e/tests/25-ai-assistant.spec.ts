@@ -78,6 +78,17 @@ test.describe("czat", () => {
     await expect(page.getByText("Częściowa")).toHaveCount(0);
   });
 
+  test("API odrzuca betę fallbacków (400): asystent ponawia bez niej i odpowiada", async ({ page }) => {
+    const before = (await assistantRequests()).length;
+    await page.goto(`/admin/events/${state().events.open.id}/asystent`);
+    await page.getByLabel("Wiadomość do asystenta").fill("BEZBETY napisz post");
+    await page.getByRole("button", { name: "Wyślij" }).click();
+    await expect(page.getByText("Odpowiedź testowa: BEZBETY napisz post")).toBeVisible();
+    const sent = (await assistantRequests()).slice(before);
+    expect(sent.map((r) => !!r.headers["anthropic-beta"]?.includes("server-side-fallback"))).toEqual([true, false]);
+    expect(sent[1].body.fallbacks).toBeUndefined();
+  });
+
   test("walidacja i dostęp: pusta rozmowa → 400, cudze wydarzenie → 404", async ({ page }) => {
     const ok = await page.request.post(`/admin/events/${state().events.open.id}/asystent/chat`, {
       data: { messages: [{ role: "assistant", content: "x" }] },
