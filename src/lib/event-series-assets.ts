@@ -41,37 +41,48 @@ export async function copyEditionAssets(sourceId: string, newId: string): Promis
 
   const { data: sections } = await admin
     .from("event_sections")
-    .select("id, content")
-    .eq("event_id", newId)
-    .in("type", [...IMAGE_SECTION_TYPES]);
+    .select("id, type, content")
+    .eq("event_id", newId);
   const bucket = admin.storage.from("event-sections");
-  for (const section of (sections ?? []) as { id: string; content: Record<string, unknown> | null }[]) {
-    const images = Array.isArray(section.content?.images)
-      ? (section.content.images as { storage_path: string; alt?: string }[])
-      : [];
-    if (images.length === 0) continue;
-    const next = [];
-    for (const img of images) {
-      if (typeof img.storage_path !== "string" || !img.storage_path.startsWith(`${sourceId}/`)) {
-        next.push(img);
-        continue;
+  const copyFile = async (path: string, sectionId: string): Promise<string | null> => {
+    const target = `${newId}/${sectionId}/${path.split("/").pop()}`;
+    const { error } = await bucket.copy(path, target);
+    if (error) {
+      failed += 1;
+      console.error("[editions] section image copy failed:", error.message);
+      return null;
+    }
+    return target;
+  };
+  const fromSource = (path: unknown): path is string => typeof path === "string" && path.startsWith(`${sourceId}/`);
+
+  for (const section of (sections ?? []) as { id: string; type: string; content: Record<string, unknown> | null }[]) {
+    const content = section.content ?? {};
+    const next: Record<string, unknown> = { ...content };
+    let changed = false;
+
+    if ((IMAGE_SECTION_TYPES as readonly string[]).includes(section.type) && Array.isArray(content.images)) {
+      const images = [];
+      for (const img of content.images as { storage_path: string; alt?: string }[]) {
+        const copied = fromSource(img?.storage_path) ? await copyFile(img.storage_path, section.id) : null;
+        images.push(copied ? { ...img, storage_path: copied } : img);
+        changed ||= !!copied;
       }
-      const file = img.storage_path.split("/").pop();
-      const target = `${newId}/${section.id}/${file}`;
-      const { error } = await bucket.copy(img.storage_path, target);
-      if (error) {
-        failed += 1;
-        console.error("[editions] section image copy failed:", error.message);
-        next.push(img);
-      } else {
-        next.push({ ...img, storage_path: target });
+      next.images = images;
+    }
+
+    const style = content.style as Record<string, unknown> | undefined;
+    if (style && fromSource(style.background_image)) {
+      const copied = await copyFile(style.background_image, section.id);
+      if (copied) {
+        next.style = { ...style, background_image: copied };
+        changed = true;
       }
     }
-    const { error } = await admin
-      .from("event_sections")
-      .update({ content: { ...section.content, images: next } })
-      .eq("id", section.id);
-    if (error) console.error("[editions] gallery section update failed:", error.message);
+
+    if (!changed) continue;
+    const { error } = await admin.from("event_sections").update({ content: next }).eq("id", section.id);
+    if (error) console.error("[editions] section update failed:", error.message);
   }
   return failed;
 }

@@ -33,6 +33,8 @@ import { getEventSections } from "@/lib/event-sections";
 import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
 import { EventSectionBlock } from "@/components/event-sections";
+import { SectionFrame } from "@/components/event-sections/section-frame";
+import { parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
@@ -515,7 +517,11 @@ export default async function ParticipantEventPage({
     blok_rejestracja: { href: "#register", label: usesTickets ? "Bilety" : "Rejestracja" },
   };
   const navLinks = layout
-    .map((item) => (item.kind === "builtin" ? blockLinks[item.type] : null))
+    .map((item) => {
+      if (item.kind === "builtin") return blockLinks[item.type];
+      const label = parseSectionStyle(item.section.content.style).menu_label;
+      return label ? { href: `#${sectionAnchor(item.section.id)}`, label } : null;
+    })
     .filter((link): link is { href: string; label: string } => link !== null);
 
   const showPreviewBanner =
@@ -863,11 +869,14 @@ export default async function ParticipantEventPage({
         item.kind === "builtin" ? (
           <Fragment key={item.key}>{blocks[item.type]}</Fragment>
         ) : (
-          <EventSectionBlock
+          <SectionFrame
             key={item.key}
-            section={item.section}
-            event={{ startsAt: event.starts_at, endsAt: event.ends_at }}
-          />
+            sectionId={item.section.id}
+            style={parseSectionStyle(item.section.content.style)}
+            primaryColor={event.primary_color}
+          >
+            <EventSectionBlock section={item.section} event={{ startsAt: event.starts_at, endsAt: event.ends_at }} />
+          </SectionFrame>
         ),
       )}
     </main>

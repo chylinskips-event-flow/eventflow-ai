@@ -23,6 +23,7 @@ import {
   virtualKey,
 } from "@/lib/event-page-layout";
 import sharp from "sharp";
+import { parseSectionStyle, validateSectionStyle, type SectionStyle } from "@/lib/event-section-style";
 import { featureGate } from "@/lib/entitlements";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { MAX_INPUT_PIXELS } from "@/lib/gallery-core";
@@ -116,6 +117,11 @@ export async function updateEventSectionContent(
       }),
     };
   }
+
+  // Wygląd sekcji zmienia tylko updateEventSectionStyle — formularz treści go nie nadpisuje.
+  const storedStyle = (section.content as Record<string, unknown> | null)?.style;
+  content = { ...content, style: storedStyle };
+  if (storedStyle === undefined) delete content.style;
 
   const validationError = validateSectionContent(section.type as SectionType, content);
   if (validationError) return { ok: false, error: validationError };
@@ -242,9 +248,8 @@ export async function deleteEventSection(
   if (error || !data?.length) return { ok: false, error: "Nie udało się usunąć sekcji." };
 
   // Pliki sekcji ze zdjęciami leżą pod {eventId}/{sectionId}/ — sprzątamy je po usunięciu (best-effort).
-  if (isImageSectionType(data[0].type)) {
-    await removeSectionFiles(eventId, sectionId).catch(() => {});
-  }
+  // Każda sekcja może mieć pliki (zdjęcia albo tło), więc sprzątamy zawsze.
+  await removeSectionFiles(eventId, sectionId).catch(() => {});
   return { ok: true };
 }
 
@@ -401,6 +406,118 @@ export async function removeGaleriaImage(
   // Plik usuwamy po zapisie sekcji (best-effort), żeby strona nie wskazywała brakującego pliku.
   await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
 
+  revalidatePath(`/admin/events/${eventId}/content`);
+  return { ok: true };
+}
+
+// ---- Wygląd sekcji ----------------------------------------------------------
+
+async function loadOwnSection(eventId: string, sectionId: string) {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { error: "Brak dostępu." } as const;
+  const gate = await featureGate(event.organization_id, "page_builder");
+  if (!gate.ok) return { error: gate.message } as const;
+  const supabase = createAdminClient();
+  const { data: section } = await supabase
+    .from("event_sections")
+    .select("type, content")
+    .eq("id", sectionId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!section || isBuiltinBlock(section.type)) return { error: "Sekcja nie istnieje." } as const;
+  return { supabase, content: (section.content ?? {}) as Record<string, unknown> } as const;
+}
+
+/** Tło, szerokość, wyrównanie i napis w menu. Zdjęcie tła zmienia tylko upload/remove poniżej. */
+export async function updateEventSectionStyle(
+  eventId: string,
+  sectionId: string,
+  input: Omit<SectionStyle, "background_image">,
+): Promise<{ ok: boolean; error?: string }> {
+  const invalid = validateSectionStyle(input);
+  if (invalid) return { ok: false, error: invalid };
+  const loaded = await loadOwnSection(eventId, sectionId);
+  if ("error" in loaded) return { ok: false, error: loaded.error };
+
+  const current = parseSectionStyle(loaded.content.style);
+  if (input.background === "zdjecie" && !current.background_image) {
+    return { ok: false, error: "Najpierw wgraj zdjęcie tła." };
+  }
+  const style = parseSectionStyle({ ...input, background_image: current.background_image });
+  const { error } = await loaded.supabase
+    .from("event_sections")
+    .update({ content: { ...loaded.content, style }, updated_at: new Date().toISOString() })
+    .eq("id", sectionId)
+    .eq("event_id", eventId);
+  if (error) return { ok: false, error: "Nie udało się zapisać wyglądu sekcji." };
+  revalidatePath(`/admin/events/${eventId}/content`);
+  return { ok: true };
+}
+
+export async function uploadSectionBackground(
+  eventId: string,
+  sectionId: string,
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string; storage_path?: string; public_url?: string }> {
+  const file = formData.get("image");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Wybierz plik." };
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) return { ok: false, error: "Dozwolone formaty: JPEG, PNG, WebP." };
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "Plik nie może być większy niż 4 MB." };
+  const loaded = await loadOwnSection(eventId, sectionId);
+  if ("error" in loaded) return { ok: false, error: loaded.error };
+
+  let webp: Buffer;
+  try {
+    webp = await sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: MAX_INPUT_PIXELS })
+      .resize({ width: 2400, withoutEnlargement: true })
+      .webp({ quality: 78 })
+      .toBuffer();
+  } catch {
+    return { ok: false, error: "Nie udało się odczytać obrazu. Wybierz inny plik JPG, PNG lub WebP." };
+  }
+
+  const path = `${eventId}/${sectionId}/bg-${Date.now()}.webp`;
+  const bucket = loaded.supabase.storage.from(STORAGE_BUCKET);
+  const { error: uploadError } = await bucket.upload(path, webp, { contentType: "image/webp", upsert: false });
+  if (uploadError) return { ok: false, error: "Nie udało się wgrać zdjęcia." };
+
+  const previous = parseSectionStyle(loaded.content.style);
+  const style = parseSectionStyle({ ...previous, background: "zdjecie", background_image: path });
+  const { data: updated, error } = await loaded.supabase
+    .from("event_sections")
+    .update({ content: { ...loaded.content, style }, updated_at: new Date().toISOString() })
+    .eq("id", sectionId)
+    .eq("event_id", eventId)
+    .select("id");
+  if (error || !updated?.length) {
+    await bucket.remove([path]);
+    return { ok: false, error: "Nie udało się zapisać zdjęcia tła. Spróbuj ponownie." };
+  }
+  if (previous.background_image?.startsWith(`${eventId}/${sectionId}/`)) {
+    await bucket.remove([previous.background_image]).catch(() => {});
+  }
+  revalidatePath(`/admin/events/${eventId}/content`);
+  return { ok: true, storage_path: path, public_url: bucket.getPublicUrl(path).data.publicUrl };
+}
+
+export async function removeSectionBackground(
+  eventId: string,
+  sectionId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const loaded = await loadOwnSection(eventId, sectionId);
+  if ("error" in loaded) return { ok: false, error: loaded.error };
+  const previous = parseSectionStyle(loaded.content.style);
+  const { background_image, ...rest } = previous;
+  const style = parseSectionStyle({ ...rest, background: previous.background === "zdjecie" ? "brak" : previous.background });
+  const { error } = await loaded.supabase
+    .from("event_sections")
+    .update({ content: { ...loaded.content, style }, updated_at: new Date().toISOString() })
+    .eq("id", sectionId)
+    .eq("event_id", eventId);
+  if (error) return { ok: false, error: "Nie udało się usunąć zdjęcia tła." };
+  if (background_image?.startsWith(`${eventId}/${sectionId}/`)) {
+    await loaded.supabase.storage.from(STORAGE_BUCKET).remove([background_image]).catch(() => {});
+  }
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
