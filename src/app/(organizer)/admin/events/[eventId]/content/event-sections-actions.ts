@@ -5,10 +5,23 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnEvent } from "@/lib/events";
 import {
   type SectionType,
+  type GaleriaImage,
+  ALL_SECTION_TYPES,
+  IMAGE_LIMITS,
+  isImageSectionType,
   validateSectionContent,
   defaultContent,
   getEventSections,
 } from "@/lib/event-sections";
+import {
+  ALWAYS_VISIBLE_BLOCK,
+  BUILTIN_BLOCKS,
+  findLayoutItem,
+  isBuiltinBlock,
+  normalizeOrder,
+  resolvePageLayout,
+  virtualKey,
+} from "@/lib/event-page-layout";
 import sharp from "sharp";
 import { featureGate } from "@/lib/entitlements";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
@@ -24,6 +37,7 @@ export async function createEventSection(
 ): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
   if (!event) return { ok: false, error: "Brak dostępu." };
+  if (!ALL_SECTION_TYPES.includes(type)) return { ok: false, error: "Nieznany rodzaj sekcji." };
   const gate = await featureGate(event.organization_id, "page_builder");
   if (!gate.ok) return { ok: false, error: gate.message };
   if (type === "galeria") {
@@ -35,15 +49,29 @@ export async function createEventSection(
   const maxPos = existing.reduce((m, s) => Math.max(m, s.position), -1);
 
   const supabase = createAdminClient();
-  const { error } = await supabase.from("event_sections").insert({
-    event_id: eventId,
-    type,
-    position: maxPos + 1,
-    enabled: true,
-    content: defaultContent(type),
-  });
+  const { data: created, error } = await supabase
+    .from("event_sections")
+    .insert({
+      event_id: eventId,
+      type,
+      position: maxPos + 1,
+      enabled: true,
+      content: defaultContent(type),
+    })
+    .select("id")
+    .single();
 
-  if (error) return { ok: false, error: "Nie udało się dodać sekcji." };
+  if (error || !created) return { ok: false, error: "Nie udało się dodać sekcji." };
+
+  // Gdy organizator ułożył już stronę (rejestracja ma swój wiersz), nowa sekcja staje przed
+  // rejestracją, a nie pod nią. W dawnym układzie rejestracja i tak jest na końcu.
+  const layout = resolvePageLayout(await getEventSections(eventId));
+  const register = layout.find((i) => i.kind === "builtin" && i.type === ALWAYS_VISIBLE_BLOCK && !i.virtual);
+  if (register) {
+    const keys = layout.map((i) => i.key).filter((k) => k !== created.id);
+    keys.splice(keys.indexOf(register.key), 0, created.id);
+    await materializeLayout(eventId, keys);
+  }
 
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
@@ -68,12 +96,25 @@ export async function updateEventSectionContent(
     .maybeSingle();
 
   if (!section) return { ok: false, error: "Sekcja nie istnieje." };
+  if (isBuiltinBlock(section.type)) return { ok: false, error: "Ten blok wypełniasz w jego zakładce." };
 
-  // Zdjęcia galerii zmieniają tylko uploadGaleriaImage/removeGaleriaImage. Formularz nagłówka
-  // może wysłać migawkę sprzed wgrania zdjęć, więc listę bierzemy z bazy, żeby jej nie nadpisać.
-  if (section.type === "galeria") {
+  // Zdjęcia zmieniają tylko uploadGaleriaImage/removeGaleriaImage. Formularz może wysłać migawkę
+  // sprzed wgrania, więc listę plików bierzemy z bazy; z formularza tylko opis i link przy zdjęciu.
+  if (isImageSectionType(section.type)) {
     const stored = section.content as Record<string, unknown> | null;
-    content = { ...content, images: Array.isArray(stored?.images) ? stored.images : [] };
+    const storedImages = Array.isArray(stored?.images) ? (stored.images as GaleriaImage[]) : [];
+    const sent = Array.isArray(content.images) ? (content.images as GaleriaImage[]) : [];
+    const byPath = new Map(sent.filter((i) => i && typeof i.storage_path === "string").map((i) => [i.storage_path, i]));
+    content = {
+      ...content,
+      images: storedImages.map((img) => {
+        const s = byPath.get(img.storage_path);
+        if (!s) return img;
+        const alt = typeof s.alt === "string" ? s.alt.trim().slice(0, 200) : img.alt;
+        const url = typeof s.url === "string" ? s.url.trim().slice(0, 500) : img.url;
+        return { storage_path: img.storage_path, ...(alt ? { alt } : {}), ...(url ? { url } : {}) };
+      }),
+    };
   }
 
   const validationError = validateSectionContent(section.type as SectionType, content);
@@ -91,19 +132,88 @@ export async function updateEventSectionContent(
   return { ok: true };
 }
 
+/**
+ * Zapisuje bloki stałe, których jeszcze nie ma w bazie, i numeruje pozycje według `orderedKeys`
+ * (albo obecnego układu). Zwraca mapę klucz → id wiersza.
+ */
+async function materializeLayout(eventId: string, orderedKeys?: string[]): Promise<Map<string, string> | null> {
+  const supabase = createAdminClient();
+  const rows = await getEventSections(eventId);
+  // Podwójne wiersze bloku (dwa zapisy naraz z różnych kart) — zostaje ten, którego używa układ.
+  const keep = new Set(resolvePageLayout(rows).map((i) => i.key));
+  const duplicates = rows.filter((r) => isBuiltinBlock(r.type) && !keep.has(r.id)).map((r) => r.id);
+  if (duplicates.length) await supabase.from("event_sections").delete().in("id", duplicates).eq("event_id", eventId);
+  const layout = resolvePageLayout(rows.filter((r) => !duplicates.includes(r.id)));
+  const keys = normalizeOrder(layout, orderedKeys ?? layout.map((i) => i.key));
+  const ids = new Map<string, string>();
+  for (const item of layout) if (!(item.kind === "builtin" && item.virtual)) ids.set(item.key, item.key);
+
+  const missing = layout.filter((i) => i.kind === "builtin" && i.virtual);
+  if (missing.length > 0) {
+    const { data, error } = await supabase
+      .from("event_sections")
+      .insert(
+        missing.map((i) => ({
+          event_id: eventId,
+          type: i.type,
+          position: keys.indexOf(i.key),
+          enabled: true,
+          content: {},
+        })),
+      )
+      .select("id, type");
+    if (error || !data) return null;
+    for (const row of data as { id: string; type: string }[]) {
+      if (isBuiltinBlock(row.type)) ids.set(virtualKey(row.type), row.id);
+    }
+  }
+
+  const now = new Date().toISOString();
+  const results = await Promise.all(
+    keys.map((key, index) => {
+      const id = ids.get(key);
+      if (!id) return Promise.resolve({ error: null });
+      return supabase
+        .from("event_sections")
+        .update({ position: index, updated_at: now })
+        .eq("id", id)
+        .eq("event_id", eventId);
+    }),
+  );
+  if (results.some((r) => r.error)) return null;
+  return ids;
+}
+
 export async function toggleEventSection(
   eventId: string,
-  sectionId: string,
+  key: string,
   enabled: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
   if (!event) return { ok: false, error: "Brak dostępu." };
 
   const supabase = createAdminClient();
+  const layout = resolvePageLayout(await getEventSections(eventId));
+  const item = findLayoutItem(layout, key);
+  if (!item) return { ok: false, error: "Sekcja nie istnieje." };
+
+  let id = item.key;
+  if (item.kind === "builtin") {
+    if (item.type === ALWAYS_VISIBLE_BLOCK) return { ok: false, error: "Rejestracji nie da się ukryć." };
+    const gate = await featureGate(event.organization_id, "page_builder");
+    if (!gate.ok) return { ok: false, error: gate.message };
+    const ids = item.virtual ? await materializeLayout(eventId) : null;
+    if (item.virtual) {
+      const created = ids?.get(item.key);
+      if (!created) return { ok: false, error: "Nie udało się zmienić widoczności sekcji." };
+      id = created;
+    }
+  }
+
   const { data, error } = await supabase
     .from("event_sections")
     .update({ enabled, updated_at: new Date().toISOString() })
-    .eq("id", sectionId)
+    .eq("id", id)
     .eq("event_id", eventId)
     .select("id");
 
@@ -125,13 +235,14 @@ export async function deleteEventSection(
     .delete()
     .eq("id", sectionId)
     .eq("event_id", eventId)
+    .not("type", "in", `(${BUILTIN_BLOCKS.join(",")})`)
     .select("id, type");
 
   revalidatePath(`/admin/events/${eventId}/content`);
   if (error || !data?.length) return { ok: false, error: "Nie udało się usunąć sekcji." };
 
-  // Pliki galerii leżą pod {eventId}/{sectionId}/ — sprzątamy je po usunięciu sekcji (best-effort).
-  if (data[0].type === "galeria") {
+  // Pliki sekcji ze zdjęciami leżą pod {eventId}/{sectionId}/ — sprzątamy je po usunięciu (best-effort).
+  if (isImageSectionType(data[0].type)) {
     await removeSectionFiles(eventId, sectionId).catch(() => {});
   }
   return { ok: true };
@@ -145,34 +256,22 @@ async function removeSectionFiles(eventId: string, sectionId: string): Promise<v
   if (paths.length > 0) await supabase.storage.from(STORAGE_BUCKET).remove(paths);
 }
 
+/** Nowa kolejność bloków i sekcji. Klucze: id wiersza albo `builtin:{typ}` dla bloku bez wiersza. */
 export async function reorderEventSections(
   eventId: string,
-  orderedIds: string[],
+  orderedKeys: string[],
 ): Promise<{ ok: boolean; error?: string }> {
   const event = await getOwnEvent(eventId);
   if (!event) return { ok: false, error: "Brak dostępu." };
+  const gate = await featureGate(event.organization_id, "page_builder");
+  if (!gate.ok) return { ok: false, error: gate.message };
+  if (!Array.isArray(orderedKeys) || orderedKeys.some((k) => typeof k !== "string")) {
+    return { ok: false, error: "Nieprawidłowa kolejność." };
+  }
 
-  const supabase = createAdminClient();
-  // Verify all sections belong to this event before updating
-  const { data: existing } = await supabase
-    .from("event_sections")
-    .select("id")
-    .eq("event_id", eventId);
-  const ownedIds = new Set((existing ?? []).map((s: { id: string }) => s.id));
-  const safeIds = orderedIds.filter((id) => ownedIds.has(id));
-
-  const results = await Promise.all(
-    safeIds.map((id, index) =>
-      supabase
-        .from("event_sections")
-        .update({ position: index, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("event_id", eventId),
-    ),
-  );
-
+  const ids = await materializeLayout(eventId, orderedKeys);
   revalidatePath(`/admin/events/${eventId}/content`);
-  if (results.some((r) => r.error)) return { ok: false, error: "Nie udało się zapisać kolejności sekcji." };
+  if (!ids) return { ok: false, error: "Nie udało się zapisać kolejności sekcji." };
   return { ok: true };
 }
 
@@ -183,8 +282,6 @@ export async function uploadGaleriaImage(
 ): Promise<{ ok: boolean; error?: string; storage_path?: string; public_url?: string }> {
   const event = await getOwnEvent(eventId);
   if (!event) return { ok: false, error: "Brak dostępu." };
-  const gate = await featureGate(event.organization_id, "photo_gallery");
-  if (!gate.ok) return { ok: false, error: gate.message };
 
   const file = formData.get("image");
   if (!(file instanceof File) || file.size === 0)
@@ -199,19 +296,26 @@ export async function uploadGaleriaImage(
   // Sekcja musi istnieć w tym wydarzeniu, zanim cokolwiek trafi do Storage.
   const { data: section } = await supabase
     .from("event_sections")
-    .select("content")
+    .select("type, content")
     .eq("id", sectionId)
     .eq("event_id", eventId)
     .maybeSingle();
 
-  if (!section) return { ok: false, error: "Sekcja nie istnieje." };
+  if (!section || !isImageSectionType(section.type)) return { ok: false, error: "Sekcja nie istnieje." };
+  const gate = await featureGate(event.organization_id, section.type === "galeria" ? "photo_gallery" : "page_builder");
+  if (!gate.ok) return { ok: false, error: gate.message };
+  const limit = IMAGE_LIMITS[section.type];
+  const current = Array.isArray((section.content as Record<string, unknown>)?.images)
+    ? ((section.content as Record<string, unknown>).images as GaleriaImage[])
+    : [];
+  if (limit > 1 && current.length >= limit) return { ok: false, error: `Ta sekcja mieści najwyżej ${limit} zdjęć.` };
 
   // Uszkodzony albo nie-obrazowy plik (mimo poprawnego typu) → czytelny komunikat zamiast wyjątku.
   let webpBuffer: Buffer;
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     webpBuffer = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS })
-      .resize({ width: 1920, withoutEnlargement: true })
+      .resize({ width: section.type === "logotypy" ? 600 : 1920, withoutEnlargement: true })
       .webp({ quality: 80 })
       .toBuffer();
   } catch {
@@ -230,14 +334,14 @@ export async function uploadGaleriaImage(
     .from(STORAGE_BUCKET)
     .getPublicUrl(path);
 
-  const existingImages = Array.isArray((section.content as Record<string, unknown>)?.images)
-    ? ((section.content as Record<string, unknown>).images as { storage_path: string; alt?: string }[])
-    : [];
+  // Sekcja na jedno zdjęcie (tekst ze zdjęciem): nowe zastępuje stare, stary plik kasujemy po zapisie.
+  const replaced = limit === 1 ? current : [];
+  const nextImages = limit === 1 ? [{ storage_path: path, alt: current[0]?.alt ?? "" }] : [...current, { storage_path: path, alt: "" }];
 
   const { data: updated, error: updateError } = await supabase
     .from("event_sections")
     .update({
-      content: { ...(section.content as Record<string, unknown>), images: [...existingImages, { storage_path: path, alt: "" }] },
+      content: { ...(section.content as Record<string, unknown>), images: nextImages },
       updated_at: new Date().toISOString(),
     })
     .eq("id", sectionId)
@@ -249,6 +353,8 @@ export async function uploadGaleriaImage(
     await supabase.storage.from(STORAGE_BUCKET).remove([path]);
     return { ok: false, error: "Nie udało się zapisać zdjęcia w sekcji. Spróbuj ponownie." };
   }
+  const oldPaths = replaced.map((i) => i.storage_path).filter((p) => p.startsWith(`${eventId}/${sectionId}/`));
+  if (oldPaths.length) await supabase.storage.from(STORAGE_BUCKET).remove(oldPaths).catch(() => {});
 
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true, storage_path: path, public_url: publicUrl };

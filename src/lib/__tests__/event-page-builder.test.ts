@@ -91,6 +91,8 @@ vi.mock("@/lib/supabase/admin", () => ({
       const b: Record<string, unknown> = {};
       b.select = () => b;
       b.eq = () => b;
+      b.not = () => b;
+      b.order = () => b;
       b.update = (v: Record<string, unknown>) => {
         op = "update";
         db.updates.push(v);

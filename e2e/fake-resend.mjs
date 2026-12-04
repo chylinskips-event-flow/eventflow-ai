@@ -2,7 +2,7 @@
 // więc nic nie wychodzi do prawdziwych adresów. Testy czytają wysłane maile przez GET /__messages.
 // Ten sam serwer udaje API modelu (ANTHROPIC_BASE_URL): POST /v1/messages ze stream: true
 // odpowiada strumieniem SSE „Odpowiedź testowa: …”; zapytania do wglądu pod GET /__anthropic.
-// Słowo ODMOWA w pytaniu = odmowa modelu (stop_reason "refusal").
+// Słowo ODMOWA w pytaniu = odmowa modelu (stop_reason "refusal"); BEZBETY = 400 dla zapytania z betą.
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? 3199);
@@ -26,6 +26,10 @@ function fakeAnthropic(req, res) {
       return send(res, 400, { type: "error", error: { type: "invalid_request_error", message: "e2e fake" } });
     }
     const question = [...(payload.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "";
+    // BEZBETY w pytaniu = konto bez bety fallbacków: zapytanie z betą dostaje 400.
+    if (String(question).includes("BEZBETY") && String(req.headers["anthropic-beta"] ?? "").includes("server-side-fallback")) {
+      return send(res, 400, { type: "error", error: { type: "invalid_request_error", message: "e2e: beta niedostępna" } });
+    }
     const refusal = String(question).includes("ODMOWA");
     const text = refusal ? "Częściowa" : `Odpowiedź testowa: ${question}`;
     const parts = text.match(/.{1,12}/gsu) ?? [text];

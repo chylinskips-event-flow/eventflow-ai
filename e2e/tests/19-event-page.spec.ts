@@ -163,7 +163,7 @@ test.describe("panel organizatora", () => {
 
     await page.getByRole("button", { name: "Usuń sekcję" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Usuń" }).click();
-    await expect(page.getByText("Brak dodanych sekcji.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Nie masz jeszcze sekcji dodatkowych.")).toBeVisible();
     await expect(async () => {
       const { data: after } = await admin().storage.from("event-sections").list(prefix);
       expect(after ?? []).toHaveLength(0);

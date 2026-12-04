@@ -131,7 +131,7 @@ export function AssistantChat({ eventId }: { eventId: string }) {
       });
       if (!res.ok || !res.body) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error ?? "Nie udało się uzyskać odpowiedzi. Spróbuj ponownie.");
+        throw new Error(data?.error ?? `Nie udało się uzyskać odpowiedzi (błąd serwera ${res.status}). Spróbuj ponownie.`);
       }
 
       const reader = res.body.getReader();

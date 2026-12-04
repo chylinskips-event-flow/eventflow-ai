@@ -148,55 +148,100 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
  * (czat ma odpowiadać szybko); przy odmowie z powodów zasad serwer sam ponawia na modelu
  * zapasowym (fallbacks: "default"). Instrukcja i dane wydarzenia są w cache'owanym prompcie.
  */
+type Attempt = { model: string; serverFallbacks: boolean; effort: boolean };
+
+/**
+ * Kolejne próby, gdy API odrzuci zapytanie (400/404) zanim cokolwiek wróci: najpierw zalecana
+ * konfiguracja, potem bez bety fallbacków (konto bez dostępu do bety), na końcu model, którego
+ * używają dopasowania (konto bez dostępu do modelu głównego). Model można nadpisać zmienną
+ * ANTHROPIC_ASSISTANT_MODEL.
+ */
+export function assistantAttempts(): Attempt[] {
+  const primary = process.env.ANTHROPIC_ASSISTANT_MODEL?.trim() || ASSISTANT_MODEL;
+  return [
+    { model: primary, serverFallbacks: true, effort: true },
+    { model: primary, serverFallbacks: false, effort: true },
+    { model: "claude-haiku-4-5", serverFallbacks: false, effort: false },
+  ];
+}
+
+/** Komunikat dla organizatora z kodem błędu API (do zgłoszenia), bez szczegółów technicznych. */
+export function assistantErrorMessage(status: number | undefined): string {
+  if (status === 429 || status === 529) return "Asystent jest teraz przeciążony. Spróbuj za chwilę.";
+  if (status === 401 || status === 403)
+    return `Klucz API modelu jest nieprawidłowy albo nie ma dostępu (kod ${status}). Sprawdź ANTHROPIC_API_KEY na Vercelu.`;
+  if (status === 400 || status === 404) return `Model odrzucił zapytanie (kod ${status}). Spróbuj ponownie później.`;
+  return `Nie udało się uzyskać odpowiedzi${status ? ` (kod ${status})` : ""}. Spróbuj ponownie.`;
+}
+
+/**
+ * Odpowiedź asystenta jako strumień zdarzeń. Model z adaptacyjnym myśleniem i niskim nakładem
+ * (czat ma odpowiadać szybko); przy odmowie z powodów zasad serwer sam ponawia na modelu
+ * zapasowym (fallbacks: "default"). Instrukcja i dane wydarzenia są w cache'owanym prompcie.
+ */
 export async function* streamAssistantReply(
   snapshot: EventSnapshot,
   messages: AssistantMessage[],
   signal?: AbortSignal,
 ): AsyncGenerator<AssistantStreamEvent> {
-  try {
-    const stream = anthropic().beta.messages.stream(
-      {
-        model: ASSISTANT_MODEL,
-        max_tokens: 8000,
-        betas: ["server-side-fallback-2026-07-01"],
-        // Forma "default" (zalecana) — typy SDK znają jeszcze tylko tablicę.
-        fallbacks: "default" as unknown as BetaFallbackParam[],
-        output_config: { effort: "low" },
-        system: [
-          { type: "text", text: ASSISTANT_SYSTEM_PROMPT },
-          {
-            type: "text",
-            text: `# Dane wydarzenia\n\n${buildEventContext(snapshot)}`,
-            cache_control: { type: "ephemeral" },
-          },
-        ],
-        messages,
-      },
-      { signal },
-    );
+  const system = [
+    { type: "text" as const, text: ASSISTANT_SYSTEM_PROMPT },
+    {
+      type: "text" as const,
+      text: `# Dane wydarzenia\n\n${buildEventContext(snapshot)}`,
+      cache_control: { type: "ephemeral" as const },
+    },
+  ];
+  const attempts = assistantAttempts();
+  let lastStatus: number | undefined;
 
-    for await (const event of stream) {
-      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-        yield { type: "text", text: event.delta.text };
+  for (let i = 0; i < attempts.length; i++) {
+    const attempt = attempts[i];
+    let sent = false;
+    try {
+      const stream = anthropic().beta.messages.stream(
+        {
+          model: attempt.model,
+          max_tokens: 8000,
+          ...(attempt.serverFallbacks
+            ? {
+                betas: ["server-side-fallback-2026-07-01"],
+                // Forma "default" (zalecana) — typy SDK znają jeszcze tylko tablicę.
+                fallbacks: "default" as unknown as BetaFallbackParam[],
+              }
+            : {}),
+          ...(attempt.effort ? { output_config: { effort: "low" as const } } : {}),
+          system,
+          messages,
+        },
+        { signal },
+      );
+
+      for await (const event of stream) {
+        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+          sent = true;
+          yield { type: "text", text: event.delta.text };
+        }
       }
-    }
 
-    const final = await stream.finalMessage();
-    if (final.stop_reason === "refusal") {
-      yield { type: "refusal", message: REFUSAL_MESSAGE };
+      const final = await stream.finalMessage();
+      if (final.stop_reason === "refusal") {
+        yield { type: "refusal", message: REFUSAL_MESSAGE };
+        return;
+      }
+      yield { type: "done", truncated: final.stop_reason === "max_tokens" };
       return;
+    } catch (error) {
+      if (signal?.aborted) return;
+      lastStatus = error instanceof Anthropic.APIError ? error.status : undefined;
+      console.error(
+        `[ai-assistant] attempt ${i + 1} (${attempt.model}, fallbacks: ${attempt.serverFallbacks}) failed:`,
+        lastStatus,
+        error instanceof Error ? error.message : error,
+      );
+      const retryable = !sent && (lastStatus === 400 || lastStatus === 404);
+      if (!retryable) break;
     }
-    yield { type: "done", truncated: final.stop_reason === "max_tokens" };
-  } catch (error) {
-    if (signal?.aborted) return;
-    console.error("[ai-assistant] stream failed", error);
-    const status = error instanceof Anthropic.APIError ? error.status : undefined;
-    yield {
-      type: "error",
-      message:
-        status === 429 || status === 529
-          ? "Asystent jest teraz przeciążony. Spróbuj za chwilę."
-          : "Nie udało się uzyskać odpowiedzi. Spróbuj ponownie.",
-    };
   }
+  yield { type: "error", message: assistantErrorMessage(lastStatus) };
 }

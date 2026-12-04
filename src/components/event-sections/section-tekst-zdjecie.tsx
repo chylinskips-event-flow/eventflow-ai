@@ -1,0 +1,32 @@
+import type { TekstZdjecieContent } from "@/lib/event-sections";
+import { renderMarkdown } from "@/lib/markdown";
+import { cn } from "@/lib/utils";
+
+export async function SectionTekstZdjecie({ content, supabaseUrl }: { content: TekstZdjecieContent; supabaseUrl: string }) {
+  const html = await renderMarkdown(content.body ?? "");
+  if (!html) return null;
+  const image = content.images?.[0];
+  const left = content.image_side === "left";
+
+  return (
+    <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14">
+      <div className={cn("grid items-center gap-8", image && "md:grid-cols-2")}>
+        <div className={cn("flex flex-col gap-4", image && left && "md:order-2")}>
+          {content.heading && <h2 className="text-2xl font-semibold tracking-tight">{content.heading}</h2>}
+          <div className="event-markdown prose prose-neutral dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
+        </div>
+        {image && (
+          <div className={cn("overflow-hidden rounded-2xl bg-muted", left && "md:order-1")}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`${supabaseUrl}/storage/v1/object/public/event-sections/${image.storage_path}`}
+              alt={image.alt || ""}
+              className="aspect-[4/3] w-full object-cover"
+              loading="lazy"
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

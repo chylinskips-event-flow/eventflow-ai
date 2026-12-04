@@ -8,7 +8,7 @@ const EVENT = "11111111-1111-4111-8111-111111111111";
 const SECTION = "22222222-2222-4222-8222-222222222222";
 
 const db = vi.hoisted(() => ({
-  section: null as null | { content: Record<string, unknown> },
+  section: null as null | { type?: string; content: Record<string, unknown> },
   updateResult: { data: [{ id: "s" }] as unknown, error: null as unknown },
   calls: [] as string[],
   uploads: [] as string[],
@@ -63,7 +63,7 @@ const form = (body: BlobPart, type = "image/jpeg") => {
 };
 
 beforeEach(() => {
-  db.section = { content: { images: [] } };
+  db.section = { type: "galeria", content: { images: [] } };
   db.updateResult = { data: [{ id: SECTION }], error: null };
   db.calls = [];
   db.uploads = [];
