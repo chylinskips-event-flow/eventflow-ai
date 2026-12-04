@@ -102,11 +102,12 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
       </div>
 
       <FormCard title="Stoliki">
-        <div className="grid grid-cols-3 items-end gap-3">
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-tc`}>Liczba stolików</Label>
             <Input
               id={`${id}-tc`}
+              aria-describedby={`${id}-tc-hint`}
               name="table_count"
               type="number"
               min={1}
@@ -114,11 +115,13 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
               onChange={(e) => setTableCount(e.target.value)}
               disabled={isLive}
             />
+            <p id={`${id}-tc-hint`} className="text-xs text-muted-foreground">Ile stolików ustawiacie na sali.</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-sm`}>Min os. / stół</Label>
+            <Label htmlFor={`${id}-sm`}>Najmniej osób przy stole</Label>
             <Input
               id={`${id}-sm`}
+              aria-describedby={`${id}-sm-hint`}
               name="seat_min"
               type="number"
               min={2}
@@ -126,11 +129,13 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
               onChange={(e) => setSeatMin(e.target.value)}
               disabled={isLive}
             />
+            <p id={`${id}-sm-hint`} className="text-xs text-muted-foreground">Mniej osób = stolik się nie zapełni; zwykle 3–4.</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-sx`}>Max os. / stół</Label>
+            <Label htmlFor={`${id}-sx`}>Najwięcej osób przy stole</Label>
             <Input
               id={`${id}-sx`}
+              aria-describedby={`${id}-sx-hint`}
               name="seat_max"
               type="number"
               min={2}
@@ -138,38 +143,44 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
               onChange={(e) => setSeatMax(e.target.value)}
               disabled={isLive}
             />
+            <p id={`${id}-sx-hint`} className="text-xs text-muted-foreground">Ile krzeseł ma jeden stolik.</p>
           </div>
         </div>
       </FormCard>
 
       <FormCard title="Rundy i przerwa">
-        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-rc`}>Liczba rund</Label>
             <Input
               id={`${id}-rc`}
+              aria-describedby={`${id}-rc-hint`}
               name="rounds_count"
               type="number"
               min={1}
               defaultValue={mixer.rounds_count}
               disabled={isLive}
             />
+            <p id={`${id}-rc-hint`} className="text-xs text-muted-foreground">Ile razy uczestnicy zmieniają stoliki.</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-rm`}>Czas rundy (min)</Label>
+            <Label htmlFor={`${id}-rm`}>Czas jednej rundy (min)</Label>
             <Input
               id={`${id}-rm`}
+              aria-describedby={`${id}-rm-hint`}
               name="round_minutes"
               type="number"
               min={1}
               defaultValue={mixer.round_minutes}
               disabled={isLive}
             />
+            <p id={`${id}-rm-hint`} className="text-xs text-muted-foreground">Np. 10–15 minut rozmowy.</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-br`}>Przerwa po rundzie</Label>
+            <Label htmlFor={`${id}-br`}>Przerwa po rundzie nr</Label>
             <Input
               id={`${id}-br`}
+              aria-describedby={`${id}-br-hint`}
               name="break_after_round"
               type="number"
               min={1}
@@ -177,20 +188,22 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
               defaultValue={mixer.break_after_round ?? ""}
               disabled={isLive}
             />
+            <p id={`${id}-br-hint`} className="text-xs text-muted-foreground">Np. 3 = przerwa po 3. rundzie. Puste = bez przerwy.</p>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-bm`}>Czas przerwy (min)</Label>
             <Input
               id={`${id}-bm`}
+              aria-describedby={`${id}-bm-hint`}
               name="break_minutes"
               type="number"
               min={0}
               defaultValue={mixer.break_minutes}
               disabled={isLive}
             />
+            <p id={`${id}-bm-hint`} className="text-xs text-muted-foreground">Długość przerwy, np. 10 minut.</p>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">Puste pole „Przerwa po rundzie” oznacza mixer bez przerwy.</p>
       </FormCard>
 
       {state.status === "error" && (

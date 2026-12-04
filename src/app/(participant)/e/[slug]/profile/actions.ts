@@ -1,5 +1,8 @@
 "use server";
 
+import { getEventBySlugForRegistration } from "@/lib/events";
+import { missingFieldMessage, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
+
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -86,6 +89,17 @@ export async function updateAttendeeProfile(
       message: `„Czego szukasz" może mieć maksymalnie ${LOOKING_FOR_MAX} znaków.`,
     };
   }
+
+  const values = {
+    company: trimmedOrNull(formData.get("company")),
+    job_title: trimmedOrNull(formData.get("job_title")),
+    industry: trimmedOrNull(formData.get("industry")),
+    interests,
+    goal: trimmedOrNull(formData.get("goal")),
+  };
+  const event = await getEventBySlugForRegistration(slug);
+  const missing = missingFieldMessage(missingRequiredFields(parseRequiredFields(event?.required_attendee_fields), values));
+  if (missing) return { status: "error", message: missing };
 
   const supabase = createAdminClient();
   const { error } = await supabase

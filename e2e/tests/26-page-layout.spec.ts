@@ -6,7 +6,7 @@ const PNG_1PX = Buffer.from(
   "base64",
 );
 
-// Układ strony wydarzenia: bloki stałe i sekcje na jednej liście (Treść → Sekcje strony),
+// Układ strony wydarzenia: bloki stałe i sekcje na jednej liście (Strona wydarzenia → Sekcje strony),
 // nowe sekcje (liczby, wideo), zmiana kolejności klawiaturą i ukrycie bloku — widoczne na stronie publicznej.
 
 test.describe.configure({ mode: "serial" });

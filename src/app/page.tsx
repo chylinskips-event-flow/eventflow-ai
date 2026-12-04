@@ -17,7 +17,7 @@ import { isPartnerLeadsEnabled } from "@/lib/partner-leads";
 import { formatPlanPrice } from "@/lib/plan-catalog";
 import { getPublicPlans } from "@/lib/plans-public";
 import { isBillingEnabled } from "@/lib/entitlements";
-import { LegalFooter } from "@/components/legal-footer";
+import { SiteFooter } from "@/components/site-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 
 // Feather dla sekcji CTA (hero-nagrody) — radial, wtapia krawędzie w tło.
@@ -348,7 +348,7 @@ export default async function Home() {
         </section>
       </main>
 
-      <LegalFooter />
+      <SiteFooter />
     </div>
   );
 }

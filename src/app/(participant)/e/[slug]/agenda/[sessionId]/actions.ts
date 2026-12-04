@@ -48,6 +48,9 @@ export async function askQuestion(
 ): Promise<EngagementActionState> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
+  if (ctx.session.questions_enabled === false) {
+    return { status: "error", message: "Pytania do tej sesji są wyłączone." };
+  }
   if (!canAskQuestions(ctx.event.status as EventStatus)) {
     return { status: "error", message: "Pytania można zadawać przed wydarzeniem i w jego trakcie." };
   }

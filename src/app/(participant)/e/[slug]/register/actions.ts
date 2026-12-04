@@ -16,6 +16,7 @@ import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
 import { ATTENDEE_LIMIT_MESSAGE, isAttendeeLimitReached } from "@/lib/entitlements";
 import { handleDuplicateRegistration } from "@/lib/duplicate-registration";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
+import { missingFieldMessage, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
 
 export type RegisterAttendeeState = {
   status: "idle" | "error" | "already_registered";
@@ -83,6 +84,16 @@ export async function registerAttendee(
   // Strona rejestracji sprawdza to samo, ale akcję da się wywołać z pominięciem strony.
   const unavailable = getRegistrationUnavailableReason(event);
   if (unavailable) return { status: "error", message: unavailable };
+  const missing = missingFieldMessage(
+    missingRequiredFields(parseRequiredFields(event.required_attendee_fields), {
+      company,
+      job_title: jobTitle,
+      industry,
+      interests,
+      goal,
+    }),
+  );
+  if (missing) return { status: "error", message: missing };
   if (await eventUsesTickets(event.id)) return { status: "error", message: TICKETS_ONLY_MESSAGE };
 
   // Ten sam adres już zarejestrowany w tym wydarzeniu → bez nowego rekordu, link do panelu.

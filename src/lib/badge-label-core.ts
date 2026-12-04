@@ -15,6 +15,43 @@ export type BadgeLabelResult = { ok: true; label: BadgeLabelData } | { ok: false
 export const B1_LABEL_SIZE = { w_px: 384, h_px: 240, offset_y_px: 4, dpi: 203 };
 export const B1_PRINTER_MODEL = { name_prefixes: ["B1"], task: "b1", density: 3, label_type: 1, speed: 1 };
 
+/**
+ * Rozmiary etykiet do druku przez systemowe okno drukowania (dowolna drukarka zainstalowana
+ * w komputerze: Brother QL, Dymo, Zebra, zwykła drukarka z arkuszem etykiet). Poziome — układ
+ * jak na B1: imię po lewej, kod QR po prawej.
+ */
+export const LABEL_FORMATS = [
+  { id: "50x30", w_mm: 50, h_mm: 30, label: "50 × 30 mm" },
+  { id: "62x29", w_mm: 62, h_mm: 29, label: "62 × 29 mm (Brother DK-11209)" },
+  { id: "54x25", w_mm: 54, h_mm: 25, label: "54 × 25 mm (Dymo 11352)" },
+  { id: "89x36", w_mm: 89, h_mm: 36, label: "89 × 36 mm (Dymo 99012)" },
+  { id: "101x54", w_mm: 101, h_mm: 54, label: "101 × 54 mm (Dymo 99014, Zebra 4 × 2″)" },
+] as const;
+export type LabelFormatId = (typeof LABEL_FORMATS)[number]["id"];
+export type LabelFormat = (typeof LABEL_FORMATS)[number];
+
+/** Rozdzielczość rysowania przy druku systemowym (≈300 dpi). */
+export const SYSTEM_PRINT_PX_PER_MM = 12;
+
+export function labelFormat(id: unknown): LabelFormat {
+  return LABEL_FORMATS.find((f) => f.id === id) ?? LABEL_FORMATS[0];
+}
+
+/** Rozmiar płótna w pikselach dla rozmiaru etykiety. */
+export function labelCanvasSize(format: LabelFormat, pxPerMm = SYSTEM_PRINT_PX_PER_MM) {
+  return { w: Math.round(format.w_mm * pxPerMm), h: Math.round(format.h_mm * pxPerMm) };
+}
+
+/** Strona do druku jednej etykiety: rozmiar kartki = rozmiar etykiety, bez marginesów. */
+export function labelPrintHtml(imageDataUrl: string, format: LabelFormat, title: string): string {
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+@page { size: ${format.w_mm}mm ${format.h_mm}mm; margin: 0; }
+html, body { margin: 0; padding: 0; }
+img { display: block; width: ${format.w_mm}mm; height: ${format.h_mm}mm; }
+</style></head><body><img src="${imageDataUrl}" alt=""></body></html>`;
+}
+
 export type FittedText = { size: number; lines: string[] };
 type Measure = (text: string, size: number) => number;
 

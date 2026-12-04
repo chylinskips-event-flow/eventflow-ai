@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { MarketingHeader } from "@/components/marketing-header";
-import { LegalFooter } from "@/components/legal-footer";
+import { SiteFooter } from "@/components/site-footer";
 import { AudienceBenefits, benefitLabel } from "@/components/marketing/audience-benefits";
 import { FeatureShot } from "@/components/marketing/feature-shot";
 import { Badge } from "@/components/ui/badge";
@@ -179,7 +179,7 @@ export default async function FeaturesPage() {
         </section>
       </main>
 
-      <LegalFooter />
+      <SiteFooter />
     </div>
   );
 }

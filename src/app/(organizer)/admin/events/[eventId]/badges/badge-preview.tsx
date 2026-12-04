@@ -22,7 +22,10 @@ export function BadgePreview({
   badgeBgUrl,
   className,
   caption = "Przykład · A6, 105 × 148 mm",
+  avatar = "zdjecie_lub_inicjaly",
 }: {
+  /** Tryb kółka: w podglądzie bez zdjęcia — inicjały tylko w trybie domyślnym. */
+  avatar?: "zdjecie_lub_inicjaly" | "zdjecie" | "brak";
   eventName: string;
   logoUrl: string | null;
   primaryColor: string | null;
@@ -69,14 +72,16 @@ export function BadgePreview({
           )}
 
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-2">
-            <span
-              className={cn(
-                "flex size-14 items-center justify-center rounded-full bg-[#4f46e5] text-lg font-bold text-white",
-                hasBg && "border-2 border-white",
-              )}
-            >
-              AN
-            </span>
+            {avatar === "zdjecie_lub_inicjaly" && (
+              <span
+                className={cn(
+                  "flex size-14 items-center justify-center rounded-full bg-[#4f46e5] text-lg font-bold text-white",
+                  hasBg && "border-2 border-white",
+                )}
+              >
+                AN
+              </span>
+            )}
             <span
               className={cn(
                 "flex flex-col items-center text-center",

@@ -68,6 +68,32 @@ export default async function GalleryAdminPage({
       title="Galeria"
       description="Zdjęcia z wydarzenia dla uczestników, którzy na nim byli. Bez publicznej galerii."
     >
+      <section aria-labelledby="gallery-how" className="rounded-2xl border bg-card p-5 shadow-xs">
+        <h2 id="gallery-how" className="font-semibold">Jak działa galeria</h2>
+        <ol className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+          <li className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">1</span>
+            <span>
+              <span className="font-medium">Zbierasz zdjęcia.</span>{" "}
+              <span className="text-muted-foreground">Wgrywasz je sam w zakładce „Zdjęcia” albo dajesz fotografowi link do wgrywania (zakładka „Fotograf”) — bez zakładania konta.</span>
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">2</span>
+            <span>
+              <span className="font-medium">Publikujesz.</span>{" "}
+              <span className="text-muted-foreground">W zakładce „Ustawienia” włączasz „Galerię dla uczestników” i klikasz „Opublikuj galerię”. Do tego czasu uczestnicy widzą „Galeria pojawi się wkrótce”.</span>
+            </span>
+          </li>
+          <li className="flex gap-3">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
+            <span>
+              <span className="font-medium">Uczestnicy oglądają i pobierają.</span>{" "}
+              <span className="text-muted-foreground">Tylko osoby, które weszły na wydarzenie (zeskanowany bilet), w swoim panelu. Mogą zgłosić zdjęcie do usunięcia; możesz je ukryć.</span>
+            </span>
+          </li>
+        </ol>
+      </section>
       <TabbedSections
         tabs={tabs}
         initialTab={resolveTabKey(tab, GALLERY_TAB_KEYS, GALLERY_DEFAULT_TAB)}

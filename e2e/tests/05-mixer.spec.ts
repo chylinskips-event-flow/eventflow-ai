@@ -175,10 +175,10 @@ test.describe("Business Mixer", () => {
     await page.goto(`/admin/events/${events.open.id}/mixer/${mixer.id}?tab=parametry`);
     const params = page.locator("#mixer-tabpanel-parametry");
     await params.getByLabel("Liczba stolików").fill("2");
-    await params.getByLabel("Min os. / stół").fill("3");
-    await params.getByLabel("Max os. / stół").fill("5");
+    await params.getByLabel("Najmniej osób przy stole").fill("3");
+    await params.getByLabel("Najwięcej osób przy stole").fill("5");
     await params.getByLabel("Liczba rund").fill(String(ROUNDS));
-    await params.getByLabel("Przerwa po rundzie").fill("");
+    await params.getByLabel("Przerwa po rundzie nr").fill("");
     await expect(params.getByText("OK — 2×4 os./stół (2 stoliki aktywne)")).toBeVisible();
     await params.getByRole("button", { name: "Zapisz parametry" }).click();
     await expect(params.getByText("Parametry zapisane.")).toBeVisible();

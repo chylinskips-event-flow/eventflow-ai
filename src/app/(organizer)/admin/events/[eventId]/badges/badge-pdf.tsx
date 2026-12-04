@@ -1,4 +1,5 @@
 import fs from "fs";
+import { parseBadgeAvatar } from "@/lib/attendee-fields";
 import path from "path";
 import React from "react";
 import {
@@ -239,6 +240,7 @@ export function BadgesPdf({
   const headerTextColor = isLight(accent) ? "#111111" : "#ffffff";
   const title = customTitle ?? event.name;
   const hasBg = Boolean(event.badge_bg_url);
+  const avatarMode = parseBadgeAvatar(event.badge_avatar);
   // Własne tło zwykle ma już nazwę wydarzenia w grafice — wtedy nie dublujemy jej w nagłówku.
   // Jawny ?title= nadal wygrywa.
   const showTitle = !hasBg || customTitle != null;
@@ -293,12 +295,12 @@ export function BadgesPdf({
               {/* Body */}
               <View style={S.body}>
                 {/* Avatar */}
-                {a.avatar_url ? (
+                {avatarMode === "brak" ? null : a.avatar_url ? (
                   <Image
                     src={a.avatar_url}
                     style={hasBg ? S.avatarImgBorder : S.avatarImg}
                   />
-                ) : (
+                ) : avatarMode === "zdjecie" ? null : (
                   <View
                     style={[
                       hasBg ? S.avatarInitialsBorder : S.avatarInitials,

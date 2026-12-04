@@ -39,7 +39,7 @@ const { default: TicketsPage } = await import("../tickets/page");
 describe("Business Mixer — zakładki", () => {
   it("w szkicu „Plan” jest widoczny i nieaktywny; ?tab=plan otwiera domyślną", () => {
     const tabs = mixerTabs({ status: "draft", activeCount: 4 });
-    expect(tabs.map((t) => t.label)).toEqual(["Uczestnicy (4)", "Parametry", "Plan"]);
+    expect(tabs.map((t) => t.label)).toEqual(["Uczestnicy (4)", "Edytuj parametry", "Plan"]);
     expect(tabs.find((t) => t.key === "plan")?.disabled).toBe(true);
     expect(resolveTabKey("plan", enabledTabKeys(tabs), MIXER_DEFAULT_TAB)).toBe("uczestnicy");
   });

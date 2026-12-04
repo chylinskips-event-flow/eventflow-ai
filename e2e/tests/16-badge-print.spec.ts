@@ -444,7 +444,7 @@ test.describe("panel organizatora", () => {
     await expect(dialog).toHaveCount(0);
   });
 
-  test("przeglądarka bez Web Bluetooth: informacja po polsku, „Drukuj” nieaktywne, podgląd działa", async ({ page }) => {
+  test("przeglądarka bez Web Bluetooth: domyślnie inna drukarka (okno drukowania); B1 z informacją po polsku", async ({ page }) => {
     const f = await ensureFixture();
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -453,12 +453,45 @@ test.describe("panel organizatora", () => {
     expect(await page.evaluate(() => "bluetooth" in navigator)).toBe(false);
     await printButton(page, f.short).click();
     const dialog = labelDialog(page);
-    await expect(dialog.getByText(UNSUPPORTED)).toBeVisible();
+    await expect(dialog.getByLabel("Drukarka")).toHaveValue("system");
     await expect(dialog.locator("canvas")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Drukuj", exact: true })).toBeEnabled();
+
+    // Wybór B1 bez Bluetooth: komunikat i nieaktywne „Drukuj”; sterownik się nie ładuje.
+    await dialog.getByLabel("Drukarka").selectOption("b1");
+    await expect(dialog.getByText(UNSUPPORTED)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Drukuj", exact: true })).toBeDisabled();
-    // Bez wsparcia sterownik w ogóle się nie ładuje.
     expect(await page.evaluate(() => typeof (window as unknown as { Niimbot?: unknown }).Niimbot)).toBe("undefined");
     expect(errors).toEqual([]);
+  });
+
+  test("inna drukarka: wybrany rozmiar etykiety, strona do druku w tym rozmiarze, wybór zapamiętany", async ({ page }) => {
+    const f = await ensureFixture();
+    await stubBluetooth(page, "cancel");
+    await page.goto(`/admin/events/${f.eventId}/reception`);
+    await printButton(page, f.short).click();
+    let dialog = labelDialog(page);
+    await dialog.getByLabel("Drukarka").selectOption("system");
+    await dialog.getByLabel("Rozmiar etykiety").selectOption("62x29");
+    await expect(dialog.getByText("Etykieta 62 × 29 mm na drukarkę zainstalowaną w komputerze.")).toBeVisible();
+    // Podgląd w rozdzielczości druku: 62 × 29 mm po 12 px/mm.
+    await expect
+      .poll(() => dialog.locator("canvas").evaluate((c: HTMLCanvasElement) => `${c.width}x${c.height}`))
+      .toBe("744x348");
+
+    await dialog.getByRole("button", { name: "Drukuj", exact: true }).click();
+    await expect(dialog.getByRole("status")).toHaveText(/Otworzono okno drukowania/);
+    const pageCss = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLIFrameElement>("iframe[aria-hidden=true]");
+      return frame?.contentDocument?.querySelector("style")?.textContent ?? "";
+    });
+    expect(pageCss).toContain("size: 62mm 29mm");
+
+    await dialog.getByRole("button", { name: "Zamknij" }).click();
+    await printButton(page, f.short).click();
+    dialog = labelDialog(page);
+    await expect(dialog.getByLabel("Drukarka")).toHaveValue("system");
+    await expect(dialog.getByLabel("Rozmiar etykiety")).toHaveValue("62x29");
   });
 
   test("otwarcie podglądu i próba druku nie meldują osoby", async ({ page }) => {

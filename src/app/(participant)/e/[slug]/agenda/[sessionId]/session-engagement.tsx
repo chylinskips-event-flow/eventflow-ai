@@ -44,6 +44,7 @@ export function SessionEngagement({
   sessionId,
   engagement,
   canAsk,
+  questionsEnabled = true,
   canRate,
   autoRefresh,
   speakers,
@@ -54,6 +55,8 @@ export function SessionEngagement({
   /** Prelegenci sesji — przy ≥ 2 uczestnik może skierować pytanie do konkretnej osoby. */
   speakers: { id: string; name: string }[];
   canAsk: boolean;
+  /** Organizator wyłączył pytania z sali dla tej sesji — karta pytań znika. */
+  questionsEnabled?: boolean;
   canRate: boolean;
   autoRefresh: boolean;
 }) {
@@ -62,6 +65,7 @@ export function SessionEngagement({
   return (
     <div className="flex flex-col gap-5">
       {engagement.poll && <PollCard slug={slug} sessionId={sessionId} poll={engagement.poll} />}
+      {questionsEnabled && (
       <QuestionsCard
         slug={slug}
         sessionId={sessionId}
@@ -76,6 +80,7 @@ export function SessionEngagement({
               : null
         }
       />
+      )}
       {canRate && (
         <RatingCard slug={slug} sessionId={sessionId} myFeedback={engagement.myFeedback} />
       )}

@@ -112,6 +112,7 @@ export function SessionFormDialog({
   const [title, setTitle] = useState(session?.title ?? "");
   const [description, setDescription] = useState(session?.description ?? "");
   const [track, setTrack] = useState(session?.track ?? "");
+  const [questionsEnabled, setQuestionsEnabled] = useState(session?.questions_enabled !== false);
   const [room, setRoom] = useState(session?.room ?? NO_ROOM_VALUE);
   // Nowa sesja: start = koniec ostatniej sesji, inaczej start eventu.
   const [startsAt, setStartsAt] = useState(() =>
@@ -259,6 +260,22 @@ export function SessionFormDialog({
               onChange={(e) => setDescription(e.target.value)}
             />
           </div>
+          <label className="flex items-start gap-3 rounded-lg border p-3">
+            <input
+              type="checkbox"
+              name="questions_enabled"
+              className="mt-0.5 size-4"
+              checked={questionsEnabled}
+              onChange={(e) => setQuestionsEnabled(e.target.checked)}
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium">Pytania z sali do tej sesji</span>
+              <span className="text-xs text-muted-foreground">
+                Uczestnicy mogą zadawać pytania prelegentom w swoim panelu. Odznacz, jeśli to np. przerwa albo sesja
+                bez Q&amp;A.
+              </span>
+            </span>
+          </label>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="track">Ścieżka (opcjonalnie)</Label>

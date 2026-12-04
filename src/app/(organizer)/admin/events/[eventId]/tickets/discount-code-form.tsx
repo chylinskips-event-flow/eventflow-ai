@@ -107,20 +107,18 @@ export function CreateDiscountCodeButton({ eventId }: { eventId: string }) {
             </div>
           </div>
 
-          {state.message && (
-            <p
-              className={`text-sm ${
-                state.status === "error" ? "text-destructive" : "text-green-600"
-              }`}
-            >
-              {state.message}
-            </p>
-          )}
-
           <DialogActions>
             <Button type="submit">
               Dodaj kod
             </Button>
+            {state.message && (
+              <p
+                role="status"
+                className={`text-sm sm:order-first sm:mr-auto sm:self-center ${state.status === "error" ? "text-destructive" : "text-green-600"}`}
+              >
+                {state.message}
+              </p>
+            )}
           </DialogActions>
         </form>
       </DialogContent>

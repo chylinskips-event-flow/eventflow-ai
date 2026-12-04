@@ -54,6 +54,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/page-shell";
+import {
+  ATTENDEE_FIELD_LABELS,
+  OPTIONAL_ATTENDEE_FIELDS,
+  collectedDataSummary,
+  parseRequiredFields,
+  type AttendeeField,
+} from "@/lib/attendee-fields";
 import { TabbedSections } from "@/components/tabbed-sections";
 import {
   BRAND_PRIMARY,
@@ -217,6 +224,9 @@ export function EventEditForm({
   const [registrationOpen, setRegistrationOpen] = useState(
     event.registration_open,
   );
+  const [requiredFields, setRequiredFields] = useState<AttendeeField[]>(
+    parseRequiredFields(event.required_attendee_fields),
+  );
   const [gamificationEnabled, setGamificationEnabled] = useState(
     event.gamification_enabled,
   );
@@ -355,7 +365,7 @@ export function EventEditForm({
   }
 
   return (
-    <PageShell icon={Settings} title="Ustawienia wydarzenia">
+    <PageShell icon={Settings} title="Ustawienia wydarzenia" wide>
       {overview}
       {checklist}
       {summary}
@@ -678,6 +688,47 @@ export function EventEditForm({
                   </p>
                 </div>
               </div>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="text-sm font-medium">Obowiązkowe dane uczestnika</legend>
+                <p className="text-xs text-muted-foreground">
+                  Imię, nazwisko i e-mail są wymagane zawsze. Zaznacz, co jeszcze uczestnik musi podać przy
+                  rejestracji — np. firmę i stanowisko, jeśli partnerzy mają dostawać pełne kontakty. Przy biletach
+                  uczestnik uzupełni te dane w swoim panelu po zakupie.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {OPTIONAL_ATTENDEE_FIELDS.map((field) => {
+                    const checked = requiredFields.includes(field);
+                    return (
+                      <label
+                        key={field}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm",
+                          checked ? "border-primary bg-primary/5" : "hover:bg-muted/50",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          name="required_field"
+                          value={field}
+                          className="size-4"
+                          checked={checked}
+                          onChange={(e) =>
+                            setRequiredFields((prev) =>
+                              e.target.checked ? [...prev, field] : prev.filter((f) => f !== field),
+                            )
+                          }
+                        />
+                        {ATTENDEE_FIELD_LABELS[field]}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  Organizator i partnerzy (przy wymianie kontaktu na stoisku) dostają:{" "}
+                  <span className="font-medium text-foreground">{collectedDataSummary(requiredFields)}</span>
+                  {requiredFields.length < OPTIONAL_ATTENDEE_FIELDS.length && " — pozostałe pola tylko, jeśli uczestnik je poda"}.
+                </p>
+              </fieldset>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="interest_options">
                   Zainteresowania uczestników (opcjonalnie)
@@ -878,6 +929,7 @@ export function EventEditForm({
             logoUrl={event.logo_url ?? null}
             primaryColor={event.primary_color ?? null}
             badgeBgUrl={event.badge_bg_url ?? null}
+            badgeAvatar={event.badge_avatar ?? null}
             lockedMessage={badgesLockedMessage ?? null}
           />
         </SettingsSection>
@@ -1428,10 +1480,12 @@ function SettingsSection({
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="flex scroll-mt-24 flex-col gap-4">
-      <h2 id={`${id}-title`} className="sr-only">
-        {title}
-      </h2>
-      <SectionIntro className={cn(danger && "text-destructive")}>{description}</SectionIntro>
+      <div className="flex flex-col gap-1">
+        <h2 id={`${id}-title`} className={cn("text-lg font-semibold tracking-tight", danger && "text-destructive")}>
+          {title}
+        </h2>
+        <SectionIntro className={cn(danger && "text-destructive")}>{description}</SectionIntro>
+      </div>
       {children}
     </section>
   );

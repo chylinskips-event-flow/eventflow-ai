@@ -1,5 +1,7 @@
 "use server";
 
+import { parseBadgeAvatar, requiredFieldsFromForm } from "@/lib/attendee-fields";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -51,6 +53,7 @@ export async function updateEvent(
   const interestOptions = parseLines(formData.get("interest_options"));
   const requiresApproval = formData.get("requires_approval") === "on";
   const registrationOpen = formData.get("registration_open") === "on";
+  const requiredAttendeeFields = requiredFieldsFromForm(formData);
   const normalizedColor = normalizeEventColorInput(primaryColor);
   if (normalizedColor === undefined) {
     return { status: "error", message: "Kolor akcentu musi mieć format #rrggbb." };
@@ -154,6 +157,7 @@ export async function updateEvent(
       interest_options: interestOptions.length > 0 ? interestOptions : null,
       requires_approval: requiresApproval,
       registration_open: registrationOpen,
+      required_attendee_fields: requiredAttendeeFields,
       gamification_enabled: gamificationEnabled,
       lottery_points_per_ticket: lotteryPointsPerTicket,
     })
@@ -616,4 +620,18 @@ export async function removeEventLogo(eventId: string): Promise<EventFormState> 
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Logo usunięte." };
+}
+
+/** Co drukować w kółku na identyfikatorze: zdjęcie lub inicjały / tylko zdjęcie / nic. */
+export async function setEventBadgeAvatar(eventId: string, value: string): Promise<EventFormState> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { status: "error", message: "Event nie znaleziony." };
+  const mode = parseBadgeAvatar(value);
+  if (mode !== value) return { status: "error", message: "Nieprawidłowa opcja." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("events").update({ badge_avatar: mode }).eq("id", eventId);
+  if (error) return { status: "error", message: "Nie udało się zapisać. Spróbuj ponownie." };
+  revalidatePath(`/admin/events/${eventId}/settings`);
+  return { status: "success", message: "Zapisano." };
 }
