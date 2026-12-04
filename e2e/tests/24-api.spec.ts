@@ -56,6 +56,8 @@ test.describe("panel i API", () => {
 
     const list = await request.get("/api/v1/events?limit=200", { headers: auth });
     expect(list.status()).toBe(200);
+    // Jawne UTF-8 — inaczej np. Windows PowerShell psuje polskie znaki w nazwach.
+    expect(list.headers()["content-type"]).toBe("application/json; charset=utf-8");
     const body = await list.json();
     const ids = body.data.map((e: { id: string }) => e.id);
     expect(ids).toContain(state().events.open.id);
@@ -64,6 +66,16 @@ test.describe("panel i API", () => {
     const one = await request.get(`/api/v1/events/${state().events.open.id}`, { headers: auth });
     expect(one.status()).toBe(200);
     expect((await one.json()).data).toMatchObject({ id: state().events.open.id, counts: expect.any(Object) });
+
+    // Polska nazwa wraca bez zmian (bajty UTF-8 odczytane jako UTF-8).
+    const openEvent = state().events.open;
+    await admin().from("events").update({ name: `Łódź Zażółć ${RUN}` }).eq("id", openEvent.id);
+    try {
+      const named = await request.get(`/api/v1/events/${openEvent.id}`, { headers: auth });
+      expect(new TextDecoder("utf-8").decode(await named.body())).toContain(`Łódź Zażółć ${RUN}`);
+    } finally {
+      await admin().from("events").update({ name: openEvent.name }).eq("id", openEvent.id);
+    }
 
     const sessions = await request.get(`/api/v1/events/${state().events.open.id}/sessions`, { headers: auth });
     expect(sessions.status()).toBe(200);

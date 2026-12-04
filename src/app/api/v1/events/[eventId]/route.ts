@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiEvent, authenticateApi } from "@/lib/api-auth";
-import { apiEventShape } from "@/lib/api-core";
+import { apiEventShape, apiJson } from "@/lib/api-core";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -23,13 +23,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     count((q) => q.eq("status", "approved").not("checked_in_at", "is", null)),
   ]);
 
-  return Response.json(
+  return apiJson(
     {
       data: {
         ...apiEventShape(event, buildEventApexUrl(event.slug, request.nextUrl.origin)),
         counts: { approved, pending, checked_in: checkedIn },
       },
     },
-    { headers: { "Cache-Control": "no-store" } },
   );
 }

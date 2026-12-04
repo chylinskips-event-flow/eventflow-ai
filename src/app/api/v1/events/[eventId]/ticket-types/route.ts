@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiEvent, authenticateApi } from "@/lib/api-auth";
-import { apiError } from "@/lib/api-core";
+import { apiError, apiJson } from "@/lib/api-core";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .eq("event_id", found.event.id)
     .order("position", { ascending: true });
   if (error) return apiError(500, "server_error", "Błąd serwera. Spróbuj ponownie.");
-  return Response.json(
+  return apiJson(
     {
       data: (data ?? []).map((t) => ({
         id: t.id,
@@ -33,6 +33,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         enabled: t.enabled,
       })),
     },
-    { headers: { "Cache-Control": "no-store" } },
   );
 }

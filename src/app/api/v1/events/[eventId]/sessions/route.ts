@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { apiEvent, authenticateApi } from "@/lib/api-auth";
-import { apiError } from "@/lib/api-core";
+import { apiError, apiJson } from "@/lib/api-core";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -42,5 +42,5 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       })),
     };
   });
-  return Response.json({ data: sessions }, { headers: { "Cache-Control": "no-store" } });
+  return apiJson({ data: sessions });
 }
