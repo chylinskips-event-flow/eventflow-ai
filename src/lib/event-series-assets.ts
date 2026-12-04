@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventAssetStoragePath, type EventAssetKind } from "@/lib/event-assets";
+import { IMAGE_SECTION_TYPES } from "@/lib/event-sections";
 
 const ASSET_COLUMNS: { column: "logo_url" | "badge_bg_url"; kind: EventAssetKind }[] = [
   { column: "logo_url", kind: "logo" },
@@ -42,7 +43,7 @@ export async function copyEditionAssets(sourceId: string, newId: string): Promis
     .from("event_sections")
     .select("id, content")
     .eq("event_id", newId)
-    .eq("type", "galeria");
+    .in("type", [...IMAGE_SECTION_TYPES]);
   const bucket = admin.storage.from("event-sections");
   for (const section of (sections ?? []) as { id: string; content: Record<string, unknown> | null }[]) {
     const images = Array.isArray(section.content?.images)
@@ -60,7 +61,7 @@ export async function copyEditionAssets(sourceId: string, newId: string): Promis
       const { error } = await bucket.copy(img.storage_path, target);
       if (error) {
         failed += 1;
-        console.error("[editions] gallery image copy failed:", error.message);
+        console.error("[editions] section image copy failed:", error.message);
         next.push(img);
       } else {
         next.push({ ...img, storage_path: target });

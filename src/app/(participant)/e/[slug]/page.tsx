@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
+import { Fragment } from "react";
 import {
   Calendar, MapPin,
   CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
@@ -28,8 +29,10 @@ import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
 import {
   getEventContentSectionsForPreview,
 } from "@/lib/event-content";
-import { getEnabledEventSections } from "@/lib/event-sections";
-import { EventSectionsRenderer } from "@/components/event-sections";
+import { getEventSections } from "@/lib/event-sections";
+import { visibleLayout } from "@/lib/event-page-layout";
+import type { BuiltinBlockType } from "@/lib/event-sections";
+import { EventSectionBlock } from "@/components/event-sections";
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
@@ -491,7 +494,7 @@ export default async function ParticipantEventPage({
       getEventContentSectionsForPreview(event.id),
       getEventSessionsForParticipant(event.id),
       getEventSpeakersForParticipant(event.id),
-      getEnabledEventSections(event.id),
+      getEventSections(event.id),
       getPublicTicketTypes(event.id),
       getEventPartnersForParticipant(event.id),
       eventUsesTickets(event.id),
@@ -502,13 +505,18 @@ export default async function ParticipantEventPage({
   // Wydarzenie z biletami nie ma darmowej rejestracji, także po zamknięciu sprzedaży.
   const registerHref = usesTickets ? "#register" : buildEventInternalPath(slug, "/register", origin);
 
-  const navLinks = [
-    sections.length > 0 ? { href: "#about", label: "O wydarzeniu" } : null,
-    speakers.length > 0 ? { href: "#speakers", label: "Prelegenci" } : null,
-    sessions.length > 0 ? { href: "#agenda", label: "Agenda" } : null,
-    partners.length > 0 ? { href: "#partners", label: "Partnerzy" } : null,
-    { href: "#register", label: usesTickets ? "Bilety" : "Rejestracja" },
-  ].filter((link): link is { href: string; label: string } => link !== null);
+  // Układ strony ustawiony przez organizatora (Treść → Sekcje strony): bloki stałe i sekcje dodatkowe.
+  const layout = visibleLayout(eventSections);
+  const blockLinks: Record<BuiltinBlockType, { href: string; label: string } | null> = {
+    blok_opis: sections.length > 0 ? { href: "#about", label: "O wydarzeniu" } : null,
+    blok_prelegenci: speakers.length > 0 ? { href: "#speakers", label: "Prelegenci" } : null,
+    blok_agenda: sessions.length > 0 ? { href: "#agenda", label: "Agenda" } : null,
+    blok_partnerzy: partners.length > 0 ? { href: "#partners", label: "Partnerzy" } : null,
+    blok_rejestracja: { href: "#register", label: usesTickets ? "Bilety" : "Rejestracja" },
+  };
+  const navLinks = layout
+    .map((item) => (item.kind === "builtin" ? blockLinks[item.type] : null))
+    .filter((link): link is { href: string; label: string } => link !== null);
 
   const showPreviewBanner =
     previewMode && event.status !== "published" && event.status !== "live";
@@ -647,6 +655,154 @@ export default async function ParticipantEventPage({
     );
   }
 
+  const blocks: Record<BuiltinBlockType, React.ReactNode> = {
+    blok_opis: (
+    <>
+        {sections.length > 0 && (
+          <section id="about" className="scroll-mt-16 mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
+            <ContentSections sections={sections} />
+          </section>
+        )}
+    </>
+    ),
+    blok_prelegenci: (
+    <>
+        {speakers.length > 0 && (
+          <section id="speakers" className="scroll-mt-16 bg-muted/50">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+              <SectionHeading eyebrow="Kto wystąpi" title="Prelegenci" />
+              <SpeakerList speakers={speakers} />
+            </div>
+          </section>
+        )}
+    </>
+    ),
+    blok_agenda: (
+    <>
+        {sessions.length > 0 && (
+          <section id="agenda" className="scroll-mt-16 mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+            <SectionHeading eyebrow="Program" title="Agenda" />
+            <AgendaSessionList
+              slug={slug}
+              sessions={sessions}
+              isLive={event.status === "live"}
+              timezone={event.timezone}
+              readOnly
+            />
+          </section>
+        )}
+    </>
+    ),
+    blok_partnerzy: (
+    <>
+        {partners.length > 0 && (
+          <section id="partners" className="scroll-mt-16 bg-muted/50">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+              <SectionHeading eyebrow="Dzięki nim" title="Partnerzy" />
+              <PartnerGrid
+                partners={partners}
+                hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)}
+              />
+            </div>
+          </section>
+        )}
+    </>
+    ),
+    blok_rejestracja: (
+    <>
+        {registrationClosed ? (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
+              <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
+              <p className="text-muted-foreground">
+                Rejestracja na to wydarzenie jest obecnie zamknięta.
+              </p>
+              {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
+            </div>
+          </div>
+        ) : hasTickets ? (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
+              <SectionHeading eyebrow="Dołącz" title="Bilety" align="center" className="mb-8" />
+              <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
+                {publicTicketTypes.map((tt) => {
+                  const soldOut = isTicketTypeSoldOut(tt);
+                  const sellable = isTicketTypeSellable(tt, paidTicketsAllowed);
+                  const avail = availableQuantity(tt);
+                  return (
+                    <div
+                      key={tt.id}
+                      data-slot="ticket-card"
+                      className={`flex flex-col rounded-2xl border bg-background p-6 shadow-sm ${
+                        soldOut || !sellable ? "opacity-60" : ""
+                      }`}
+                    >
+                      <div className="mb-1 text-lg font-semibold">{tt.name}</div>
+                      {tt.description && (
+                        <p className="mb-3 text-sm text-muted-foreground">
+                          {tt.description}
+                        </p>
+                      )}
+                      <div className="mb-4 mt-auto pt-2 text-3xl font-bold tracking-tight">
+                        {formatPrice(tt.price)}
+                      </div>
+                      {sellable && avail !== null && !soldOut && avail <= 10 && (
+                        <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+                          {formatLastSeats(avail)}
+                        </p>
+                      )}
+                      {!sellable ? (
+                        <Button disabled className="w-full">
+                          Niedostępny
+                        </Button>
+                      ) : soldOut ? (
+                        <Button disabled className="w-full">
+                          Wyprzedany
+                        </Button>
+                      ) : (
+                        <Button asChild className="w-full">
+                          <Link href={buildEventInternalPath(slug, `/checkout?ticket=${tt.id}`, origin)}>
+                            {tt.price === 0 ? "Zarejestruj się bezpłatnie" : "Kup bilet"}
+                          </Link>
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {!previewMode && (
+                <div className="mt-4 flex justify-center">
+                  <ReturnAccessLink slug={slug} origin={origin} />
+                </div>
+              )}
+            </div>
+          </div>
+        ) : usesTickets ? (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
+              <h2 className="text-2xl font-bold">Bilety</h2>
+              <p className="text-muted-foreground">Sprzedaż biletów jest zamknięta.</p>
+              {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
+            </div>
+          </div>
+        ) : (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
+              <h2 className="text-2xl font-bold">Dołącz do nas!</h2>
+              <p className="text-muted-foreground">
+                Miejsca są ograniczone – zarezerwuj swoje już teraz.
+              </p>
+              <Button asChild size="lg" className="w-full sm:w-auto">
+                <Link href={buildEventInternalPath(slug, "/register", origin)}>Zarejestruj się</Link>
+              </Button>
+              {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
+            </div>
+          </div>
+        )}
+    </>
+    ),
+  };
+
   return (
     <main className="flex flex-col">
       {deletedBanner}
@@ -703,136 +859,16 @@ export default async function ParticipantEventPage({
         </nav>
       )}
 
-      {sections.length > 0 && (
-        <section id="about" className="scroll-mt-16 mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
-          <ContentSections sections={sections} />
-        </section>
-      )}
-
-      {speakers.length > 0 && (
-        <section id="speakers" className="scroll-mt-16 bg-muted/50">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-            <SectionHeading eyebrow="Kto wystąpi" title="Prelegenci" />
-            <SpeakerList speakers={speakers} />
-          </div>
-        </section>
-      )}
-
-      {sessions.length > 0 && (
-        <section id="agenda" className="scroll-mt-16 mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-          <SectionHeading eyebrow="Program" title="Agenda" />
-          <AgendaSessionList
-            slug={slug}
-            sessions={sessions}
-            isLive={event.status === "live"}
-            timezone={event.timezone}
-            readOnly
+      {layout.map((item) =>
+        item.kind === "builtin" ? (
+          <Fragment key={item.key}>{blocks[item.type]}</Fragment>
+        ) : (
+          <EventSectionBlock
+            key={item.key}
+            section={item.section}
+            event={{ startsAt: event.starts_at, endsAt: event.ends_at }}
           />
-        </section>
-      )}
-
-      {partners.length > 0 && (
-        <section id="partners" className="scroll-mt-16 bg-muted/50">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-            <SectionHeading eyebrow="Dzięki nim" title="Partnerzy" />
-            <PartnerGrid
-              partners={partners}
-              hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)}
-            />
-          </div>
-        </section>
-      )}
-
-      <EventSectionsRenderer sections={eventSections} />
-
-      {registrationClosed ? (
-        <div id="register" className="scroll-mt-16 bg-secondary">
-          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
-            <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
-            <p className="text-muted-foreground">
-              Rejestracja na to wydarzenie jest obecnie zamknięta.
-            </p>
-            {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
-          </div>
-        </div>
-      ) : hasTickets ? (
-        <div id="register" className="scroll-mt-16 bg-secondary">
-          <div className="mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
-            <SectionHeading eyebrow="Dołącz" title="Bilety" align="center" className="mb-8" />
-            <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
-              {publicTicketTypes.map((tt) => {
-                const soldOut = isTicketTypeSoldOut(tt);
-                const sellable = isTicketTypeSellable(tt, paidTicketsAllowed);
-                const avail = availableQuantity(tt);
-                return (
-                  <div
-                    key={tt.id}
-                    data-slot="ticket-card"
-                    className={`flex flex-col rounded-2xl border bg-background p-6 shadow-sm ${
-                      soldOut || !sellable ? "opacity-60" : ""
-                    }`}
-                  >
-                    <div className="mb-1 text-lg font-semibold">{tt.name}</div>
-                    {tt.description && (
-                      <p className="mb-3 text-sm text-muted-foreground">
-                        {tt.description}
-                      </p>
-                    )}
-                    <div className="mb-4 mt-auto pt-2 text-3xl font-bold tracking-tight">
-                      {formatPrice(tt.price)}
-                    </div>
-                    {sellable && avail !== null && !soldOut && avail <= 10 && (
-                      <p className="mb-2 text-xs font-medium text-amber-700 dark:text-amber-400">
-                        {formatLastSeats(avail)}
-                      </p>
-                    )}
-                    {!sellable ? (
-                      <Button disabled className="w-full">
-                        Niedostępny
-                      </Button>
-                    ) : soldOut ? (
-                      <Button disabled className="w-full">
-                        Wyprzedany
-                      </Button>
-                    ) : (
-                      <Button asChild className="w-full">
-                        <Link href={buildEventInternalPath(slug, `/checkout?ticket=${tt.id}`, origin)}>
-                          {tt.price === 0 ? "Zarejestruj się bezpłatnie" : "Kup bilet"}
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {!previewMode && (
-              <div className="mt-4 flex justify-center">
-                <ReturnAccessLink slug={slug} origin={origin} />
-              </div>
-            )}
-          </div>
-        </div>
-      ) : usesTickets ? (
-        <div id="register" className="scroll-mt-16 bg-secondary">
-          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
-            <h2 className="text-2xl font-bold">Bilety</h2>
-            <p className="text-muted-foreground">Sprzedaż biletów jest zamknięta.</p>
-            {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
-          </div>
-        </div>
-      ) : (
-        <div id="register" className="scroll-mt-16 bg-secondary">
-          <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
-            <h2 className="text-2xl font-bold">Dołącz do nas!</h2>
-            <p className="text-muted-foreground">
-              Miejsca są ograniczone – zarezerwuj swoje już teraz.
-            </p>
-            <Button asChild size="lg" className="w-full sm:w-auto">
-              <Link href={buildEventInternalPath(slug, "/register", origin)}>Zarejestruj się</Link>
-            </Button>
-            {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
-          </div>
-        </div>
+        ),
       )}
     </main>
   );

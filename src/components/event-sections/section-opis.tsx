@@ -11,7 +11,7 @@ export async function SectionOpis({ content }: { content: OpisContent }) {
         <h2 className="mb-4 text-xl font-semibold">{content.heading}</h2>
       )}
       <div
-        className="prose prose-neutral dark:prose-invert max-w-none"
+        className="event-markdown prose prose-neutral dark:prose-invert max-w-none"
         dangerouslySetInnerHTML={{ __html: html }}
       />
     </section>

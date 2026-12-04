@@ -45,7 +45,7 @@ export default async function EventContentPage({
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="font-semibold">Sekcje opisu</h2>
           <p className="text-sm text-muted-foreground">
-            Bloki tekstu pod banerem — np. o wydarzeniu, dla kogo, co zyskasz. Kolejność zmienisz strzałkami.
+            Bloki tekstu w części „O wydarzeniu” — np. dla kogo, co zyskasz. Kolejność zmienisz strzałkami, a miejsce całej części na stronie w zakładce „Sekcje strony”.
           </p>
         </div>
         <SectionFormDialog
@@ -98,10 +98,11 @@ export default async function EventContentPage({
           strona: (
             <>
               <SectionIntro>
-                Na stronie wydarzenia te sekcje stoją po partnerach (albo po agendzie, gdy nie ma partnerów), przed
-                rejestracją. Kolejność zmienisz, przeciągając wiersze.
+                Tak wygląda strona wydarzenia od góry do dołu (pod nagłówkiem z nazwą i datą). Przeciągnij wiersze, żeby
+                zmienić kolejność. Bloki stałe wypełniasz w ich zakładkach i możesz je ukryć; blok jest też pomijany,
+                dopóki nie ma w nim treści.
               </SectionIntro>
-              <EventSectionsBuilder eventId={eventId} initialSections={eventSections} />
+              <EventSectionsBuilder eventId={eventId} initialSections={eventSections} canArrange={pageBuilderGate.ok} />
             </>
           ),
         }}

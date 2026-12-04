@@ -183,7 +183,7 @@ Zasady:
 
 Panel wydarzenia w Eventro (menu po lewej):
 - Wydarzenie: Pulpit (liczby, sprawy do decyzji, checklista startowa, skróty), Ustawienia (zakładki: Ogólne — nazwa, daty, miejsce, publikacja, rejestracja i akceptacja zgłoszeń; Branding — logo, kolor, baner; Domena — własna domena wydarzenia; Identyfikatory; Strefa niebezpieczna — usunięcie wydarzenia), Raport (podsumowanie po wydarzeniu), Edycje (kolejna edycja jako kopia wydarzenia).
-- Przygotowanie: Treść (sekcje opisu i sekcje strony wydarzenia), Prelegenci, Agenda (sesje, sale, ścieżki), Bilety (typy biletów, kody rabatowe, zamówienia).
+- Przygotowanie: Treść (baner, sekcje opisu; zakładka Sekcje strony — kolejność i widoczność bloków strony, sekcje: tekst ze zdjęciem, wideo, odliczanie, liczby, opinie, logotypy, miejsca, FAQ, dojazd, noclegi, galeria, wezwanie do działania), Prelegenci, Agenda (sesje, sale, ścieżki), Bilety (typy biletów, kody rabatowe, zamówienia).
 - Ludzie i partnerzy: Uczestnicy (lista, akceptacja zgłoszeń, import gości z pliku), Partnerzy (wizytówki, materiały, stoiska, dostęp partnera do jego panelu).
 - Dzień eventu: Recepcja (skanowanie biletów QR), Wejścia (strefy z kontrolą wejścia), Posiłki, Prowadzący (linki dla prowadzących, komunikaty do ogłoszenia, scenariusz), Q&A i ankiety (ankiety, pytania z sali, oceny sesji), Komunikaty (wiadomości do uczestników), Galeria (zdjęcia, dostęp dla fotografa).
 - Zaangażowanie: Questy, Nagrody i Loteria (gdy włączona grywalizacja), Business Mixer (networking z dopasowaniem).

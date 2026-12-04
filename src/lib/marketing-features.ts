@@ -135,7 +135,7 @@ export const MODULES: MarketingModule[] = [
     points: [
       { text: "Kolor akcentu i logo na stronie, w mailach i na identyfikatorach" },
       { text: "Agenda, prelegenci i partnerzy aktualizowani z panelu" },
-      { text: "Sekcje treści: opis, najważniejsze punkty, FAQ, dojazd i nocleg", feature: "page_builder" },
+      { text: "Własny układ strony: kolejność bloków, wideo, odliczanie, opinie, logotypy i inne sekcje", feature: "page_builder" },
       { text: "Własny adres w domenie Eventro, np. nazwa.eventro.pl", feature: "subdomains" },
     ],
     feature: null,

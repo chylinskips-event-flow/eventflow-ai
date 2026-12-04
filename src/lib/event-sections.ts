@@ -7,7 +7,14 @@ export type SectionType =
   | "dojazd"
   | "nocleg"
   | "galeria"
-  | "highlights";
+  | "highlights"
+  | "tekst_zdjecie"
+  | "wideo"
+  | "odliczanie"
+  | "liczby"
+  | "opinie"
+  | "logotypy"
+  | "miejsca";
 
 export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   opis: "Opis",
@@ -17,17 +24,58 @@ export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   nocleg: "Noclegi",
   galeria: "Galeria",
   highlights: "Dlaczego warto",
+  tekst_zdjecie: "Tekst ze zdjęciem",
+  wideo: "Wideo",
+  odliczanie: "Odliczanie",
+  liczby: "Liczby",
+  opinie: "Opinie",
+  logotypy: "Logotypy",
+  miejsca: "Miejsca",
+};
+
+/** Krótki opis rodzaju sekcji w menu „Dodaj sekcję”. */
+export const SECTION_TYPE_HINTS: Record<SectionType, string> = {
+  opis: "Blok tekstu z nagłówkiem",
+  faq: "Pytania i odpowiedzi",
+  cta: "Nagłówek z przyciskiem",
+  dojazd: "Adres i link do trasy",
+  nocleg: "Polecane hotele",
+  galeria: "Siatka zdjęć",
+  highlights: "Punkty z ikonami",
+  tekst_zdjecie: "Tekst obok zdjęcia, po lewej albo prawej",
+  wideo: "Film z YouTube albo Vimeo",
+  odliczanie: "Dni i godziny do startu wydarzenia",
+  liczby: "Np. 300 uczestników, 20 prelegentów",
+  opinie: "Cytaty z poprzednich edycji",
+  logotypy: "Logo z podpisem i linkiem",
+  miejsca: "Kilka adresów z linkami do mapy",
 };
 
 export const ALL_SECTION_TYPES: SectionType[] = [
   "opis",
+  "tekst_zdjecie",
+  "highlights",
+  "liczby",
+  "wideo",
+  "odliczanie",
+  "opinie",
   "faq",
   "cta",
-  "dojazd",
-  "nocleg",
   "galeria",
-  "highlights",
+  "logotypy",
+  "dojazd",
+  "miejsca",
+  "nocleg",
 ];
+
+/** Sekcje ze zdjęciami w content.images (pliki w buckecie event-sections pod {eventId}/{sectionId}/). */
+export const IMAGE_SECTION_TYPES = ["galeria", "logotypy", "tekst_zdjecie"] as const satisfies readonly SectionType[];
+export type ImageSectionType = (typeof IMAGE_SECTION_TYPES)[number];
+export function isImageSectionType(type: string): type is ImageSectionType {
+  return (IMAGE_SECTION_TYPES as readonly string[]).includes(type);
+}
+/** Ile zdjęć mieści sekcja danego rodzaju (tekst ze zdjęciem: jedno, nowe zastępuje stare). */
+export const IMAGE_LIMITS: Record<ImageSectionType, number> = { galeria: 60, logotypy: 40, tekst_zdjecie: 1 };
 
 export interface OpisContent {
   heading?: string;
@@ -72,6 +120,8 @@ export interface NoclegContent {
 export interface GaleriaImage {
   storage_path: string;
   alt?: string;
+  /** Tylko logotypy: link po kliknięciu w logo. */
+  url?: string;
 }
 export interface GaleriaContent {
   heading?: string;
@@ -139,10 +189,63 @@ export interface HighlightsContent {
   items: HighlightItem[];
 }
 
+export interface TekstZdjecieContent {
+  heading?: string;
+  body: string;
+  images: GaleriaImage[];
+  image_side?: "left" | "right";
+}
+export interface WideoContent {
+  heading?: string;
+  url: string;
+  caption?: string;
+}
+export interface OdliczanieContent {
+  heading?: string;
+  text?: string;
+}
+export interface LiczbaItem {
+  value: string;
+  label: string;
+}
+export interface LiczbyContent {
+  heading?: string;
+  items: LiczbaItem[];
+}
+export interface OpiniaItem {
+  quote: string;
+  author: string;
+  role?: string;
+}
+export interface OpinieContent {
+  heading?: string;
+  items: OpiniaItem[];
+}
+export interface LogotypyContent {
+  heading?: string;
+  images: GaleriaImage[];
+}
+export interface MiejsceItem {
+  name: string;
+  address: string;
+  note?: string;
+  url?: string;
+}
+export interface MiejscaContent {
+  heading?: string;
+  items: MiejsceItem[];
+}
+
+/**
+ * Bloki stałe strony (treść z innych zakładek panelu). Zapisane w event_sections jako wiersze
+ * z pustą treścią — tylko po to, by stały w tej samej kolejności co sekcje. Patrz event-page-layout.
+ */
+export type BuiltinBlockType = "blok_opis" | "blok_prelegenci" | "blok_agenda" | "blok_partnerzy" | "blok_rejestracja";
+
 export interface EventSection {
   id: string;
   event_id: string;
-  type: SectionType;
+  type: SectionType | BuiltinBlockType;
   position: number;
   enabled: boolean;
   content: Record<string, unknown>;
@@ -235,7 +338,89 @@ export function validateSectionContent(
       }
       return null;
     }
+    case "tekst_zdjecie": {
+      if (typeof c.body !== "string" || !c.body.trim()) return "Pole Treść jest wymagane.";
+      if (c.image_side !== undefined && c.image_side !== "left" && c.image_side !== "right")
+        return "Nieprawidłowe położenie zdjęcia.";
+      return null;
+    }
+    case "wideo": {
+      if (typeof c.url !== "string" || !parseVideoUrl(c.url))
+        return "Wklej link do filmu z YouTube albo Vimeo (np. https://www.youtube.com/watch?v=…).";
+      return null;
+    }
+    case "odliczanie":
+      return null;
+    case "liczby": {
+      if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedną liczbę.";
+      if (c.items.length > 8) return "Maksymalnie 8 liczb.";
+      for (const item of c.items as unknown[]) {
+        const it = (item ?? {}) as Record<string, unknown>;
+        if (typeof it.value !== "string" || !it.value.trim()) return "Każda pozycja musi mieć liczbę.";
+        if (typeof it.label !== "string" || !it.label.trim()) return "Każda pozycja musi mieć podpis.";
+      }
+      return null;
+    }
+    case "opinie": {
+      if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedną opinię.";
+      for (const item of c.items as unknown[]) {
+        const it = (item ?? {}) as Record<string, unknown>;
+        if (typeof it.quote !== "string" || !it.quote.trim()) return "Każda opinia musi mieć treść.";
+        if (typeof it.author !== "string" || !it.author.trim()) return "Każda opinia musi mieć autora.";
+      }
+      return null;
+    }
+    case "logotypy": {
+      if (!Array.isArray(c.images)) return "Lista logotypów jest wymagana.";
+      for (const img of c.images as unknown[]) {
+        const it = (img ?? {}) as Record<string, unknown>;
+        if (it.url && !isValidActionUrl(it.url as string)) return "Link przy logo musi być poprawnym adresem (http/https).";
+      }
+      return null;
+    }
+    case "miejsca": {
+      if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedno miejsce.";
+      for (const item of c.items as unknown[]) {
+        const it = (item ?? {}) as Record<string, unknown>;
+        if (typeof it.name !== "string" || !it.name.trim()) return "Każde miejsce musi mieć nazwę.";
+        if (typeof it.address !== "string" || !it.address.trim()) return "Każde miejsce musi mieć adres.";
+        if (it.url && !isValidActionUrl(it.url as string)) return "Link przy miejscu musi być poprawnym adresem (http/https).";
+      }
+      return null;
+    }
   }
+}
+
+/**
+ * Link do filmu → adres osadzenia. YouTube w trybie bez ciasteczek (youtube-nocookie),
+ * Vimeo z dnt=1. Inne serwisy: null.
+ */
+export function parseVideoUrl(raw: string): { provider: "youtube" | "vimeo"; embedUrl: string } | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const host = u.hostname.replace(/^www\./, "").replace(/^m\./, "");
+  const yt = /^[A-Za-z0-9_-]{11}$/;
+  let id: string | null = null;
+  if (host === "youtu.be") id = u.pathname.slice(1).split("/")[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (u.pathname === "/watch") id = u.searchParams.get("v");
+    else {
+      const m = /^\/(embed|shorts|live)\/([^/]+)/.exec(u.pathname);
+      id = m ? m[2] : null;
+    }
+  }
+  if (id !== null) return yt.test(id) ? { provider: "youtube", embedUrl: `https://www.youtube-nocookie.com/embed/${id}` } : null;
+
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const m = /^\/(?:video\/)?(\d{5,12})(?:\/|$)/.exec(u.pathname);
+    if (m) return { provider: "vimeo", embedUrl: `https://player.vimeo.com/video/${m[1]}?dnt=1` };
+  }
+  return null;
 }
 
 // ---- Default content per type ------------------------------------------
@@ -255,6 +440,20 @@ export function defaultContent(type: SectionType): Record<string, unknown> {
     case "galeria":
       return { heading: "", images: [] };
     case "highlights":
+      return { heading: "", items: [] };
+    case "tekst_zdjecie":
+      return { heading: "", body: "", images: [], image_side: "right" };
+    case "wideo":
+      return { heading: "", url: "", caption: "" };
+    case "odliczanie":
+      return { heading: "Do startu zostało", text: "" };
+    case "liczby":
+      return { heading: "", items: [] };
+    case "opinie":
+      return { heading: "", items: [] };
+    case "logotypy":
+      return { heading: "", images: [] };
+    case "miejsca":
       return { heading: "", items: [] };
   }
 }

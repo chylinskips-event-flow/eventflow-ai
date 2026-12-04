@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useRef } from "react";
+import { cloneElement, isValidElement, useId, useState, useTransition, useRef } from "react";
 import { Plus, Trash2, Upload, X } from "lucide-react";
 import {
   Dialog,
@@ -13,8 +13,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { EventSection, FaqItem, NoclegItem, HighlightItem, HighlightIcon } from "@/lib/event-sections";
-import { HIGHLIGHT_ICONS, HIGHLIGHT_ICON_LABELS } from "@/lib/event-sections";
+import type {
+  EventSection,
+  FaqItem,
+  NoclegItem,
+  HighlightItem,
+  HighlightIcon,
+  GaleriaImage,
+  LiczbaItem,
+  OpiniaItem,
+  MiejsceItem,
+} from "@/lib/event-sections";
+import { HIGHLIGHT_ICONS, HIGHLIGHT_ICON_LABELS, SECTION_TYPE_LABELS, parseVideoUrl } from "@/lib/event-sections";
 import {
   updateEventSectionContent,
   uploadGaleriaImage,
@@ -33,7 +43,10 @@ export function EventSectionForm({ eventId, section, open, onClose }: Props) {
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Edytuj sekcję</DialogTitle>
+          <DialogTitle>
+            Edytuj sekcję
+            {section.type in SECTION_TYPE_LABELS && `: ${SECTION_TYPE_LABELS[section.type as keyof typeof SECTION_TYPE_LABELS]}`}
+          </DialogTitle>
         </DialogHeader>
         <SectionFormBody
           eventId={eventId}
@@ -56,6 +69,13 @@ function SectionFormBody({ eventId, section, onClose }: Omit<Props, "open">) {
   if (type === "nocleg") return <NoclegForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "galeria") return <GaleriaForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "highlights") return <HighlightsForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "tekst_zdjecie") return <TekstZdjecieForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "wideo") return <WideoForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "odliczanie") return <OdliczanieForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "liczby") return <LiczbyForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "opinie") return <OpinieForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "logotypy") return <LogotypyForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "miejsca") return <MiejscaForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   return null;
 }
 
@@ -71,11 +91,13 @@ function SaveFooter({ onClose, pending, error }: { onClose: () => void; pending:
   );
 }
 
+/** Etykieta powiązana z polem (id nadawane polu), żeby czytniki ekranu i testy je znajdowały. */
 function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
+  const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
-      <Label>{label}</Label>
-      {children}
+      <Label htmlFor={id}>{label}</Label>
+      {isValidElement<{ id?: string }>(children) ? cloneElement(children, { id }) : children}
     </div>
   );
 }
@@ -462,6 +484,447 @@ function HighlightsForm({ eventId, section, content, onClose }: { eventId: strin
         ))}
         <Button type="button" variant="outline" size="sm" onClick={addItem} className="w-fit">
           <Plus className="size-4 mr-1" /> Dodaj punkt
+        </Button>
+      </div>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Wspólne: zdjęcia sekcji (wgrywanie, usuwanie) -----------------------
+
+type FormProps = { eventId: string; section: EventSection; content: Record<string, unknown>; onClose: () => void };
+type LocalImage = GaleriaImage & { _publicUrl?: string };
+
+function imageUrl(img: LocalImage): string {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  return img._publicUrl ?? `${supabaseUrl}/storage/v1/object/public/event-sections/${img.storage_path}`;
+}
+
+function useSectionImages(eventId: string, sectionId: string, initial: unknown, single: boolean) {
+  const [images, setImages] = useState<LocalImage[]>(Array.isArray(initial) ? (initial as LocalImage[]) : []);
+  const [uploading, setUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [removing, startRemove] = useTransition();
+
+  async function upload(file: File) {
+    setImageError(null);
+    setUploading(true);
+    const fd = new FormData();
+    fd.set("image", file);
+    try {
+      const result = await uploadGaleriaImage(eventId, sectionId, fd);
+      if (!result.ok || !result.storage_path) setImageError(result.error ?? "Nie udało się wgrać zdjęcia.");
+      else {
+        const added: LocalImage = { storage_path: result.storage_path, alt: "", _publicUrl: result.public_url };
+        setImages((prev) => (single ? [{ ...added, alt: prev[0]?.alt ?? "" }] : [...prev, added]));
+      }
+    } catch {
+      setImageError("Nie udało się wgrać zdjęcia. Spróbuj ponownie lub wybierz inny plik.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function remove(storagePath: string) {
+    setImageError(null);
+    startRemove(async () => {
+      const result = await removeGaleriaImage(eventId, sectionId, storagePath);
+      if (!result.ok) { setImageError(result.error ?? "Nie udało się usunąć zdjęcia."); return; }
+      setImages((prev) => prev.filter((img) => img.storage_path !== storagePath));
+    });
+  }
+
+  return { images, setImages, upload, remove, uploading, removing, imageError };
+}
+
+function UploadButton({ label, uploading, onFile }: { label: string; uploading: boolean; onFile: (f: File) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => ref.current?.click()} disabled={uploading} className="w-fit">
+        <Upload className="size-4 mr-1" />{uploading ? "Wgrywam…" : label}
+      </Button>
+      <input
+        ref={ref}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        aria-label={label}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onFile(f);
+          e.target.value = "";
+        }}
+      />
+    </>
+  );
+}
+
+const withoutLocal = (images: LocalImage[]) =>
+  images.map(({ storage_path, alt, url }) => ({ storage_path, ...(alt ? { alt } : {}), ...(url ? { url } : {}) }));
+
+// ---- Tekst ze zdjęciem ---------------------------------------------------
+
+function TekstZdjecieForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [body, setBody] = useState((content.body as string) ?? "");
+  const [side, setSide] = useState<"left" | "right">(content.image_side === "left" ? "left" : "right");
+  const img = useSectionImages(eventId, section.id, content.images, true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const current = img.images[0];
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined, body, image_side: side, images: withoutLocal(img.images),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Dla kogo jest konferencja" />
+      </FieldRow>
+      <FieldRow label="Treść (Markdown)">
+        <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={6} required />
+      </FieldRow>
+      <div className="flex flex-col gap-2">
+        <Label>Zdjęcie</Label>
+        {current ? (
+          <div className="flex items-start gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageUrl(current)} alt="" className="h-24 w-36 rounded-lg object-cover" />
+            <div className="flex flex-col gap-2">
+              <UploadButton label="Zmień zdjęcie" uploading={img.uploading} onFile={img.upload} />
+              <Button type="button" variant="ghost" size="sm" className="w-fit text-destructive" onClick={() => img.remove(current.storage_path)} disabled={img.removing}>
+                Usuń zdjęcie
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <UploadButton label="Dodaj zdjęcie" uploading={img.uploading} onFile={img.upload} />
+        )}
+        {current && (
+          <Input
+            aria-label="Opis zdjęcia"
+            value={current.alt ?? ""}
+            onChange={(e) => img.setImages([{ ...current, alt: e.target.value }])}
+            placeholder="Opis zdjęcia dla czytników ekranu (opcjonalnie)"
+          />
+        )}
+        {img.imageError && <p role="alert" className="text-xs text-destructive">{img.imageError}</p>}
+      </div>
+      <FieldRow label="Zdjęcie na komputerze">
+        <select
+          value={side}
+          onChange={(e) => setSide(e.target.value === "left" ? "left" : "right")}
+          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
+        >
+          <option value="right">po prawej stronie tekstu</option>
+          <option value="left">po lewej stronie tekstu</option>
+        </select>
+      </FieldRow>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Wideo ---------------------------------------------------------------
+
+function WideoForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [url, setUrl] = useState((content.url as string) ?? "");
+  const [caption, setCaption] = useState((content.caption as string) ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const parsed = url.trim() ? parseVideoUrl(url) : null;
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined, url: url.trim(), caption: caption || undefined,
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Tak było rok temu" />
+      </FieldRow>
+      <FieldRow label="Link do filmu (YouTube albo Vimeo)">
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" required />
+      </FieldRow>
+      {url.trim() && (
+        <p className={`text-xs ${parsed ? "text-muted-foreground" : "text-destructive"}`}>
+          {parsed
+            ? `Rozpoznano film z ${parsed.provider === "youtube" ? "YouTube (odtwarzacz bez ciasteczek śledzących)" : "Vimeo"}.`
+            : "Nie rozpoznaję tego linku. Skopiuj adres filmu z YouTube albo Vimeo."}
+        </p>
+      )}
+      <FieldRow label="Podpis pod filmem (opcjonalnie)">
+        <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
+      </FieldRow>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Odliczanie ----------------------------------------------------------
+
+function OdliczanieForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [text, setText] = useState((content.text as string) ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, { heading: heading || undefined, text: text || undefined });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">
+        Odliczanie do początku wydarzenia (data z Ustawień). W trakcie wydarzenia pokazuje „Trwa teraz”, a po jego
+        końcu znika ze strony.
+      </p>
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Do startu zostało" />
+      </FieldRow>
+      <FieldRow label="Tekst pod odliczaniem (opcjonalnie)">
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="np. Nie zwlekaj z rejestracją" />
+      </FieldRow>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Liczby --------------------------------------------------------------
+
+function LiczbyForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [items, setItems] = useState<LiczbaItem[]>(
+    Array.isArray(content.items) && content.items.length ? (content.items as LiczbaItem[]) : [{ value: "", label: "" }],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const update = (i: number, field: keyof LiczbaItem, value: string) =>
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined,
+        items: items.map((i) => ({ value: i.value.trim(), label: i.label.trim() })),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Wydarzenie w liczbach" />
+      </FieldRow>
+      <div className="flex flex-col gap-2">
+        {items.map((item, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input aria-label={`Liczba ${i + 1}`} value={item.value} onChange={(e) => update(i, "value", e.target.value)} placeholder="300+" className="w-28" required />
+            <Input aria-label={`Podpis ${i + 1}`} value={item.label} onChange={(e) => update(i, "label", e.target.value)} placeholder="uczestników" className="flex-1" required />
+            <Button type="button" variant="ghost" size="sm" aria-label={`Usuń pozycję ${i + 1}`} onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        ))}
+        {items.length < 8 && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setItems((p) => [...p, { value: "", label: "" }])} className="w-fit">
+            <Plus className="size-4 mr-1" /> Dodaj liczbę
+          </Button>
+        )}
+      </div>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Opinie --------------------------------------------------------------
+
+function OpinieForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [items, setItems] = useState<OpiniaItem[]>(
+    Array.isArray(content.items) && content.items.length ? (content.items as OpiniaItem[]) : [{ quote: "", author: "", role: "" }],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const update = (i: number, field: keyof OpiniaItem, value: string) =>
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined,
+        items: items.map(({ quote, author, role }) => ({ quote: quote.trim(), author: author.trim(), ...(role?.trim() ? { role: role.trim() } : {}) })),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Co mówią uczestnicy" />
+      </FieldRow>
+      <div className="flex flex-col gap-3">
+        {items.map((item, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">Opinia {i + 1}</span>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Usuń opinię ${i + 1}`} onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
+            <Textarea aria-label={`Treść opinii ${i + 1}`} value={item.quote} onChange={(e) => update(i, "quote", e.target.value)} rows={3} placeholder="Treść opinii" required />
+            <div className="flex gap-2">
+              <Input aria-label={`Autor opinii ${i + 1}`} value={item.author} onChange={(e) => update(i, "author", e.target.value)} placeholder="Imię i nazwisko" className="flex-1" required />
+              <Input aria-label={`Rola autora ${i + 1}`} value={item.role ?? ""} onChange={(e) => update(i, "role", e.target.value)} placeholder="Stanowisko, firma (opcjonalnie)" className="flex-1" />
+            </div>
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={() => setItems((p) => [...p, { quote: "", author: "", role: "" }])} className="w-fit">
+          <Plus className="size-4 mr-1" /> Dodaj opinię
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Publikuj opinie tylko za zgodą ich autorów.</p>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Logotypy ------------------------------------------------------------
+
+function LogotypyForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const img = useSectionImages(eventId, section.id, content.images, false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const update = (path: string, field: "alt" | "url", value: string) =>
+    img.setImages((prev) => prev.map((it) => (it.storage_path === path ? { ...it, [field]: value } : it)));
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined, images: withoutLocal(img.images),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Patroni medialni" />
+      </FieldRow>
+      <div className="flex flex-col gap-3">
+        {img.images.map((logo, i) => (
+          <div key={logo.storage_path} className="flex items-start gap-3 rounded-lg border p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={imageUrl(logo)} alt="" className="h-14 w-20 shrink-0 rounded bg-white object-contain p-1" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Input aria-label={`Nazwa logo ${i + 1}`} value={logo.alt ?? ""} onChange={(e) => update(logo.storage_path, "alt", e.target.value)} placeholder="Nazwa (podpis pod logo)" />
+              <Input aria-label={`Link logo ${i + 1}`} value={logo.url ?? ""} onChange={(e) => update(logo.storage_path, "url", e.target.value)} placeholder="https://… (opcjonalnie)" />
+            </div>
+            <Button type="button" variant="ghost" size="sm" aria-label={`Usuń logo ${i + 1}`} onClick={() => img.remove(logo.storage_path)} disabled={img.removing}>
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        ))}
+        <UploadButton label="Dodaj logo" uploading={img.uploading} onFile={img.upload} />
+        {img.imageError && <p role="alert" className="text-xs text-destructive">{img.imageError}</p>}
+        <p className="text-xs text-muted-foreground">Najlepiej PNG z przezroczystym tłem. Partnerzy z panelu „Partnerzy” mają osobny blok.</p>
+      </div>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Miejsca -------------------------------------------------------------
+
+function MiejscaForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [items, setItems] = useState<MiejsceItem[]>(
+    Array.isArray(content.items) && content.items.length ? (content.items as MiejsceItem[]) : [{ name: "", address: "", note: "", url: "" }],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const update = (i: number, field: keyof MiejsceItem, value: string) =>
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined,
+        items: items.map(({ name, address, note, url }) => ({
+          name: name.trim(), address: address.trim(),
+          ...(note?.trim() ? { note: note.trim() } : {}), ...(url?.trim() ? { url: url.trim() } : {}),
+        })),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="np. Gdzie się spotykamy" />
+      </FieldRow>
+      <div className="flex flex-col gap-3">
+        {items.map((item, i) => (
+          <div key={i} className="flex flex-col gap-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-muted-foreground">Miejsce {i + 1}</span>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Usuń miejsce ${i + 1}`} onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
+            <Input aria-label={`Nazwa miejsca ${i + 1}`} value={item.name} onChange={(e) => update(i, "name", e.target.value)} placeholder="np. Konferencja — EC1" required />
+            <Input aria-label={`Adres miejsca ${i + 1}`} value={item.address} onChange={(e) => update(i, "address", e.target.value)} placeholder="ul. Targowa 1/3, Łódź" required />
+            <div className="flex gap-2">
+              <Input aria-label={`Opis miejsca ${i + 1}`} value={item.note ?? ""} onChange={(e) => update(i, "note", e.target.value)} placeholder="np. dzień 1, 9:00–17:00" className="flex-1" />
+              <Input aria-label={`Link do mapy ${i + 1}`} value={item.url ?? ""} onChange={(e) => update(i, "url", e.target.value)} placeholder="Link do mapy (opcjonalnie)" className="flex-1" />
+            </div>
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={() => setItems((p) => [...p, { name: "", address: "", note: "", url: "" }])} className="w-fit">
+          <Plus className="size-4 mr-1" /> Dodaj miejsce
         </Button>
       </div>
       <SaveFooter onClose={onClose} pending={pending} error={error} />

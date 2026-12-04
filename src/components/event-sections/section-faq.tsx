@@ -30,7 +30,7 @@ export async function SectionFaq({ content }: { content: FaqContent }) {
               </svg>
             </summary>
             <div
-              className="px-5 pb-4 pt-1 text-muted-foreground prose prose-sm prose-neutral dark:prose-invert max-w-none"
+              className="event-markdown px-5 pb-4 pt-1 text-muted-foreground prose prose-sm prose-neutral dark:prose-invert max-w-none"
               dangerouslySetInnerHTML={{ __html: item.aHtml }}
             />
           </details>
