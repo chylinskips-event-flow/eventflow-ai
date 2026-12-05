@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyList, FormCard, SectionIntro } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/datetime-picker";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -609,7 +610,7 @@ export function GalleryLinksPanel({ eventId, links }: { eventId: string; links: 
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="gl-expires">Ważny do (opcjonalnie)</Label>
-            <Input id="gl-expires" name="expires_at" type="datetime-local" />
+            <DateTimeField id="gl-expires" name="expires_at" placeholder="Bez terminu" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="gl-max">Limit zdjęć (opcjonalnie)</Label>

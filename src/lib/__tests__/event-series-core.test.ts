@@ -68,3 +68,21 @@ describe("sortEditions", () => {
     ]);
   });
 });
+
+describe("matchShiftedSessions — wyłączone pytania w nowej edycji", () => {
+  it("dopasowuje po tytule i przesuniętym początku, pomija inne i sesje bez daty źródła", async () => {
+    const { matchShiftedSessions } = await import("../event-series-core");
+    const week = 7 * 24 * 3600_000;
+    const source = [
+      { title: "Przerwa", starts_at: "2026-05-10T10:00:00Z" },
+      { title: "Lunch", starts_at: null },
+    ];
+    const copies = [
+      { id: "a", title: "Przerwa", starts_at: "2026-05-17T10:00:00Z" },
+      { id: "b", title: "Przerwa", starts_at: "2026-05-17T11:00:00Z" },
+      { id: "c", title: "Panel", starts_at: "2026-05-17T10:00:00Z" },
+      { id: "d", title: "Lunch", starts_at: null },
+    ];
+    expect(matchShiftedSessions(source, copies, week)).toEqual(["a", "d"]);
+  });
+});

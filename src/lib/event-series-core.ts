@@ -85,3 +85,21 @@ export function sortEditions(rows: EditionRow[]): (EditionRow & { rate: number |
     .sort((a, b) => (b.starts_at ?? "").localeCompare(a.starts_at ?? ""))
     .map((r) => ({ ...r, rate: r.attendees > 0 ? Math.round((r.checkedIn / r.attendees) * 100) : null }));
 }
+
+/**
+ * Sesje nowej edycji odpowiadające sesjom źródła: ten sam tytuł i początek przesunięty o różnicę
+ * początków wydarzeń (tak kopiuje je clone_event_edition). Zwraca id sesji w nowej edycji.
+ */
+export function matchShiftedSessions(
+  source: { title: string; starts_at: string | null }[],
+  copies: { id: string; title: string; starts_at: string | null }[],
+  offsetMs: number,
+): string[] {
+  const key = (title: string, ms: number | null) => `${title}\u0000${ms ?? "brak"}`;
+  const wanted = new Set(
+    source.map((s) => key(s.title, s.starts_at ? new Date(s.starts_at).getTime() + offsetMs : null)),
+  );
+  return copies
+    .filter((c) => wanted.has(key(c.title, c.starts_at ? new Date(c.starts_at).getTime() : null)))
+    .map((c) => c.id);
+}

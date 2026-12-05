@@ -57,3 +57,53 @@ export const BADGE_AVATAR_LABELS: Record<BadgeAvatar, string> = {
 export function parseBadgeAvatar(raw: unknown): BadgeAvatar {
   return raw === "zdjecie" || raw === "brak" ? raw : "zdjecie_lub_inicjaly";
 }
+
+export type AttendeeProfile = {
+  company: string | null;
+  job_title: string | null;
+  industry: string | null;
+  interests: string[] | null;
+  goal: string | null;
+};
+
+const clean = (v: unknown, max = 200): string | null =>
+  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null;
+
+/** Pola profilu z formularza (rejestracja, zakup biletu). */
+export function profileFromForm(form: FormData): AttendeeProfile {
+  const interests = form
+    .getAll("interests")
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim().slice(0, 100))
+    .slice(0, 30);
+  return {
+    company: clean(form.get("company")),
+    job_title: clean(form.get("job_title")),
+    industry: clean(form.get("industry")),
+    interests: interests.length ? interests : null,
+    goal: clean(form.get("goal"), 60),
+  };
+}
+
+/** Profil zapisany na zamówieniu (orders.buyer_profile, dowolny JSON) → bezpieczne pola uczestnika. */
+export function profileFromStored(raw: unknown): AttendeeProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const interests = Array.isArray(r.interests)
+    ? r.interests.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim().slice(0, 100)).slice(0, 30)
+    : [];
+  const profile: AttendeeProfile = {
+    company: clean(r.company),
+    job_title: clean(r.job_title),
+    industry: clean(r.industry),
+    interests: interests.length ? interests : null,
+    goal: clean(r.goal, 60),
+  };
+  return Object.values(profile).some((v) => v !== null) ? profile : null;
+}
+
+/** Tylko niepuste pola profilu — do zapisu bez nadpisywania istniejących danych pustymi. */
+export function nonEmptyProfile(p: AttendeeProfile | null): Partial<AttendeeProfile> {
+  if (!p) return {};
+  return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null)) as Partial<AttendeeProfile>;
+}

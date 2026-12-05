@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/datetime-picker";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -99,11 +100,11 @@ export function CreateDiscountCodeButton({ eventId }: { eventId: string }) {
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="dc-from">Ważny od</Label>
-              <Input id="dc-from" name="valid_from" type="datetime-local" />
+              <DateTimeField id="dc-from" name="valid_from" placeholder="Od razu" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="dc-until">Ważny do</Label>
-              <Input id="dc-until" name="valid_until" type="datetime-local" />
+              <DateTimeField id="dc-until" name="valid_until" placeholder="Bez końca" />
             </div>
           </div>
 

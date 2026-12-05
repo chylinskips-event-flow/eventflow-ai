@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
-import { admin, appMails, loginWithMagicLink, state, waitForAppMail } from "../helpers";
+import { admin, appMails, loginWithMagicLink, pickDateTime, state, waitForAppMail } from "../helpers";
 
 // Poprawki błędów średniej wagi widoczne dla użytkownika:
 // rabat 100% bez bramki płatności i limit użyć kodu, bilet darmowy przy zatwierdzaniu zgłoszeń
@@ -108,8 +108,9 @@ function panelDate(d: Date): string {
   return d.toLocaleString("pl-PL", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Do pełnych 5 minut — kalendarz w panelu ma minuty co 5. */
 function minuteFloor(ms: number) {
-  return new Date(Math.floor(ms / 60_000) * 60_000);
+  return new Date(Math.floor(ms / 300_000) * 300_000);
 }
 
 /** Uczestnik w czystej przeglądarce — sesja z linku wejściowego. */
@@ -274,8 +275,8 @@ test.describe("zalogowany organizator", () => {
       const dialog = page.getByRole("dialog");
       await dialog.locator("#ct-name").fill(name);
       await dialog.locator("#ct-price").fill("0");
-      if (start) await dialog.locator("#ct-start").fill(warsawLocal(start));
-      if (end) await dialog.locator("#ct-end").fill(warsawLocal(end));
+      if (start) await pickDateTime(page, "ct-start", warsawLocal(start));
+      if (end) await pickDateTime(page, "ct-end", warsawLocal(end));
       await dialog.getByRole("button", { name: "Dodaj typ biletu" }).click();
       await expect(dialog.getByText("Typ biletu dodany.")).toBeVisible();
       await page.keyboard.press("Escape");
@@ -299,8 +300,8 @@ test.describe("zalogowany organizator", () => {
     await expect(page.locator("tr", { hasText: CLOSED }).getByText(`do ${panelDate(endedAt)}`)).toBeVisible();
     await openRow.locator("button:has(svg.lucide-pencil)").click();
     const edit = page.getByRole("dialog");
-    await expect(edit.locator("#et-start")).toHaveValue(warsawLocal(startedAt));
-    await expect(edit.locator("#et-end")).toHaveValue(warsawLocal(until));
+    await expect(edit.locator('input[name="sales_start"]')).toHaveValue(warsawLocal(startedAt));
+    await expect(edit.locator('input[name="sales_end"]')).toHaveValue(warsawLocal(until));
     await page.keyboard.press("Escape");
 
     // Egzekwowanie: otwarte okno → formularz; zakończone 40 min temu → bilet niedostępny.
