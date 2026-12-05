@@ -89,12 +89,8 @@ export function DateTimePicker({
 
   // Minuty spoza kroku 5 (np. 23 ze starych danych) zostają jako dodatkowa
   // opcja, dopóki są wybrane — nie znikają ani nie są cicho zaokrąglane.
-  const minuteOptions = React.useMemo(() => {
-    if (!minutePart || MINUTE_OPTIONS.includes(minutePart)) {
-      return MINUTE_OPTIONS;
-    }
-    return [...MINUTE_OPTIONS, minutePart].sort();
-  }, [minutePart]);
+  const minuteOptions =
+    !minutePart || MINUTE_OPTIONS.includes(minutePart) ? MINUTE_OPTIONS : [...MINUTE_OPTIONS, minutePart].sort();
 
   const initialView = datePart || todayDateStr();
   const [iy, im] = initialView.split("-").map(Number);

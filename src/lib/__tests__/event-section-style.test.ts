@@ -43,3 +43,12 @@ describe("opis i kotwica", () => {
     expect(sectionAnchor("1a3c97b0-b626-4521")).toBe("s-1a3c97b0");
   });
 });
+
+describe("isDefaultSectionStyle", () => {
+  it("sama nazwa w menu nie zmienia wyglądu bloku", async () => {
+    const { isDefaultSectionStyle } = await import("../event-section-style");
+    expect(isDefaultSectionStyle(parseSectionStyle({ menu_label: "Zapisy" }))).toBe(true);
+    expect(isDefaultSectionStyle(parseSectionStyle({ background: "szare" }))).toBe(false);
+    expect(isDefaultSectionStyle(parseSectionStyle({ width: "szeroka" }))).toBe(false);
+  });
+});

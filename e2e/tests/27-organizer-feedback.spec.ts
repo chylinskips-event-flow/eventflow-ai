@@ -99,6 +99,33 @@ test.describe("organizator", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
+  test("przewodnik strony Bilety: przycisk „Jak to działa?”, kroki przy zakładkach", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/tickets`);
+    await page.getByRole("button", { name: "Jak to działa?" }).click();
+    await expect(page.getByRole("dialog", { name: "Typy biletów" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Dalej" }).click();
+    await expect(page.getByRole("dialog", { name: "Dodaj typ biletu" })).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Dalej" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Dalej" }).click();
+    await expect(page.getByRole("dialog", { name: "Zamówienia" })).toContainText("Krok 4 z 4");
+    await page.getByRole("dialog").getByRole("button", { name: "Gotowe" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("przewodnik Recepcji startuje sam po przewodniku po panelu (raz)", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+      window.localStorage.setItem("eventro:tour-done", "1");
+    });
+    await page.goto(`/admin/events/${event.id}/reception`);
+    await expect(page.getByRole("dialog", { name: "Skanuj QR" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: "Recepcja" })).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(page.getByRole("dialog", { name: "Skanuj QR" })).toHaveCount(0);
+  });
+
   test("nowe nazwy w menu", async ({ page }) => {
     await page.goto(`/admin/events/${event.id}`);
     const menu = page.getByRole("navigation", { name: "Menu wydarzenia" }).first();

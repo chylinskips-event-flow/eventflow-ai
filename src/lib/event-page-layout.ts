@@ -23,6 +23,15 @@ export const BUILTIN_LABELS: Record<BuiltinBlockType, string> = {
   blok_rejestracja: "Rejestracja i bilety",
 };
 
+/** Domyślne nazwy bloków w menu strony (rejestracja: „Bilety”, gdy wydarzenie sprzedaje bilety). */
+export const BUILTIN_MENU_LABELS: Record<BuiltinBlockType, string> = {
+  blok_opis: "O wydarzeniu",
+  blok_prelegenci: "Prelegenci",
+  blok_agenda: "Agenda",
+  blok_partnerzy: "Partnerzy",
+  blok_rejestracja: "Rejestracja / Bilety",
+};
+
 /** Gdzie w panelu organizator wypełnia blok stały (ścieżka względem /admin/events/{id}). */
 export const BUILTIN_EDIT: Record<BuiltinBlockType, { path: string; label: string }> = {
   blok_opis: { path: "/content?tab=opis", label: "Sekcje opisu" },
@@ -48,6 +57,8 @@ export type LayoutItem =
       enabled: boolean;
       /** true = wiersza nie ma jeszcze w bazie (domyślne miejsce bloku). */
       virtual: boolean;
+      /** Treść wiersza bloku — tylko `style` (wygląd); pusta dla bloku bez wiersza. */
+      content: Record<string, unknown>;
     }
   | { kind: "section"; key: string; type: SectionType; enabled: boolean; section: EventSection };
 
@@ -68,6 +79,7 @@ export function resolvePageLayout(rows: EventSection[]): LayoutItem[] {
         type: row.type,
         enabled: row.type === ALWAYS_VISIBLE_BLOCK ? true : row.enabled,
         virtual: false,
+        content: row.content ?? {},
       });
     } else {
       items.push({ kind: "section", key: row.id, type: row.type, enabled: row.enabled, section: row });
@@ -75,11 +87,11 @@ export function resolvePageLayout(rows: EventSection[]): LayoutItem[] {
   }
 
   const missingTop = BUILTIN_BLOCKS.filter((t) => t !== "blok_rejestracja" && !seen.has(t)).map(
-    (type): LayoutItem => ({ kind: "builtin", key: virtualKey(type), type, enabled: true, virtual: true }),
+    (type): LayoutItem => ({ kind: "builtin", key: virtualKey(type), type, enabled: true, virtual: true, content: {} }),
   );
   const result = [...missingTop, ...items];
   if (!seen.has("blok_rejestracja")) {
-    result.push({ kind: "builtin", key: virtualKey("blok_rejestracja"), type: "blok_rejestracja", enabled: true, virtual: true });
+    result.push({ kind: "builtin", key: virtualKey("blok_rejestracja"), type: "blok_rejestracja", enabled: true, virtual: true, content: {} });
   }
   return result;
 }

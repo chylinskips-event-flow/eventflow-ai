@@ -35,7 +35,7 @@ import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
 import { EventSectionBlock } from "@/components/event-sections";
 import { SectionFrame } from "@/components/event-sections/section-frame";
-import { parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
+import { isDefaultSectionStyle, parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
@@ -536,7 +536,11 @@ export default async function ParticipantEventPage({
   };
   const navLinks = layout
     .map((item) => {
-      if (item.kind === "builtin") return blockLinks[item.type];
+      if (item.kind === "builtin") {
+        const link = blockLinks[item.type];
+        const custom = parseSectionStyle(item.content.style).menu_label;
+        return link && custom ? { ...link, label: custom } : link;
+      }
       const label = parseSectionStyle(item.section.content.style).menu_label;
       return label ? { href: `#${sectionAnchor(item.section.id)}`, label } : null;
     })
@@ -885,7 +889,19 @@ export default async function ParticipantEventPage({
 
       {layout.map((item) =>
         item.kind === "builtin" ? (
-          <Fragment key={item.key}>{blocks[item.type]}</Fragment>
+          isDefaultSectionStyle(parseSectionStyle(item.content.style)) ? (
+            <Fragment key={item.key}>{blocks[item.type]}</Fragment>
+          ) : (
+            <SectionFrame
+              key={item.key}
+              sectionId={item.key}
+              anchor={false}
+              style={parseSectionStyle(item.content.style)}
+              primaryColor={event.primary_color}
+            >
+              {blocks[item.type]}
+            </SectionFrame>
+          )
         ) : (
           <SectionFrame
             key={item.key}

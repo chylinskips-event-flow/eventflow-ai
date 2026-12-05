@@ -208,9 +208,11 @@
 .event-markdown blockquote { border-left: 3px solid var(--border); padding-left: 0.75rem; color: var(--muted-foreground); }
 
 /* Wygląd sekcji dodatkowych strony wydarzenia (SectionFrame): szerokość i wyrównanie treści. */
-[data-section-width="szeroka"] > section { max-width: 72rem; }
-[data-section-align="srodek"] > section { text-align: center; }
-[data-section-align="srodek"] > section :is(ul, ol, dl) { text-align: left; }
-[data-section-align="srodek"] > section .event-markdown :is(ul, ol) { display: inline-block; }
+[data-section-width="szeroka"] :is(.max-w-4xl, .max-w-5xl) { max-width: 72rem; }
+[data-section-align="srodek"] > * { text-align: center; }
+[data-section-align="srodek"] :is(ul, ol, dl) { text-align: left; }
+[data-section-align="srodek"] .event-markdown :is(ul, ol) { display: inline-block; }
+/* Tło z ustawień zastępuje własne tło bloku stałego (np. szary pas Prelegentów). */
+[data-section-frame]:not([data-section-bg="brak"]) > * { background-color: transparent; }
 /* Sekcja bez treści (np. odliczanie po wydarzeniu) nie zostawia pustego pasa tła. */
-[data-section-frame]:not(:has(> section)) { display: none; }
+[data-section-frame]:empty { display: none; }

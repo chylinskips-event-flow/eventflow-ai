@@ -146,11 +146,12 @@ export function ReceptionPanel({
                 onClick={() => setScannerOpen(true)}
                 disabled={linkInactive}
                 className="flex-1 sm:flex-none"
+                data-tour="reception-scan"
               >
                 <QrCode className="size-4" />
                 Skanuj QR
               </Button>
-              {receptionLinkSlot}
+              {receptionLinkSlot && <span data-tour="reception-link" className="inline-flex">{receptionLinkSlot}</span>}
             </div>
           </div>
 
@@ -192,7 +193,7 @@ export function ReceptionPanel({
 
         {/* Rząd 2: szukajka + filtr */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+          <div className="relative flex-1" data-tour="reception-search">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Szukaj po nazwisku…"
@@ -201,7 +202,7 @@ export function ReceptionPanel({
               className="h-10 rounded-xl bg-card pl-9"
             />
           </div>
-          <div className="inline-flex shrink-0 rounded-xl border bg-card p-1" role="group" aria-label="Filtr listy">
+          <div className="inline-flex shrink-0 rounded-xl border bg-card p-1" role="group" aria-label="Filtr listy" data-tour="reception-filter">
             {FILTER_BTNS.map((btn) => (
               <button
                 key={btn.value}

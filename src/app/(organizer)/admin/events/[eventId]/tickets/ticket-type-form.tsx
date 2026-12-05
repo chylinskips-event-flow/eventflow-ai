@@ -234,7 +234,7 @@ export function CreateTicketTypeButton({ eventId }: { eventId: string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" data-tour="tickets-add">
           <Plus className="mr-1.5 size-4" />
           Dodaj typ biletu
         </Button>

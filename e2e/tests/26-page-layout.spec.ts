@@ -167,4 +167,22 @@ test.describe("organizator", () => {
     await expect(videoFrame).toHaveClass(/\bdark\b/);
     await expect(videoFrame.locator("iframe")).toHaveCount(1);
   });
+
+  test("wygląd bloku stałego: rejestracja na ciemnym tle i z własną nazwą w menu", async ({ page }) => {
+    await page.goto(`/admin/events/${event.id}/content?tab=strona`);
+    await page.getByRole("button", { name: "Wygląd sekcji: Rejestracja i bilety" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Ciemne", { exact: true }).click();
+    await dialog.getByLabel("Nazwa w menu strony (opcjonalnie)").fill("Zapisy");
+    await dialog.getByRole("button", { name: "Zapisz" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("tło: ciemne · w menu: „Zapisy”")).toBeVisible();
+
+    await page.goto(`/e/${event.slug}`);
+    const nav = page.getByRole("navigation", { name: "Sekcje strony" });
+    await expect(nav.getByRole("link", { name: "Zapisy" })).toHaveAttribute("href", "#register");
+    await expect(nav.getByRole("link", { name: "Rejestracja" })).toHaveCount(0);
+    const frame = page.locator("[data-section-frame][data-section-bg=ciemne]").filter({ has: page.locator("#register") });
+    await expect(frame).toHaveClass(/\bdark\b/);
+  });
 });

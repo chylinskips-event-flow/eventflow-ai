@@ -79,3 +79,8 @@ export function describeSectionStyle(style: SectionStyle): string | null {
   if (style.menu_label) parts.push(`w menu: „${style.menu_label}”`);
   return parts.length ? parts.join(" · ") : null;
 }
+
+/** Wygląd bez zmian (poza ewentualną nazwą w menu) — blok renderuje się bez oprawy. */
+export function isDefaultSectionStyle(style: SectionStyle): boolean {
+  return style.background === "brak" && style.width === "normalna" && style.align === "lewo";
+}

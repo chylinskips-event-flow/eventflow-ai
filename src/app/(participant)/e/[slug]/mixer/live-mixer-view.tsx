@@ -25,9 +25,13 @@ function Countdown({
       const endMs = new Date(startedAt).getTime() + roundMinutes * 60_000;
       return Math.max(0, endMs - Date.now());
     }
-    setRemaining(calc());
+    // Pierwsze wyliczenie w następnej klatce (nie synchronicznie w efekcie), potem co sekundę.
+    const frame = window.requestAnimationFrame(() => setRemaining(calc()));
     const id = setInterval(() => setRemaining(calc()), 1_000);
-    return () => clearInterval(id);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      clearInterval(id);
+    };
   }, [startedAt, roundMinutes]);
 
   if (remaining === null) return null;

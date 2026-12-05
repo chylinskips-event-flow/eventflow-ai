@@ -7,6 +7,7 @@ import { getReceptionList } from "@/lib/reception";
 import { getOrigin } from "@/lib/request-origin";
 import { ReceptionPanel } from "@/components/reception-panel";
 import { PageShell } from "@/components/page-shell";
+import { PageTour, TourButton } from "../event-tour";
 import { ReceptionTokenSection } from "./reception-token-section";
 import {
   organizerBadgeLabel,
@@ -44,7 +45,9 @@ export default async function ReceptionPage({
       icon={ScanLine}
       title="Recepcja"
       description="Wpuszczanie na wydarzenie: skan kodu QR z biletu albo wyszukanie po nazwisku."
+      actions={<TourButton tour="recepcja" label="Jak to działa?" />}
     >
+      <PageTour id="recepcja" />
       <div className="-mx-4">
         <ReceptionPanel
           attendees={attendees}
