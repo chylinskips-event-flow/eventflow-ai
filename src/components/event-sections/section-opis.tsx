@@ -1,9 +1,9 @@
 import { SectionTitle } from "./accent-text";
 import type { OpisContent } from "@/lib/event-sections";
-import { renderMarkdown } from "@/lib/markdown";
+import type { MarkdownLookup } from "@/lib/section-markdown";
 
-export async function SectionOpis({ content, eyebrow }: { content: OpisContent; eyebrow?: string }) {
-  const html = await renderMarkdown(content.body ?? "");
+export function SectionOpis({ content, eyebrow, md }: { content: OpisContent; eyebrow?: string; md: MarkdownLookup }) {
+  const html = md(content.body ?? "");
   if (!html) return null;
 
   return (

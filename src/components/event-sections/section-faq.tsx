@@ -1,16 +1,11 @@
 import { SectionTitle } from "./accent-text";
 import type { FaqContent } from "@/lib/event-sections";
-import { renderMarkdown } from "@/lib/markdown";
+import type { MarkdownLookup } from "@/lib/section-markdown";
 
-export async function SectionFaq({ content, eyebrow }: { content: FaqContent; eyebrow?: string }) {
+export function SectionFaq({ content, eyebrow, md }: { content: FaqContent; eyebrow?: string; md: MarkdownLookup }) {
   if (!content.items?.length) return null;
 
-  const renderedItems = await Promise.all(
-    content.items.map(async (item) => ({
-      q: item.q,
-      aHtml: await renderMarkdown(item.a),
-    })),
-  );
+  const renderedItems = content.items.map((item) => ({ q: item.q, aHtml: md(item.a ?? "") }));
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-10">

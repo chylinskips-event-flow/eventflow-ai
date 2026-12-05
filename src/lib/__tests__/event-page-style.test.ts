@@ -76,3 +76,17 @@ describe("nowe pola sekcji", () => {
     expect(validateSectionContent("bloki", { layout: "1", columns: [[{ kind: "znaczek", text: "Na zaproszenie" }]], images: [] })).toBeNull();
   });
 });
+
+describe("teksty Markdown sekcji (podgląd na żywo)", () => {
+  it("zbiera teksty do zamiany na HTML według rodzaju sekcji", async () => {
+    const { sectionMarkdownTexts, lookupFrom } = await import("../section-markdown");
+    expect(sectionMarkdownTexts("opis", { body: "**A**" })).toEqual(["**A**"]);
+    expect(sectionMarkdownTexts("opis", { body: "  " })).toEqual([]);
+    expect(sectionMarkdownTexts("faq", { items: [{ q: "?", a: "x" }, { q: "?", a: "" }] })).toEqual(["x"]);
+    expect(
+      sectionMarkdownTexts("bloki", { columns: [[{ kind: "tekst", text: "t1" }, { kind: "naglowek", text: "h" }], [{ kind: "tekst", text: "t2" }]] }),
+    ).toEqual(["t1", "t2"]);
+    expect(sectionMarkdownTexts("liczby", { items: [] })).toEqual([]);
+    expect(lookupFrom({ a: "<p>a</p>" })("b")).toBe("");
+  });
+});

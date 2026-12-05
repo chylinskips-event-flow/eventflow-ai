@@ -219,6 +219,36 @@ test.describe("organizator", () => {
     expect(await h1.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Fraunces/i);
   });
 
+  test("podgląd na żywo: edycja sekcji i wygląd zmieniają podgląd przed zapisem", async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(`/admin/events/${event.id}/content?tab=strona`);
+    await page.getByRole("button", { name: "Dodaj sekcję" }).click();
+    await page.getByRole("button", { name: /^Opis/ }).click();
+    await page.getByRole("button", { name: "Edytuj sekcję: Opis" }).click();
+    const dialog = page.getByRole("dialog");
+    const preview = dialog.locator("[data-live-preview]");
+    await expect(preview.getByText("Uzupełnij treść")).toBeVisible();
+    await dialog.getByLabel("Nagłówek (opcjonalnie)").fill("Dla kogo *jest* ten dzień");
+    await dialog.getByLabel("Treść (Markdown)").fill("Dla liderek **HR** i zespołów.");
+    // Markdown zamienia serwer z opóźnieniem — pogrubienie i akcent w nagłówku bez zapisu.
+    await expect(preview.locator("strong", { hasText: "HR" })).toHaveCount(1);
+    await expect(preview.locator("em.accent-word", { hasText: "jest" })).toHaveCount(1);
+    const { data: before } = await admin().from("event_sections").select("content").eq("event_id", event.id).eq("type", "opis").single();
+    expect((before!.content as { body?: string }).body ?? "").toBe("");
+    await dialog.getByRole("button", { name: "Zapisz" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Okno „Wygląd”: ciemne tło i nadtytuł widać w podglądzie od razu.
+    await page.getByRole("button", { name: "Wygląd sekcji: Opis" }).click();
+    const styleDialog = page.getByRole("dialog");
+    await styleDialog.getByText("Ciemne", { exact: true }).click();
+    await styleDialog.getByLabel("Nadtytuł (opcjonalnie)").fill("Dla kogo");
+    const stylePreview = styleDialog.locator("[data-live-preview]");
+    await expect(stylePreview.locator('[data-section-bg="ciemne"]')).toHaveCount(1);
+    await expect(stylePreview.locator(".section-eyebrow")).toHaveText("Dla kogo");
+    await expect(stylePreview.locator("strong", { hasText: "HR" })).toHaveCount(1);
+  });
+
   test("tekst obok rejestracji: zmiana w panelu, a po usunięciu dawny układ", async ({ page }) => {
     await page.goto(`/admin/events/${event.id}/content?tab=strona`);
     await page.getByRole("button", { name: "Tekst obok rejestracji" }).click();

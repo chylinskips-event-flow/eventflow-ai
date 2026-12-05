@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fraunces } from "next/font/google";
+import { fraunces } from "@/lib/event-fonts";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { headers } from "next/headers";
 import { hidesPlatformBranding } from "@/lib/platform-branding";
@@ -14,9 +14,6 @@ import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
 import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
-
-// Krój szeryfowy stylu „Klasyczny” (Branding → Styl strony); ładowany tylko na stronach wydarzeń.
-const fraunces = Fraunces({ subsets: ["latin", "latin-ext"], variable: "--font-fraunces", display: "swap", style: ["normal", "italic"] });
 
 // White-label: tytuły stron wydarzenia bez dopisku „· Eventro” (szablon z app/layout.tsx).
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

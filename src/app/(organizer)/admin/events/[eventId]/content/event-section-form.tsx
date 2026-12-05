@@ -32,29 +32,63 @@ import {
   removeGaleriaImage,
 } from "./event-sections-actions";
 import { BlokiForm } from "./bloki-form";
+import { SectionDraftContext, useReportDraft } from "./section-draft";
+import { SectionLivePreview, type PreviewEvent } from "./section-live-preview";
 
 interface Props {
   eventId: string;
   section: EventSection;
   open: boolean;
   onClose: () => void;
+  /** Bez danych wydarzenia okno działa jak dotąd, bez podglądu. */
+  previewEvent?: PreviewEvent;
 }
 
-export function EventSectionForm({ eventId, section, open, onClose }: Props) {
+export function EventSectionForm({ eventId, section, open, onClose, previewEvent }: Props) {
+  const [draft, setDraft] = useState<Record<string, unknown>>(section.content as Record<string, unknown>);
+  const wide = section.type === "bloki";
+  const title = (
+    <DialogTitle>
+      Edytuj sekcję
+      {section.type in SECTION_TYPE_LABELS && `: ${SECTION_TYPE_LABELS[section.type as keyof typeof SECTION_TYPE_LABELS]}`}
+    </DialogTitle>
+  );
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className={section.type === "bloki" ? "sm:max-w-4xl" : "sm:max-w-2xl"}>
-        <DialogHeader>
-          <DialogTitle>
-            Edytuj sekcję
-            {section.type in SECTION_TYPE_LABELS && `: ${SECTION_TYPE_LABELS[section.type as keyof typeof SECTION_TYPE_LABELS]}`}
-          </DialogTitle>
-        </DialogHeader>
-        <SectionFormBody
-          eventId={eventId}
-          section={section}
-          onClose={onClose}
-        />
+      <DialogContent className={wide ? "sm:max-w-4xl lg:max-w-5xl" : previewEvent ? "sm:max-w-2xl lg:max-w-6xl" : "sm:max-w-2xl"}>
+        <DialogHeader>{title}</DialogHeader>
+        <SectionDraftContext.Provider value={setDraft}>
+          {previewEvent && wide ? (
+            // Własny układ: edytor kolumn potrzebuje całej szerokości — podgląd nad nim.
+            <div className="flex min-w-0 flex-col gap-5">
+              <div className="hidden max-h-[42vh] min-w-0 overflow-y-auto lg:block">
+                <SectionLivePreview
+                  event={previewEvent}
+                  section={section}
+                  content={{ ...draft, style: (section.content as Record<string, unknown>).style }}
+                />
+              </div>
+              <SectionFormBody eventId={eventId} section={section} onClose={onClose} />
+            </div>
+          ) : previewEvent ? (
+            <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="min-w-0">
+                <SectionFormBody eventId={eventId} section={section} onClose={onClose} />
+              </div>
+              <div className="hidden lg:sticky lg:top-0 lg:flex">
+                <div className="w-full">
+                  <SectionLivePreview
+                    event={previewEvent}
+                    section={section}
+                    content={{ ...draft, style: (section.content as Record<string, unknown>).style }}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <SectionFormBody eventId={eventId} section={section} onClose={onClose} />
+          )}
+        </SectionDraftContext.Provider>
       </DialogContent>
     </Dialog>
   );
@@ -114,6 +148,8 @@ function OpisForm({ eventId, section, content, onClose }: { eventId: string; sec
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useReportDraft({ heading: heading || undefined, body });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -150,6 +186,8 @@ function FaqForm({ eventId, section, content, onClose }: { eventId: string; sect
   function updateItem(i: number, field: "q" | "a", value: string) {
     setItems((prev) => prev.map((it, idx) => idx === i ? { ...it, [field]: value } : it));
   }
+
+  useReportDraft({ heading: heading || undefined, items });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -198,6 +236,10 @@ function CtaForm({ eventId, section, content, onClose }: { eventId: string; sect
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useReportDraft({
+        heading, subtext: subtext || undefined, button_label: buttonLabel, button_href: buttonHref,
+      });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -237,6 +279,10 @@ function DojazdForm({ eventId, section, content, onClose }: { eventId: string; s
   const [directionsUrl, setDirectionsUrl] = useState((content.directions_url as string) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useReportDraft({
+        heading: heading || undefined, address, directions_url: directionsUrl || undefined,
+      });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -279,6 +325,10 @@ function NoclegForm({ eventId, section, content, onClose }: { eventId: string; s
   function updateItem(i: number, field: keyof NoclegItem, value: string) {
     setItems((prev) => prev.map((it, idx) => idx === i ? { ...it, [field]: value } : it));
   }
+
+  useReportDraft({ heading: heading || undefined, items: items.map(({ name, url, note, distance }) => ({
+      name, ...(url ? { url } : {}), ...(note ? { note } : {}), ...(distance ? { distance } : {}),
+    })) });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -338,6 +388,8 @@ function GaleriaForm({ eventId, section, content, onClose }: { eventId: string; 
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useReportDraft({ ...content, heading: heading || undefined, images });
 
   function handleHeadingSave(e: React.FormEvent) {
     e.preventDefault();
@@ -443,6 +495,10 @@ function HighlightsForm({ eventId, section, content, onClose }: { eventId: strin
   function updateItem(i: number, field: keyof HighlightItem, value: string) {
     setItems((prev) => prev.map((it, idx) => idx === i ? { ...it, [field]: value || undefined } : it));
   }
+
+  useReportDraft({ heading: heading || undefined, items: items.map(({ title, text, icon, badge }) => ({
+      title, ...(text ? { text } : {}), ...(icon ? { icon } : {}), ...(badge?.trim() ? { badge: badge.trim() } : {}),
+    })) });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -580,6 +636,10 @@ function TekstZdjecieForm({ eventId, section, content, onClose }: FormProps) {
   const [pending, startTransition] = useTransition();
   const current = img.images[0];
 
+  useReportDraft({
+        heading: heading || undefined, body, image_side: side, images: withoutLocal(img.images),
+      });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -653,6 +713,11 @@ function WideoForm({ eventId, section, content, onClose }: FormProps) {
   const [pending, startTransition] = useTransition();
   const parsed = url.trim() ? parseVideoUrl(url) : null;
 
+  useReportDraft({
+        heading: heading || undefined, url: url.trim(), caption: caption || undefined,
+        cover_title: coverTitle.trim() || undefined, cover_subtitle: coverSubtitle.trim() || undefined,
+      });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -706,6 +771,8 @@ function OdliczanieForm({ eventId, section, content, onClose }: FormProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  useReportDraft({ heading: heading || undefined, text: text || undefined });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -744,6 +811,11 @@ function LiczbyForm({ eventId, section, content, onClose }: FormProps) {
   const [pending, startTransition] = useTransition();
   const update = (i: number, field: keyof LiczbaItem, value: string) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  useReportDraft({
+        heading: heading || undefined,
+        items: items.map((i) => ({ value: i.value.trim(), label: i.label.trim() })),
+      });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -801,6 +873,11 @@ function FaktyForm({ eventId, section, content, onClose }: FormProps) {
   const update = (i: number, field: keyof FaktItem, value: string) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
 
+  useReportDraft({
+        heading: heading || undefined,
+        items: items.map((i) => ({ label: i.label.trim(), value: i.value.trim() })),
+      });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -852,6 +929,11 @@ function OpinieForm({ eventId, section, content, onClose }: FormProps) {
   const [pending, startTransition] = useTransition();
   const update = (i: number, field: keyof OpiniaItem, value: string) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  useReportDraft({
+        heading: heading || undefined,
+        items: items.map(({ quote, author, role }) => ({ quote: quote.trim(), author: author.trim(), ...(role?.trim() ? { role: role.trim() } : {}) })),
+      });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -907,6 +989,10 @@ function LogotypyForm({ eventId, section, content, onClose }: FormProps) {
   const update = (path: string, field: "alt" | "url", value: string) =>
     img.setImages((prev) => prev.map((it) => (it.storage_path === path ? { ...it, [field]: value } : it)));
 
+  useReportDraft({
+        heading: heading || undefined, images: withoutLocal(img.images),
+      });
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -958,6 +1044,14 @@ function MiejscaForm({ eventId, section, content, onClose }: FormProps) {
   const [pending, startTransition] = useTransition();
   const update = (i: number, field: keyof MiejsceItem, value: string) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  useReportDraft({
+        heading: heading || undefined,
+        items: items.map(({ name, address, note, url }) => ({
+          name: name.trim(), address: address.trim(),
+          ...(note?.trim() ? { note: note.trim() } : {}), ...(url?.trim() ? { url: url.trim() } : {}),
+        })),
+      });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

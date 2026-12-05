@@ -109,7 +109,18 @@ export default async function EventContentPage({
                 zmienić kolejność. Bloki stałe wypełniasz w ich zakładkach i możesz je ukryć; blok jest też pomijany,
                 dopóki nie ma w nim treści.
               </SectionIntro>
-              <EventSectionsBuilder eventId={eventId} initialSections={eventSections} canArrange={pageBuilderGate.ok} />
+              <EventSectionsBuilder
+                eventId={eventId}
+                initialSections={eventSections}
+                canArrange={pageBuilderGate.ok}
+                previewEvent={{
+                  id: eventId,
+                  primaryColor: event.primary_color,
+                  pageStyle: event.page_style ?? {},
+                  startsAt: event.starts_at,
+                  endsAt: event.ends_at,
+                }}
+              />
             </>
           ),
         }}

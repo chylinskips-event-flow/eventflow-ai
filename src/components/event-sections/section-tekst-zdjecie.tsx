@@ -1,10 +1,10 @@
 import { SectionTitle } from "./accent-text";
 import type { TekstZdjecieContent } from "@/lib/event-sections";
-import { renderMarkdown } from "@/lib/markdown";
+import type { MarkdownLookup } from "@/lib/section-markdown";
 import { cn } from "@/lib/utils";
 
-export async function SectionTekstZdjecie({ content, supabaseUrl, eyebrow }: { content: TekstZdjecieContent; supabaseUrl: string; eyebrow?: string }) {
-  const html = await renderMarkdown(content.body ?? "");
+export function SectionTekstZdjecie({ content, supabaseUrl, eyebrow, md }: { content: TekstZdjecieContent; supabaseUrl: string; eyebrow?: string; md: MarkdownLookup }) {
+  const html = md(content.body ?? "");
   if (!html) return null;
   const image = content.images?.[0];
   const left = content.image_side === "left";
