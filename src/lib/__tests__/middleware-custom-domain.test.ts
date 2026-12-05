@@ -42,10 +42,10 @@ describe("middleware — własna domena", () => {
     expect(rewriteOf(res)).toBe("https://konferencja.firma.pl/_event-unavailable");
   });
 
-  it("nieznana domena → zwykła obsługa (bez przepisania)", async () => {
+  it("nieznana albo niepotwierdzona domena → strona „niedostępne”, nigdy panel platformy", async () => {
     route.mockResolvedValue({ kind: "none" });
-    const res = await middleware(req("https://inna.firma.pl/"));
-    expect(rewriteOf(res)).toBeNull();
+    expect(rewriteOf(await middleware(req("https://inna.firma.pl/")))).toBe("https://inna.firma.pl/_event-unavailable");
+    expect(rewriteOf(await middleware(req("https://inna.firma.pl/admin")))).toBe("https://inna.firma.pl/_event-unavailable");
   });
 
   it("domeny platformy nie pytają o własną domenę", async () => {

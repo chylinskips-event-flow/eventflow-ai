@@ -3,6 +3,7 @@ import { apiEvent, authenticateApi } from "@/lib/api-auth";
 import { apiAttendee, apiError, apiJson, apiList, ATTENDEE_API_COLUMNS, ATTENDEE_STATUSES, parseNewAttendee, parsePage } from "@/lib/api-core";
 import { ACTIVE_REGISTRATION_STATUSES } from "@/lib/duplicate-registration";
 import { importGuests, resendTicket } from "@/lib/guest-import";
+import { DAILY_LIMITS, consumeDailyUsage } from "@/lib/usage-limits";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -89,6 +90,15 @@ export async function POST(request: NextRequest, { params }: Params) {
   const { data: existing } = await findExisting();
   if (existing) {
     return apiJson({ data: apiAttendee(existing), created: false, ticket_sent: false }, { status: 200 });
+  }
+
+  // Maile z biletem z API: osobny dzienny limit (chroni przed wysyłką masową z domeny platformy).
+  if (input.sendTicket && !(await consumeDailyUsage(auth.ctx.organizationId, "api_ticket_emails"))) {
+    return apiError(
+      429,
+      "rate_limited",
+      `Wyczerpano dzienny limit ${DAILY_LIMITS.api_ticket_emails} maili z biletem wysłanych przez API. Dodaj uczestnika z "send_ticket": false albo spróbuj jutro.`,
+    );
   }
 
   const result = await importGuests(event, [

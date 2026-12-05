@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
 import { isStalePendingClaim, validateCustomDomain } from "@/lib/custom-domain-core";
-import { checkCustomDomain, getEventCustomDomain, type CustomDomainView } from "@/lib/custom-domain";
+import { checkCustomDomain, getEventCustomDomain, type CustomDomainRow, type CustomDomainView } from "@/lib/custom-domain";
 import { addDomain, getDomainDetails, removeDomain, vercelDomainsConfigured, verifyDomain } from "@/lib/vercel-domains";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -50,7 +50,7 @@ export async function connectCustomDomain(
   const admin = createAdminClient();
   const { data: taken } = await admin
     .from("event_custom_domains")
-    .select("event_id, verified_at, created_at")
+    .select("event_id, verified_at, created_at, ownership_verified_at")
     .eq("domain", domain)
     .maybeSingle();
   if (taken) {
@@ -59,7 +59,12 @@ export async function connectCustomDomain(
     if (!isStalePendingClaim(taken)) {
       return { status: "error", message: "Ta domena jest już podpięta do innego wydarzenia." };
     }
-    await admin.from("event_custom_domains").delete().eq("domain", domain).is("verified_at", null);
+    await admin
+      .from("event_custom_domains")
+      .delete()
+      .eq("domain", domain)
+      .is("verified_at", null)
+      .is("ownership_verified_at", null);
   }
 
   // Najpierw zapis w bazie (unikalna domena = blokada przed równoległym podpięciem), potem Vercel.
@@ -96,8 +101,14 @@ export async function connectCustomDomain(
     }
   }
 
-  const row = { event_id: eventId, domain, created_at: new Date().toISOString(), verified_at: null, last_checked_at: null };
-  const view = await checkCustomDomain(row);
+  // Świeży odczyt (nie getEventCustomDomain — jego wynik z początku żądania jest w cache: brak domeny).
+  const { data: row } = await admin
+    .from("event_custom_domains")
+    .select("event_id, domain, created_at, verified_at, last_checked_at, ownership_token, ownership_verified_at")
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (!row) return { status: "error", message: "Nie udało się zapisać domeny." };
+  const view = await checkCustomDomain(row as CustomDomainRow);
   revalidate(eventId);
   return { status: "success", message: "Domena dodana — ustaw rekord DNS poniżej.", view };
 }

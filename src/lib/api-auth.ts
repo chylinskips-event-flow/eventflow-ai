@@ -1,3 +1,4 @@
+import { DAILY_LIMITS, consumeDailyUsage } from "@/lib/usage-limits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasFeature } from "@/lib/entitlements";
 import { apiError, bearerKey, createRateLimiter, hashApiKey } from "@/lib/api-core";
@@ -54,6 +55,13 @@ export async function authenticateApi(
   if (!apiEnabled) return { ok: false, response: apiError(403, "plan_required", "API nie jest dostępne w obecnym pakiecie.") };
   if (opts.write && !row.can_write) {
     return { ok: false, response: apiError(403, "forbidden", "Ten klucz ma tylko odczyt. Utwórz klucz z uprawnieniem do zapisu.") };
+  }
+  // Dzienny limit zapytań na organizację (trwały, wspólny dla wszystkich instancji serwera).
+  if (!(await consumeDailyUsage(organizationId, "api_requests"))) {
+    return {
+      ok: false,
+      response: apiError(429, "rate_limited", `Wyczerpano dzienny limit ${DAILY_LIMITS.api_requests} zapytań API. Spróbuj jutro.`),
+    };
   }
 
   const lastUsed = row.last_used_at ? new Date(row.last_used_at as string).getTime() : 0;

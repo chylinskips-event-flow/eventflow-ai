@@ -64,11 +64,22 @@ describe("isCustomEventHost", () => {
 });
 
 describe("customDomainState", () => {
-  it("kolejność: projekt → weryfikacja → DNS", () => {
-    expect(customDomainState({ inProject: false, verified: false, misconfigured: null })).toBe("error");
-    expect(customDomainState({ inProject: true, verified: false, misconfigured: false })).toBe("pending_verification");
-    expect(customDomainState({ inProject: true, verified: true, misconfigured: true })).toBe("pending_dns");
-    expect(customDomainState({ inProject: true, verified: true, misconfigured: null })).toBe("pending_dns");
-    expect(customDomainState({ inProject: true, verified: true, misconfigured: false })).toBe("active");
+  it("kolejność: projekt → własność (TXT) → weryfikacja → DNS", () => {
+    const own = { ownershipVerified: true };
+    expect(customDomainState({ inProject: false, ...own, verified: false, misconfigured: null })).toBe("error");
+    expect(customDomainState({ inProject: true, ownershipVerified: false, verified: true, misconfigured: false })).toBe("pending_ownership");
+    expect(customDomainState({ inProject: true, ...own, verified: false, misconfigured: false })).toBe("pending_verification");
+    expect(customDomainState({ inProject: true, ...own, verified: true, misconfigured: true })).toBe("pending_dns");
+    expect(customDomainState({ inProject: true, ...own, verified: true, misconfigured: null })).toBe("pending_dns");
+    expect(customDomainState({ inProject: true, ...own, verified: true, misconfigured: false })).toBe("active");
+  });
+
+  it("rekord TXT potwierdzenia własności: nazwa względem domeny głównej, wartość z kodem", async () => {
+    const { ownershipRecord, txtRecordsContain, ownershipHost } = await import("../custom-domain-core");
+    expect(ownershipRecord("konferencja.firma.pl", "abc")).toEqual({ type: "TXT", name: "_eventro.konferencja", value: "eventro-verify=abc" });
+    expect(ownershipRecord("firma.pl", "abc")).toEqual({ type: "TXT", name: "_eventro", value: "eventro-verify=abc" });
+    expect(ownershipHost("firma.pl")).toBe("_eventro.firma.pl");
+    expect(txtRecordsContain([["v=spf1"], ["eventro-", "verify=abc"]], "abc")).toBe(true);
+    expect(txtRecordsContain([["eventro-verify=abcd"]], "abc")).toBe(false);
   });
 });

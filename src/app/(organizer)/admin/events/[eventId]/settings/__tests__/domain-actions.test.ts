@@ -46,7 +46,13 @@ vi.mock("@/lib/supabase/admin", () => ({
       const q = {
         select: () => q,
         eq: () => q,
-        maybeSingle: async () => ({ data: state.taken, error: null }),
+        // Po zapisie domeny akcja czyta świeży wiersz (z kodem do rekordu TXT).
+        maybeSingle: async () => ({
+          data: ops.some((o) => o.op === "insert" && o.table === table)
+            ? { event_id: "e1", domain: "konferencja.firma.pl", created_at: "", verified_at: null, last_checked_at: null, ownership_token: "t", ownership_verified_at: null }
+            : state.taken,
+          error: null,
+        }),
         insert: async (payload: unknown) => (ops.push({ table, op: "insert", payload }), { error: state.insertError }),
         delete: () => {
           ops.push({ table, op: "delete" });
