@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { validateBlokiContent } from "@/lib/section-blocks";
 
 export type SectionType =
   | "opis"
@@ -14,7 +15,8 @@ export type SectionType =
   | "liczby"
   | "opinie"
   | "logotypy"
-  | "miejsca";
+  | "miejsca"
+  | "bloki";
 
 export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   opis: "Opis",
@@ -31,6 +33,7 @@ export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   opinie: "Opinie",
   logotypy: "Logotypy",
   miejsca: "Miejsca",
+  bloki: "Własny układ",
 };
 
 /** Krótki opis rodzaju sekcji w menu „Dodaj sekcję”. */
@@ -49,9 +52,11 @@ export const SECTION_TYPE_HINTS: Record<SectionType, string> = {
   opinie: "Cytaty z poprzednich edycji",
   logotypy: "Logo z podpisem i linkiem",
   miejsca: "Kilka adresów z linkami do mapy",
+  bloki: "Kolumny z dowolnymi blokami: tekst, zdjęcia, przyciski, film",
 };
 
 export const ALL_SECTION_TYPES: SectionType[] = [
+  "bloki",
   "opis",
   "tekst_zdjecie",
   "highlights",
@@ -69,13 +74,13 @@ export const ALL_SECTION_TYPES: SectionType[] = [
 ];
 
 /** Sekcje ze zdjęciami w content.images (pliki w buckecie event-sections pod {eventId}/{sectionId}/). */
-export const IMAGE_SECTION_TYPES = ["galeria", "logotypy", "tekst_zdjecie"] as const satisfies readonly SectionType[];
+export const IMAGE_SECTION_TYPES = ["galeria", "logotypy", "tekst_zdjecie", "bloki"] as const satisfies readonly SectionType[];
 export type ImageSectionType = (typeof IMAGE_SECTION_TYPES)[number];
 export function isImageSectionType(type: string): type is ImageSectionType {
   return (IMAGE_SECTION_TYPES as readonly string[]).includes(type);
 }
 /** Ile zdjęć mieści sekcja danego rodzaju (tekst ze zdjęciem: jedno, nowe zastępuje stare). */
-export const IMAGE_LIMITS: Record<ImageSectionType, number> = { galeria: 60, logotypy: 40, tekst_zdjecie: 1 };
+export const IMAGE_LIMITS: Record<ImageSectionType, number> = { galeria: 60, logotypy: 40, tekst_zdjecie: 1, bloki: 12 };
 
 export interface OpisContent {
   heading?: string;
@@ -257,7 +262,9 @@ export interface EventSection {
 
 function isValidActionUrl(url: string): boolean {
   if (typeof url !== "string" || !url.trim()) return false;
-  if (url.startsWith("/")) return true;
+  // Kotwica na tej samej stronie (#register, #agenda, #s-…).
+  if (/^#[A-Za-z0-9_-]{1,64}$/.test(url)) return true;
+  if (url.startsWith("/")) return !url.startsWith("//");
   try {
     const u = new URL(url);
     return u.protocol === "http:" || u.protocol === "https:";
@@ -274,6 +281,7 @@ const TEXT_KEYS = new Set([
   "heading", "body", "subtext", "button_label", "button_href", "address", "directions_url",
   "caption", "text", "url", "note", "distance", "name", "q", "a", "title", "icon", "value",
   "label", "quote", "author", "role", "alt", "storage_path", "image_side",
+  "kind", "size", "variant", "href", "layout",
 ]);
 
 /** Kształt treści niezależnie od rodzaju sekcji: typy pól, długości, rozmiar. */
@@ -415,6 +423,8 @@ export function validateSectionContent(
       }
       return null;
     }
+    case "bloki":
+      return validateBlokiContent(c, isValidActionUrl, (u) => parseVideoUrl(u) !== null);
     case "miejsca": {
       if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedno miejsce.";
       for (const item of c.items as unknown[]) {
@@ -492,6 +502,8 @@ export function defaultContent(type: SectionType): Record<string, unknown> {
       return { heading: "", images: [] };
     case "miejsca":
       return { heading: "", items: [] };
+    case "bloki":
+      return { heading: "", layout: "2", columns: [[], []], images: [] };
   }
 }
 

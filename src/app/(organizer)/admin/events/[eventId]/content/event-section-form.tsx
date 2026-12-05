@@ -30,6 +30,7 @@ import {
   uploadGaleriaImage,
   removeGaleriaImage,
 } from "./event-sections-actions";
+import { BlokiForm } from "./bloki-form";
 
 interface Props {
   eventId: string;
@@ -41,7 +42,7 @@ interface Props {
 export function EventSectionForm({ eventId, section, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={section.type === "bloki" ? "sm:max-w-4xl" : "sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle>
             Edytuj sekcję
@@ -76,6 +77,7 @@ function SectionFormBody({ eventId, section, onClose }: Omit<Props, "open">) {
   if (type === "opinie") return <OpinieForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "logotypy") return <LogotypyForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "miejsca") return <MiejscaForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "bloki") return <BlokiForm eventId={eventId} section={section} onClose={onClose} />;
   return null;
 }
 

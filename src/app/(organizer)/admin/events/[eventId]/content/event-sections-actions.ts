@@ -27,6 +27,7 @@ import { parseSectionStyle, validateSectionStyle, type SectionStyle } from "@/li
 import { featureGate } from "@/lib/entitlements";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { MAX_INPUT_PIXELS } from "@/lib/gallery-core";
+import { referencedImagePaths } from "@/lib/section-blocks";
 
 const STORAGE_BUCKET = "event-sections";
 const MAX_IMAGE_BYTES = ORGANIZER_IMAGE_MAX_BYTES;
@@ -118,6 +119,16 @@ export async function updateEventSectionContent(
     };
   }
 
+  // Własny układ: w puli zostają tylko zdjęcia wskazane przez bloki; resztę (zdjęcie zmienione albo
+  // blok usunięty w edytorze) kasujemy po zapisie.
+  let dropped: string[] = [];
+  if (section.type === "bloki") {
+    const used = referencedImagePaths(content.columns);
+    const pool = (content.images as GaleriaImage[]) ?? [];
+    dropped = pool.map((i) => i.storage_path).filter((p) => !used.has(p));
+    content = { ...content, images: pool.filter((i) => used.has(i.storage_path)) };
+  }
+
   // Wygląd sekcji zmienia tylko updateEventSectionStyle — formularz treści go nie nadpisuje.
   const storedStyle = (section.content as Record<string, unknown> | null)?.style;
   content = { ...content, style: storedStyle };
@@ -133,6 +144,9 @@ export async function updateEventSectionContent(
     .eq("event_id", eventId);
 
   if (error) return { ok: false, error: "Nie udało się zapisać sekcji." };
+
+  const ownFiles = dropped.filter((p) => p.startsWith(`${eventId}/${sectionId}/`));
+  if (ownFiles.length) await supabase.storage.from(STORAGE_BUCKET).remove(ownFiles).catch(() => {});
 
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };

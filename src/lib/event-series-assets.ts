@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventAssetStoragePath, type EventAssetKind } from "@/lib/event-assets";
 import { IMAGE_SECTION_TYPES } from "@/lib/event-sections";
+import { remapBlockImages } from "@/lib/section-blocks";
 
 const ASSET_COLUMNS: { column: "logo_url" | "badge_bg_url"; kind: EventAssetKind }[] = [
   { column: "logo_url", kind: "logo" },
@@ -63,12 +64,16 @@ export async function copyEditionAssets(sourceId: string, newId: string): Promis
 
     if ((IMAGE_SECTION_TYPES as readonly string[]).includes(section.type) && Array.isArray(content.images)) {
       const images = [];
+      const moved = new Map<string, string>();
       for (const img of content.images as { storage_path: string; alt?: string }[]) {
         const copied = fromSource(img?.storage_path) ? await copyFile(img.storage_path, section.id) : null;
         images.push(copied ? { ...img, storage_path: copied } : img);
+        if (copied) moved.set(img.storage_path, copied);
         changed ||= !!copied;
       }
       next.images = images;
+      // Własny układ: bloki „zdjęcie” wskazują pliki z puli — przepinamy je na kopie.
+      if (section.type === "bloki" && moved.size) next.columns = remapBlockImages(content.columns, moved);
     }
 
     const style = content.style as Record<string, unknown> | undefined;

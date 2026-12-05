@@ -29,6 +29,7 @@ import { SectionLiczby } from "./section-liczby";
 import { SectionOpinie } from "./section-opinie";
 import { SectionLogotypy } from "./section-logotypy";
 import { SectionMiejsca } from "./section-miejsca";
+import { SectionBloki } from "./section-bloki";
 
 export type SectionEventInfo = { startsAt: string | null; endsAt: string | null };
 
@@ -65,6 +66,8 @@ export function EventSectionBlock({ section, event }: { section: EventSection; e
       return <SectionLogotypy content={c as unknown as LogotypyContent} supabaseUrl={supabaseUrl} />;
     case "miejsca":
       return <SectionMiejsca content={c as unknown as MiejscaContent} />;
+    case "bloki":
+      return <SectionBloki content={c} supabaseUrl={supabaseUrl} />;
     default:
       return null;
   }

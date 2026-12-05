@@ -1,0 +1,145 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { parseVideoUrl } from "@/lib/event-sections";
+import { renderMarkdown } from "@/lib/markdown";
+import { isBlockFilled, parseBlokiContent, type Block, type ButtonBlock, type ColumnsLayout } from "@/lib/section-blocks";
+import { cn } from "@/lib/utils";
+
+const GRID: Record<ColumnsLayout, string> = {
+  "1": "",
+  "2": "md:grid-cols-2",
+  "3": "md:grid-cols-3",
+  "2-1": "md:grid-cols-[2fr_1fr]",
+  "1-2": "md:grid-cols-[1fr_2fr]",
+};
+
+const isExternal = (href: string) => href.startsWith("http://") || href.startsWith("https://");
+
+type Indexed<B extends Block = Block> = { block: B; index: number };
+
+/** Kolejne przyciski w kolumnie → jedna grupa (tablica); pozostałe bloki pojedynczo. */
+function groupButtons(col: Block[]): (Indexed | Indexed<ButtonBlock>[])[] {
+  const out: (Indexed | Indexed<ButtonBlock>[])[] = [];
+  col.forEach((block, index) => {
+    const prev = out[out.length - 1];
+    if (block.kind === "przycisk") {
+      if (Array.isArray(prev)) prev.push({ block, index });
+      else out.push([{ block, index }]);
+    } else out.push({ block, index });
+  });
+  return out;
+}
+
+/** Sekcja „Własny układ”: kolumny z blokami ułożonymi przez organizatora. */
+export async function SectionBloki({ content, supabaseUrl }: { content: Record<string, unknown>; supabaseUrl: string }) {
+  const parsed = parseBlokiContent(content);
+  const pool = new Set(parsed.images.map((i) => i.storage_path));
+  const usable = (b: Block) => isBlockFilled(b) && (b.kind !== "obraz" || pool.has(b.storage_path));
+  const columns = parsed.columns.map((col) => col.filter(usable));
+  if (!columns.some((col) => col.some((b) => b.kind !== "odstep"))) return null;
+
+  const HeadingTag = parsed.heading ? "h3" : "h2";
+  const rendered = await Promise.all(
+    columns.map((col) =>
+      Promise.all(col.map((b) => (b.kind === "tekst" ? renderMarkdown(b.text) : Promise.resolve("")))),
+    ),
+  );
+
+  return (
+    <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14" data-section-bloki="">
+      {parsed.heading && <h2 className="mb-6 text-2xl font-semibold tracking-tight">{parsed.heading}</h2>}
+      <div className={cn("grid items-start gap-8", GRID[parsed.layout])}>
+        {columns.map((col, ci) => (
+          <div key={ci} className="flex min-w-0 flex-col gap-4">
+            {groupButtons(col).map((group) => {
+              if (Array.isArray(group)) {
+                // Przyciski pod rząd stoją obok siebie (na wąskim ekranie zawijają się).
+                return (
+                  <div key={`${ci}-b${group[0].index}`} className="flex flex-wrap gap-3">
+                    {group.map(({ block: b, index }) => (
+                      <Button key={index} asChild size="lg" variant={b.variant === "obrys" ? "outline" : "default"}>
+                        {isExternal(b.href) ? (
+                          <a href={b.href} target="_blank" rel="noopener noreferrer">
+                            {b.label}
+                          </a>
+                        ) : (
+                          <Link href={b.href}>{b.label}</Link>
+                        )}
+                      </Button>
+                    ))}
+                  </div>
+                );
+              }
+              const { block: b, index: bi } = group;
+              const key = `${ci}-${bi}`;
+              switch (b.kind) {
+                case "naglowek":
+                  return (
+                    <HeadingTag
+                      key={key}
+                      className={cn(
+                        "tracking-tight",
+                        b.size === "duzy" ? "text-3xl font-bold md:text-4xl" : "text-xl font-semibold md:text-2xl",
+                      )}
+                    >
+                      {b.text}
+                    </HeadingTag>
+                  );
+                case "tekst":
+                  return (
+                    <div
+                      key={key}
+                      className="event-markdown prose prose-neutral dark:prose-invert max-w-none"
+                      dangerouslySetInnerHTML={{ __html: rendered[ci][bi] }}
+                    />
+                  );
+                case "przycisk":
+                  return null;
+                case "obraz": {
+                  const img = (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={`${supabaseUrl}/storage/v1/object/public/event-sections/${b.storage_path}`}
+                      alt={b.alt || ""}
+                      className="w-full rounded-2xl bg-muted object-cover"
+                      loading="lazy"
+                    />
+                  );
+                  if (!b.href) return <div key={key}>{img}</div>;
+                  return isExternal(b.href) ? (
+                    <a key={key} href={b.href} target="_blank" rel="noopener noreferrer" className="block">
+                      {img}
+                    </a>
+                  ) : (
+                    <Link key={key} href={b.href} className="block">
+                      {img}
+                    </Link>
+                  );
+                }
+                case "wideo": {
+                  const video = parseVideoUrl(b.url);
+                  if (!video) return null;
+                  return (
+                    <div key={key} className="relative aspect-video overflow-hidden rounded-2xl bg-muted shadow-sm">
+                      <iframe
+                        src={video.embedUrl}
+                        title="Film"
+                        className="absolute inset-0 size-full"
+                        loading="lazy"
+                        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                        allowFullScreen
+                        referrerPolicy="strict-origin-when-cross-origin"
+                      />
+                    </div>
+                  );
+                }
+                case "odstep":
+                  return <div key={key} aria-hidden className={b.size === "duzy" ? "h-12" : "h-4"} />;
+              }
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
