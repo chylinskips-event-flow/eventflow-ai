@@ -1,3 +1,5 @@
+import { GOAL_OPTIONS } from "./attendee-options";
+
 // Dane uczestnika: które pola profilu organizator ustawia jako obowiązkowe. Czysta logika, client-safe.
 // Imię, nazwisko i e-mail są wymagane zawsze; poniższe pola — gdy organizator je zaznaczy.
 
@@ -81,9 +83,19 @@ export function profileFromForm(form: FormData): AttendeeProfile {
     job_title: clean(form.get("job_title")),
     industry: clean(form.get("industry")),
     interests: interests.length ? interests : null,
-    goal: clean(form.get("goal"), 60),
+    goal: knownGoal(form.get("goal")),
   };
 }
+
+/** Cel udziału tylko z listy GOAL_OPTIONS (inaczej brak) — wartość trafia do dopasowań i eksportów. */
+function knownGoal(v: unknown): string | null {
+  const g = clean(v, 60);
+  return g && GOAL_OPTIONS.some((o) => o.value === g) ? g : null;
+}
+
+/** Limity długości imienia, nazwiska i e-maila (rejestracja, kasa, profil). */
+export const NAME_MAX = 100;
+export const EMAIL_MAX = 254;
 
 /** Profil zapisany na zamówieniu (orders.buyer_profile, dowolny JSON) → bezpieczne pola uczestnika. */
 export function profileFromStored(raw: unknown): AttendeeProfile | null {
@@ -97,7 +109,7 @@ export function profileFromStored(raw: unknown): AttendeeProfile | null {
     job_title: clean(r.job_title),
     industry: clean(r.industry),
     interests: interests.length ? interests : null,
-    goal: clean(r.goal, 60),
+    goal: knownGoal(r.goal),
   };
   return Object.values(profile).some((v) => v !== null) ? profile : null;
 }

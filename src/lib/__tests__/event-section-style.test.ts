@@ -15,9 +15,14 @@ describe("parseSectionStyle", () => {
 
   it("zdjęcie bez pliku → ciemne tło; napis w menu przycięty", () => {
     expect(parseSectionStyle({ background: "zdjecie" }).background).toBe("ciemne");
-    const s = parseSectionStyle({ background: "zdjecie", background_image: "ev/s/bg.webp", menu_label: `  ${"x".repeat(40)} ` });
+    const s = parseSectionStyle({ background: "zdjecie", background_image: "11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/bg-1.webp", menu_label: `  ${"x".repeat(40)} ` });
     expect(s.background).toBe("zdjecie");
     expect(s.menu_label).toHaveLength(30);
+  });
+
+  it("ścieżka tła tylko w formacie zapisu serwera (bez wstrzyknięć do url(...))", () => {
+    expect(parseSectionStyle({ background: "zdjecie", background_image: 'x") ; background:url("//evil' }).background_image).toBeUndefined();
+    expect(parseSectionStyle({ background: "zdjecie", background_image: "../etc/bg.webp" }).background_image).toBeUndefined();
   });
 
   it("pusty napis w menu = sekcji nie ma w menu", () => {

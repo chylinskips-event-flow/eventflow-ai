@@ -75,7 +75,7 @@ export async function authenticateApi(
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Wydarzenie organizacji klucza (bez usuniętych) albo odpowiedź 404. */
-export async function apiEvent(ctx: ApiKeyContext, eventId: string) {
+export async function apiEvent(ctx: ApiKeyContext, eventId: string, opts: { write?: boolean } = {}) {
   if (!UUID.test(eventId)) return { ok: false as const, response: apiError(404, "not_found", "Wydarzenie nie istnieje.") };
   const { data } = await createAdminClient()
     .from("events")
@@ -85,5 +85,14 @@ export async function apiEvent(ctx: ApiKeyContext, eventId: string) {
     .is("deleted_at", null)
     .maybeSingle();
   if (!data) return { ok: false as const, response: apiError(404, "not_found", "Wydarzenie nie istnieje.") };
+  if (opts.write) {
+    // Wydarzenie zawieszone przez operatora: odczyt zostaje, zapis (i maile z biletem) — nie.
+    const { data: suspended } = await createAdminClient()
+      .from("event_suspensions")
+      .select("event_id")
+      .eq("event_id", eventId)
+      .maybeSingle();
+    if (suspended) return { ok: false as const, response: apiError(403, "event_suspended", "Wydarzenie jest zawieszone.") };
+  }
   return { ok: true as const, event: data as import("@/lib/events").Event };
 }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
-import { validateCustomDomain } from "@/lib/custom-domain-core";
+import { isStalePendingClaim, validateCustomDomain } from "@/lib/custom-domain-core";
 import { checkCustomDomain, getEventCustomDomain, type CustomDomainView } from "@/lib/custom-domain";
 import { addDomain, getDomainDetails, removeDomain, vercelDomainsConfigured, verifyDomain } from "@/lib/vercel-domains";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -48,30 +48,54 @@ export async function connectCustomDomain(
     return { status: "error", message: "To wydarzenie ma już domenę — odłącz ją, żeby podpiąć inną." };
   }
   const admin = createAdminClient();
-  const { data: taken } = await admin.from("event_custom_domains").select("event_id").eq("domain", domain).maybeSingle();
-  if (taken) return { status: "error", message: "Ta domena jest już podpięta do innego wydarzenia." };
-
-  const added = await addDomain(domain);
-  if (!added.ok) {
-    return { status: "error", message: "Nie udało się dodać domeny. Sprawdź nazwę i spróbuj ponownie." };
-  }
-  if (added.alreadyExists) {
-    // 409 „w użyciu” może oznaczać inny projekt — sprawdzamy, czy domena jest w naszym.
-    const details = await getDomainDetails(domain);
-    if (!details?.inProject) {
-      return { status: "error", message: "Ta domena jest używana w innym serwisie. Usuń ją tam albo wybierz inną." };
+  const { data: taken } = await admin
+    .from("event_custom_domains")
+    .select("event_id, verified_at, created_at")
+    .eq("domain", domain)
+    .maybeSingle();
+  if (taken) {
+    // Niezweryfikowana domena innego wydarzenia nie blokuje jej na zawsze: po terminie zwalniamy
+    // zapis (bez usuwania z Vercela — przejmuje ją nowe wydarzenie po ustawieniu DNS).
+    if (!isStalePendingClaim(taken)) {
+      return { status: "error", message: "Ta domena jest już podpięta do innego wydarzenia." };
     }
+    await admin.from("event_custom_domains").delete().eq("domain", domain).is("verified_at", null);
   }
 
+  // Najpierw zapis w bazie (unikalna domena = blokada przed równoległym podpięciem), potem Vercel.
   const { error } = await admin.from("event_custom_domains").insert({ event_id: eventId, domain });
   if (error) {
     console.error("[custom-domain] insert failed:", error.message);
-    if (!added.alreadyExists) await removeDomain(domain);
     return {
       status: "error",
       message: error.code === "23505" ? "Ta domena jest już podpięta do innego wydarzenia." : "Nie udało się zapisać domeny.",
     };
   }
+  const release = () => admin.from("event_custom_domains").delete().eq("event_id", eventId).eq("domain", domain);
+
+  const added = await addDomain(domain);
+  if (!added.ok) {
+    await release();
+    return { status: "error", message: "Nie udało się dodać domeny. Sprawdź nazwę i spróbuj ponownie." };
+  }
+  if (added.alreadyExists) {
+    // Domena już jest w Vercelu. W innym projekcie — cudza. W naszym, ale bez żadnego wydarzenia —
+    // to domena platformy (np. inna marka albo alias), której organizator nie może przejąć.
+    // Wyjątek: zwolniona niezweryfikowana domena innego wydarzenia (zapis usunięty wyżej).
+    const details = await getDomainDetails(domain);
+    if (!details?.inProject) {
+      await release();
+      return { status: "error", message: "Ta domena jest używana w innym serwisie. Usuń ją tam albo wybierz inną." };
+    }
+    if (!taken) {
+      await release();
+      return {
+        status: "error",
+        message: "Tej domeny nie można podpiąć. Jeśli należy do Ciebie, napisz do nas przez formularz kontaktowy.",
+      };
+    }
+  }
+
   const row = { event_id: eventId, domain, created_at: new Date().toISOString(), verified_at: null, last_checked_at: null };
   const view = await checkCustomDomain(row);
   revalidate(eventId);

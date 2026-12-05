@@ -98,3 +98,15 @@ export function customDomainState(input: {
   if (input.misconfigured !== false) return "pending_dns";
   return "active";
 }
+
+/** Po tylu dniach niezweryfikowana domena przestaje blokować podpięcie jej do innego wydarzenia. */
+export const PENDING_DOMAIN_CLAIM_DAYS = 7;
+
+/** Zapis domeny, której nikt nie zweryfikował (DNS) przez PENDING_DOMAIN_CLAIM_DAYS dni. */
+export function isStalePendingClaim(
+  row: { verified_at: string | null; created_at: string },
+  now: number = Date.now(),
+): boolean {
+  if (row.verified_at) return false;
+  return now - new Date(row.created_at).getTime() > PENDING_DOMAIN_CLAIM_DAYS * 24 * 3600_000;
+}

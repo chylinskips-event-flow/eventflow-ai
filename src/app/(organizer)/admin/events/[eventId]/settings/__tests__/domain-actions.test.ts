@@ -8,7 +8,7 @@ const state = {
   gate: true,
   configured: true,
   row: null as null | { event_id: string; domain: string; created_at: string; verified_at: string | null; last_checked_at: string | null },
-  taken: null as null | { event_id: string },
+  taken: null as null | { event_id: string; verified_at?: string | null; created_at?: string },
   insertError: null as null | { code: string; message: string },
 };
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => state.event }));
@@ -48,7 +48,15 @@ vi.mock("@/lib/supabase/admin", () => ({
         eq: () => q,
         maybeSingle: async () => ({ data: state.taken, error: null }),
         insert: async (payload: unknown) => (ops.push({ table, op: "insert", payload }), { error: state.insertError }),
-        delete: () => ({ eq: async () => (ops.push({ table, op: "delete" }), { error: null }) }),
+        delete: () => {
+          ops.push({ table, op: "delete" });
+          const chain: Record<string, unknown> = {
+            eq: () => chain,
+            is: () => chain,
+            then: (done: (v: unknown) => unknown) => Promise.resolve({ error: null }).then(done),
+          };
+          return chain;
+        },
       };
       return q;
     },
@@ -101,19 +109,39 @@ describe("connectCustomDomain", () => {
     expect(addDomain).not.toHaveBeenCalled();
   });
 
-  it("domena w innym projekcie Vercela (409, nie w naszym) → błąd bez zapisu", async () => {
+  it("domena w innym projekcie Vercela (409, nie w naszym) → błąd, zapis wycofany", async () => {
     addDomain.mockResolvedValue({ ok: true, alreadyExists: true });
     getDomainDetails.mockResolvedValueOnce({ inProject: false });
     const res = await connectCustomDomain("e1", idle, form("konferencja.firma.pl"));
     expect(res.message).toContain("innym serwisie");
-    expect(ops).toHaveLength(0);
+    expect(ops.map((o) => o.op)).toEqual(["insert", "delete"]);
   });
 
-  it("wyścig o domenę przy zapisie (23505) → wycofanie z Vercela", async () => {
+  it("domena platformy (już w naszym projekcie, bez wydarzenia) — nie da się jej przejąć", async () => {
+    addDomain.mockResolvedValue({ ok: true, alreadyExists: true });
+    getDomainDetails.mockResolvedValueOnce({ inProject: true, verified: true, verification: [] });
+    const res = await connectCustomDomain("e1", idle, form("inna-marka.pl"));
+    expect(res.status).toBe("error");
+    expect(res.message).toContain("nie można podpiąć");
+    expect(ops.map((o) => o.op)).toEqual(["insert", "delete"]);
+    expect(removeDomain).not.toHaveBeenCalled();
+  });
+
+  it("wyścig o domenę przy zapisie (23505) → błąd bez wywołań Vercela", async () => {
     state.insertError = { code: "23505", message: "dup" };
     const res = await connectCustomDomain("e1", idle, form("konferencja.firma.pl"));
     expect(res.message).toContain("innego wydarzenia");
-    expect(removeDomain).toHaveBeenCalledWith("konferencja.firma.pl");
+    expect(addDomain).not.toHaveBeenCalled();
+    expect(removeDomain).not.toHaveBeenCalled();
+  });
+
+  it("niezweryfikowana domena innego wydarzenia sprzed ponad 7 dni zostaje zwolniona", async () => {
+    state.taken = { event_id: "e2", verified_at: null, created_at: "2020-01-01T00:00:00Z" };
+    addDomain.mockResolvedValue({ ok: true, alreadyExists: true });
+    getDomainDetails.mockResolvedValueOnce({ inProject: true, verified: false, verification: [] });
+    const res = await connectCustomDomain("e1", idle, form("konferencja.firma.pl"));
+    expect(res.status).toBe("success");
+    expect(ops.map((o) => o.op)).toEqual(["delete", "insert"]);
   });
 });
 

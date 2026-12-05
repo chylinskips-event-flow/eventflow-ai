@@ -4,6 +4,10 @@ import { isCustomEventHost } from "@/lib/custom-domain-core";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 
+// Znacznik „już przepisane” z losową wartością tej instancji: nagłówek x-mw-rewritten wysłany
+// przez klienta nie może wyłączyć przepisywania domeny wydarzenia (i pokazać panelu na jego hoście).
+const REWRITE_MARK = crypto.randomUUID();
+
 // Subdomeny zarezerwowane — nie są slugami eventów.
 const RESERVED = new Set([
   "www", "admin", "app", "api", "mail", "send", "rsend",
@@ -18,7 +22,7 @@ export async function middleware(request: NextRequest) {
   // Guard: jeśli żądanie już zostało przepisane, nie rób tego ponownie.
   // /robots.txt nie jest przepisywany — subdomena wydarzenia dostaje te same reguły co apex
   // (wyłączone ścieżki z tokenem), zamiast 404 = „indeksuj wszystko”.
-  if (!request.headers.get("x-mw-rewritten") && pathname !== "/robots.txt") {
+  if (request.headers.get("x-mw-rewritten") !== REWRITE_MARK && pathname !== "/robots.txt") {
     const isEventSubdomain =
       host !== ROOT_DOMAIN &&
       host !== `www.${ROOT_DOMAIN}` &&
@@ -83,7 +87,7 @@ async function rewriteToEvent(request: NextRequest, slug: string, pathname: stri
 
   // Przekazujemy nagłówek loop-guard do przepisanego żądania.
   const forwardHeaders = new Headers(request.headers);
-  forwardHeaders.set("x-mw-rewritten", "1");
+  forwardHeaders.set("x-mw-rewritten", REWRITE_MARK);
 
   const rewriteResponse = NextResponse.rewrite(rewriteUrl, {
     request: { headers: forwardHeaders },

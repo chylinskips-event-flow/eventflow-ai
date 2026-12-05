@@ -95,6 +95,9 @@ export async function toggleQuestionVote(
 ): Promise<EngagementActionState> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
+  if (ctx.session.questions_enabled === false) {
+    return { status: "error", message: "Pytania do tej sesji są wyłączone." };
+  }
 
   const admin = createAdminClient();
   const { data: question } = await admin

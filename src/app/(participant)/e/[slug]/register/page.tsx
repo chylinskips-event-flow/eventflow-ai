@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EventFormShell } from "@/components/participant/event-form-shell";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { RegisterForm } from "./register-form";
+import { parseRequiredFields } from "@/lib/attendee-fields";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
 import { getOrigin } from "@/lib/request-origin";
 import { ReturnAccessLink } from "../return-access-link";
@@ -73,7 +74,12 @@ export default async function RegisterPage({
   return (
     <EventFormShell event={event} eyebrow="Rejestracja" title={event.name} backHref={backHref}>
       <RegisterForm
-        event={event}
+        event={{
+          id: event.id,
+          slug: event.slug,
+          name: event.name,
+          requiredFields: parseRequiredFields(event.required_attendee_fields),
+        }}
         interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
       />
       <ReturnAccessLink slug={slug} origin={origin} />

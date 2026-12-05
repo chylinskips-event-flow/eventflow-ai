@@ -79,6 +79,15 @@ async function readSessionFields(
     ),
   );
 
+  // Prelegenci tylko z tego wydarzenia (id z formularza — nie ufamy im bez sprawdzenia).
+  if (speakerIds.length > 0) {
+    const { data: own } = await supabase.from("speakers").select("id").eq("event_id", eventId).in("id", speakerIds);
+    const ownIds = new Set((own ?? []).map((r: { id: string }) => r.id));
+    if (speakerIds.some((id) => !ownIds.has(id))) {
+      return { error: "Wybrany prelegent nie należy do tego wydarzenia." } as const;
+    }
+  }
+
   if (typeof title !== "string" || !title.trim()) {
     return { error: "Podaj tytuł sesji." } as const;
   }
