@@ -65,6 +65,7 @@ import {
 import { EventSectionForm } from "./event-section-form";
 import { SectionStyleDialog } from "./section-style-dialog";
 import { RegisterIntroDialog } from "./register-intro-dialog";
+import type { PreviewEvent } from "./section-live-preview";
 import { describeSectionStyle, parseSectionStyle } from "@/lib/event-section-style";
 
 interface Props {
@@ -72,9 +73,11 @@ interface Props {
   initialSections: EventSection[];
   /** Kreator strony w pakiecie — bez niego kolejności i bloków stałych nie da się zmieniać. */
   canArrange?: boolean;
+  /** Kolor, styl strony i daty — do podglądu na żywo w oknach edycji. */
+  previewEvent?: PreviewEvent;
 }
 
-export function EventSectionsBuilder({ eventId, initialSections, canArrange = true }: Props) {
+export function EventSectionsBuilder({ eventId, initialSections, canArrange = true, previewEvent }: Props) {
   const [items, setOptimisticItems] = useOptimistic(resolvePageLayout(initialSections));
   const [editingSection, setEditingSection] = useState<EventSection | null>(null);
   const [showTypeMenu, setShowTypeMenu] = useState(false);
@@ -150,6 +153,7 @@ export function EventSectionsBuilder({ eventId, initialSections, canArrange = tr
           <ol className="flex flex-col gap-2" aria-label="Układ strony wydarzenia">
             {items.map((item) => (
               <SortableSectionRow
+                previewEvent={previewEvent}
                 key={item.key}
                 eventId={eventId}
                 item={item}
@@ -204,6 +208,7 @@ export function EventSectionsBuilder({ eventId, initialSections, canArrange = tr
           section={editingSection}
           open={!!editingSection}
           onClose={() => setEditingSection(null)}
+          previewEvent={previewEvent}
         />
       )}
     </div>
@@ -219,9 +224,10 @@ interface RowProps {
   onEdit: () => void;
   onToggle: (enabled: boolean) => void;
   onDelete: () => void;
+  previewEvent?: PreviewEvent;
 }
 
-function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDelete }: RowProps) {
+function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDelete, previewEvent }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: item.key, disabled: !canArrange });
 
@@ -337,7 +343,13 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
       {!builtin && (
         <>
           {canArrange && (
-            <SectionStyleDialog eventId={eventId} sectionKey={item.key} content={item.section.content} label={label} />
+            <SectionStyleDialog
+              eventId={eventId}
+              sectionKey={item.key}
+              content={item.section.content}
+              label={label}
+              preview={previewEvent ? { event: previewEvent, type: item.section.type } : undefined}
+            />
           )}
           <Button type="button" variant="ghost" size="sm" onClick={onEdit} aria-label={`Edytuj sekcję: ${label}`}>
             <Pencil className="size-4" />

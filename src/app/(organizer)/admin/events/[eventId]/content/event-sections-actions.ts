@@ -12,6 +12,7 @@ import {
   validateSectionContent,
   defaultContent,
   getEventSections,
+  SECTION_LIMITS,
 } from "@/lib/event-sections";
 import {
   ALWAYS_VISIBLE_BLOCK,
@@ -29,6 +30,7 @@ import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { MAX_INPUT_PIXELS } from "@/lib/gallery-core";
 import { referencedImagePaths } from "@/lib/section-blocks";
 import { parseRegisterIntro, validateRegisterIntro } from "@/lib/register-intro";
+import { renderMarkdown } from "@/lib/markdown";
 
 const STORAGE_BUCKET = "event-sections";
 const MAX_IMAGE_BYTES = ORGANIZER_IMAGE_MAX_BYTES;
@@ -582,4 +584,18 @@ export async function updateRegisterIntro(
   if (error) return { ok: false, error: "Nie udało się zapisać tekstu." };
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
+}
+
+/** Podgląd na żywo w panelu: Markdown z niezapisanej treści sekcji → HTML (ten sam renderer co strona). */
+export async function previewSectionMarkdown(
+  eventId: string,
+  texts: string[],
+): Promise<{ ok: boolean; html?: Record<string, string>; error?: string }> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { ok: false, error: "Brak dostępu." };
+  if (!Array.isArray(texts) || texts.length > 80) return { ok: false, error: "Za dużo tekstów." };
+  const unique = [...new Set(texts.filter((t): t is string => typeof t === "string"))];
+  if (unique.reduce((n, t) => n + t.length, 0) > SECTION_LIMITS.totalChars) return { ok: false, error: "Za długi tekst." };
+  const html = await Promise.all(unique.map((t) => renderMarkdown(t)));
+  return { ok: true, html: Object.fromEntries(unique.map((t, i) => [t, html[i]])) };
 }

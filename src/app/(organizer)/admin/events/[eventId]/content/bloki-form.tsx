@@ -38,6 +38,7 @@ import {
   type ColumnsLayout,
 } from "@/lib/section-blocks";
 import { updateEventSectionContent, uploadGaleriaImage } from "./event-sections-actions";
+import { useReportDraft } from "./section-draft";
 
 type Item = { id: number; block: Block };
 type PoolImage = { storage_path: string; alt?: string; _publicUrl?: string };
@@ -139,6 +140,13 @@ export function BlokiForm({ eventId, section, onClose }: { eventId: string; sect
       setUploadingId(null);
     }
   }
+
+  useReportDraft({
+    heading: heading.trim() || undefined,
+    layout,
+    columns: columns.map((c) => c.map((it) => it.block)),
+    images: pool.map(({ storage_path, alt }) => ({ storage_path, ...(alt ? { alt } : {}) })),
+  });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { parseVideoUrl } from "@/lib/event-sections";
-import { renderMarkdown } from "@/lib/markdown";
+import type { MarkdownLookup } from "@/lib/section-markdown";
 import { isBlockFilled, parseBlokiContent, type Block, type ButtonBlock, type ColumnsLayout } from "@/lib/section-blocks";
 import { cn } from "@/lib/utils";
 import { AccentText, SectionTitle } from "./accent-text";
@@ -32,7 +32,7 @@ function groupButtons(col: Block[]): (Indexed | Indexed<ButtonBlock>[])[] {
 }
 
 /** Sekcja „Własny układ”: kolumny z blokami ułożonymi przez organizatora. */
-export async function SectionBloki({ content, supabaseUrl, eyebrow }: { content: Record<string, unknown>; supabaseUrl: string; eyebrow?: string }) {
+export function SectionBloki({ content, supabaseUrl, eyebrow, md }: { content: Record<string, unknown>; supabaseUrl: string; eyebrow?: string; md: MarkdownLookup }) {
   const parsed = parseBlokiContent(content);
   const pool = new Set(parsed.images.map((i) => i.storage_path));
   const usable = (b: Block) => isBlockFilled(b) && (b.kind !== "obraz" || pool.has(b.storage_path));
@@ -40,11 +40,7 @@ export async function SectionBloki({ content, supabaseUrl, eyebrow }: { content:
   if (!columns.some((col) => col.some((b) => b.kind !== "odstep"))) return null;
 
   const HeadingTag = parsed.heading ? "h3" : "h2";
-  const rendered = await Promise.all(
-    columns.map((col) =>
-      Promise.all(col.map((b) => (b.kind === "tekst" ? renderMarkdown(b.text) : Promise.resolve("")))),
-    ),
-  );
+  const rendered = columns.map((col) => col.map((b) => (b.kind === "tekst" ? md(b.text) : "")));
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14" data-section-bloki="">

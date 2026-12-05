@@ -1,5 +1,7 @@
 "use client";
 
+import { SectionLivePreview, type PreviewEvent } from "./section-live-preview";
+import type { EventSection } from "@/lib/event-sections";
 import { useState, useTransition, useRef } from "react";
 import { Palette, Upload } from "lucide-react";
 import { Dialog, DialogActions, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -71,6 +73,7 @@ export function SectionStyleDialog({
   content,
   label,
   builtinMenuLabel,
+  preview,
 }: {
   eventId: string;
   /** id sekcji albo `builtin:{typ}` dla bloku stałego bez wiersza. */
@@ -79,6 +82,8 @@ export function SectionStyleDialog({
   label: string;
   /** Blok stały: jest w menu zawsze (gdy ma treść), można mu tylko zmienić nazwę w menu. */
   builtinMenuLabel?: string;
+  /** Sekcja dodatkowa: podgląd na żywo obok ustawień. */
+  preview?: { event: PreviewEvent; type: EventSection["type"] };
 }) {
   const builtin = builtinMenuLabel !== undefined;
   const initial = parseSectionStyle(content.style);
@@ -170,10 +175,11 @@ export function SectionStyleDialog({
         <Palette className="size-4" />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className={preview ? "sm:max-w-xl lg:max-w-5xl" : "sm:max-w-xl"}>
           <DialogHeader>
             <DialogTitle>Wygląd sekcji: {label}</DialogTitle>
           </DialogHeader>
+          <div className={preview ? "grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]" : undefined}>
           <form onSubmit={handleSave} className="flex flex-col gap-5">
             <Choice legend="Tło" value={background} options={BACKGROUND_LABELS} onChange={setBackground} swatches={SWATCH} />
             {background === "zdjecie" && (
@@ -287,6 +293,24 @@ export function SectionStyleDialog({
               </Button>
             </DialogActions>
           </form>
+          {preview && (
+            <div className="hidden lg:sticky lg:top-0 lg:block">
+              <SectionLivePreview
+                event={preview.event}
+                section={{ id: sectionKey, type: preview.type }}
+                content={content}
+                style={{
+                  background,
+                  ...(image ? { background_image: image.path } : {}),
+                  width,
+                  align,
+                  ...(inMenu && menuLabel.trim() ? { menu_label: menuLabel.trim() } : {}),
+                  ...(eyebrow.trim() ? { eyebrow: eyebrow.trim() } : {}),
+                }}
+              />
+            </div>
+          )}
+          </div>
         </DialogContent>
       </Dialog>
     </>
