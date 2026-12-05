@@ -412,32 +412,45 @@ export async function removeGaleriaImage(
 
 // ---- Wygląd sekcji ----------------------------------------------------------
 
-async function loadOwnSection(eventId: string, sectionId: string) {
+/**
+ * Sekcja do zmiany wyglądu: sekcja dodatkowa albo blok stały (klucz `builtin:{typ}` dla bloku bez
+ * wiersza — wtedy najpierw zapisujemy układ, żeby blok miał wiersz z treścią).
+ */
+async function loadOwnSection(eventId: string, key: string) {
   const event = await getOwnEvent(eventId);
   if (!event) return { error: "Brak dostępu." } as const;
   const gate = await featureGate(event.organization_id, "page_builder");
   if (!gate.ok) return { error: gate.message } as const;
   const supabase = createAdminClient();
+  let item = findLayoutItem(resolvePageLayout(await getEventSections(eventId)), key);
+  if (!item) return { error: "Sekcja nie istnieje." } as const;
+  if (item.kind === "builtin" && item.virtual) {
+    const ids = await materializeLayout(eventId);
+    const id = ids?.get(item.key);
+    if (!id) return { error: "Nie udało się zapisać układu strony." } as const;
+    item = { ...item, key: id, virtual: false };
+  }
   const { data: section } = await supabase
     .from("event_sections")
     .select("type, content")
-    .eq("id", sectionId)
+    .eq("id", item.key)
     .eq("event_id", eventId)
     .maybeSingle();
-  if (!section || isBuiltinBlock(section.type)) return { error: "Sekcja nie istnieje." } as const;
-  return { supabase, content: (section.content ?? {}) as Record<string, unknown> } as const;
+  if (!section) return { error: "Sekcja nie istnieje." } as const;
+  return { supabase, id: item.key, content: (section.content ?? {}) as Record<string, unknown> } as const;
 }
 
 /** Tło, szerokość, wyrównanie i napis w menu. Zdjęcie tła zmienia tylko upload/remove poniżej. */
 export async function updateEventSectionStyle(
   eventId: string,
-  sectionId: string,
+  sectionKey: string,
   input: Omit<SectionStyle, "background_image">,
 ): Promise<{ ok: boolean; error?: string }> {
   const invalid = validateSectionStyle(input);
   if (invalid) return { ok: false, error: invalid };
-  const loaded = await loadOwnSection(eventId, sectionId);
+  const loaded = await loadOwnSection(eventId, sectionKey);
   if ("error" in loaded) return { ok: false, error: loaded.error };
+  const sectionId = loaded.id;
 
   const current = parseSectionStyle(loaded.content.style);
   if (input.background === "zdjecie" && !current.background_image) {
@@ -456,15 +469,16 @@ export async function updateEventSectionStyle(
 
 export async function uploadSectionBackground(
   eventId: string,
-  sectionId: string,
+  sectionKey: string,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string; storage_path?: string; public_url?: string }> {
   const file = formData.get("image");
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Wybierz plik." };
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) return { ok: false, error: "Dozwolone formaty: JPEG, PNG, WebP." };
   if (file.size > MAX_IMAGE_BYTES) return { ok: false, error: "Plik nie może być większy niż 4 MB." };
-  const loaded = await loadOwnSection(eventId, sectionId);
+  const loaded = await loadOwnSection(eventId, sectionKey);
   if ("error" in loaded) return { ok: false, error: loaded.error };
+  const sectionId = loaded.id;
 
   let webp: Buffer;
   try {
@@ -502,10 +516,11 @@ export async function uploadSectionBackground(
 
 export async function removeSectionBackground(
   eventId: string,
-  sectionId: string,
+  sectionKey: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const loaded = await loadOwnSection(eventId, sectionId);
+  const loaded = await loadOwnSection(eventId, sectionKey);
   if ("error" in loaded) return { ok: false, error: loaded.error };
+  const sectionId = loaded.id;
   const previous = parseSectionStyle(loaded.content.style);
   const { background_image, ...rest } = previous;
   const style = parseSectionStyle({ ...rest, background: previous.background === "zdjecie" ? "brak" : previous.background });

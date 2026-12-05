@@ -12,8 +12,11 @@ export function SectionFrame({
   sectionId,
   style,
   primaryColor,
+  anchor = true,
   children,
 }: {
+  /** false = blok stały, który ma już własną kotwicę (#about, #agenda…). */
+  anchor?: boolean;
   sectionId: string;
   style: SectionStyle;
   primaryColor: string | null;
@@ -34,7 +37,7 @@ export function SectionFrame({
 
   return (
     <div
-      id={style.menu_label ? sectionAnchor(sectionId) : undefined}
+      id={anchor && style.menu_label ? sectionAnchor(sectionId) : undefined}
       data-section-frame=""
       data-section-bg={style.background}
       data-section-width={style.width}

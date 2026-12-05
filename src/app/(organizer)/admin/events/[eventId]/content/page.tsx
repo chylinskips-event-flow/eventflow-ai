@@ -12,6 +12,7 @@ import { EventSectionsBuilder } from "./event-sections-builder";
 import { featureGate } from "@/lib/entitlements";
 import { UpgradeNotice } from "@/components/upgrade-notice";
 import { PageShell } from "@/components/page-shell";
+import { PageTour, TourButton } from "../event-tour";
 import { TabbedSections } from "@/components/tabbed-sections";
 import { resolveTabKey } from "@/lib/url-tabs";
 import { CONTENT_DEFAULT_TAB, CONTENT_TABS, CONTENT_TAB_KEYS } from "@/lib/organizer-tabs";
@@ -84,7 +85,13 @@ export default async function EventContentPage({
   );
 
   return (
-    <PageShell icon={FileText} title="Strona wydarzenia" description="Baner, opis i układ publicznej strony wydarzenia.">
+    <PageShell
+      icon={FileText}
+      title="Strona wydarzenia"
+      description="Baner, opis i układ publicznej strony wydarzenia."
+      actions={<TourButton tour="strona" label="Jak to działa?" />}
+    >
+      <PageTour id="strona" />
       {!pageBuilderGate.ok && <UpgradeNotice message={pageBuilderGate.message} />}
 
       <TabbedSections

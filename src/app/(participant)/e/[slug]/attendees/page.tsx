@@ -1,3 +1,4 @@
+import { getCurrentTimestamp } from "@/lib/format";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { UserRound, Users } from "lucide-react";
@@ -108,7 +109,7 @@ export default async function AttendeesPage({
   let minutesUntilRefresh = 0;
   if (attendee.matches_generated_at) {
     const elapsedMin =
-      (Date.now() - new Date(attendee.matches_generated_at).getTime()) / 60000;
+      (getCurrentTimestamp() - new Date(attendee.matches_generated_at).getTime()) / 60000;
     minutesUntilRefresh = Math.max(0, Math.ceil(REFRESH_LIMIT_MIN - elapsedMin));
   }
 

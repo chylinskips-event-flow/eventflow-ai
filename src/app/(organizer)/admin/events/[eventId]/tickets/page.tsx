@@ -23,6 +23,7 @@ import { featureGate } from "@/lib/entitlements";
 import { DEFAULT_TIMEZONE } from "@/lib/timezones";
 import { UpgradeNotice } from "@/components/upgrade-notice";
 import { PageShell } from "@/components/page-shell";
+import { PageTour, TourButton } from "../event-tour";
 import { TabbedSections } from "@/components/tabbed-sections";
 import { resolveTabKey } from "@/lib/url-tabs";
 import { TICKETS_DEFAULT_TAB, TICKETS_TABS, TICKETS_TAB_KEYS } from "@/lib/organizer-tabs";
@@ -268,7 +269,9 @@ export default async function TicketsPage({
       wide
       title="Bilety"
       description="Typy biletów, ceny i pule, kody rabatowe oraz zamówienia."
+      actions={<TourButton tour="bilety" label="Jak to działa?" />}
     >
+      <PageTour id="bilety" />
       {!paidTicketsGate.ok && <UpgradeNotice message={paidTicketsGate.message} />}
 
       <TabbedSections

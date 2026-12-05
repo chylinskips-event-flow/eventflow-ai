@@ -17,7 +17,6 @@ import {
   type SectionBackground,
   type SectionWidth,
 } from "@/lib/event-section-style";
-import type { EventSection } from "@/lib/event-sections";
 import { removeSectionBackground, updateEventSectionStyle, uploadSectionBackground } from "./event-sections-actions";
 
 const SWATCH: Record<SectionBackground, string> = {
@@ -64,8 +63,23 @@ function Choice<T extends string>({
 }
 
 /** Wygląd sekcji dodatkowej: tło (ze zdjęciem), szerokość, wyrównanie, pozycja w menu strony. */
-export function SectionStyleDialog({ eventId, section, label }: { eventId: string; section: EventSection; label: string }) {
-  const initial = parseSectionStyle(section.content.style);
+export function SectionStyleDialog({
+  eventId,
+  sectionKey,
+  content,
+  label,
+  builtinMenuLabel,
+}: {
+  eventId: string;
+  /** id sekcji albo `builtin:{typ}` dla bloku stałego bez wiersza. */
+  sectionKey: string;
+  content: Record<string, unknown>;
+  label: string;
+  /** Blok stały: jest w menu zawsze (gdy ma treść), można mu tylko zmienić nazwę w menu. */
+  builtinMenuLabel?: string;
+}) {
+  const builtin = builtinMenuLabel !== undefined;
+  const initial = parseSectionStyle(content.style);
   const [open, setOpen] = useState(false);
   const [background, setBackground] = useState<SectionBackground>(initial.background);
   const [image, setImage] = useState<{ path: string; url?: string } | null>(
@@ -73,8 +87,10 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
   );
   const [width, setWidth] = useState<SectionWidth>(initial.width);
   const [align, setAlign] = useState<SectionAlign>(initial.align);
+  const defaultMenuLabel = () =>
+    builtin ? "" : typeof content.heading === "string" ? content.heading.slice(0, MENU_LABEL_MAX) : "";
   const [inMenu, setInMenu] = useState(!!initial.menu_label);
-  const [menuLabel, setMenuLabel] = useState(initial.menu_label ?? (typeof section.content.heading === "string" ? section.content.heading.slice(0, MENU_LABEL_MAX) : ""));
+  const [menuLabel, setMenuLabel] = useState(initial.menu_label ?? defaultMenuLabel());
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -84,13 +100,13 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
   // Okno zawsze startuje od zapisanego wyglądu (formularz nie jest przebudowywany po wgraniu zdjęcia,
   // żeby się nie zamykał).
   function openDialog() {
-    const saved = parseSectionStyle(section.content.style);
+    const saved = parseSectionStyle(content.style);
     setBackground(saved.background);
     setImage(saved.background_image ? { path: saved.background_image } : null);
     setWidth(saved.width);
     setAlign(saved.align);
     setInMenu(!!saved.menu_label);
-    setMenuLabel(saved.menu_label ?? (typeof section.content.heading === "string" ? section.content.heading.slice(0, MENU_LABEL_MAX) : ""));
+    setMenuLabel(saved.menu_label ?? defaultMenuLabel());
     setError(null);
     setOpen(true);
   }
@@ -101,7 +117,7 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
     const fd = new FormData();
     fd.set("image", file);
     try {
-      const res = await uploadSectionBackground(eventId, section.id, fd);
+      const res = await uploadSectionBackground(eventId, sectionKey, fd);
       if (!res.ok || !res.storage_path) setError(res.error ?? "Nie udało się wgrać zdjęcia.");
       else {
         setImage({ path: res.storage_path, url: res.public_url });
@@ -117,7 +133,7 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
   function handleRemoveImage() {
     setError(null);
     startTransition(async () => {
-      const res = await removeSectionBackground(eventId, section.id);
+      const res = await removeSectionBackground(eventId, sectionKey);
       if (!res.ok) return setError(res.error ?? "Nie udało się usunąć zdjęcia.");
       setImage(null);
       if (background === "zdjecie") setBackground("brak");
@@ -127,13 +143,13 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (inMenu && !menuLabel.trim()) return setError("Wpisz napis do menu albo odznacz „Pokaż w menu strony”.");
+    if (!builtin && inMenu && !menuLabel.trim()) return setError("Wpisz napis do menu albo odznacz „Pokaż w menu strony”.");
     startTransition(async () => {
-      const res = await updateEventSectionStyle(eventId, section.id, {
+      const res = await updateEventSectionStyle(eventId, sectionKey, {
         background,
         width,
         align,
-        ...(inMenu ? { menu_label: menuLabel.trim() } : {}),
+        ...((builtin ? menuLabel.trim() : inMenu && menuLabel.trim()) ? { menu_label: menuLabel.trim() } : {}),
       });
       if (!res.ok) return setError(res.error ?? "Nie udało się zapisać.");
       setOpen(false);
@@ -195,24 +211,38 @@ export function SectionStyleDialog({ eventId, section, label }: { eventId: strin
             )}
             <Choice legend="Szerokość" value={width} options={WIDTH_LABELS} onChange={setWidth} />
             <Choice legend="Wyrównanie tekstu" value={align} options={ALIGN_LABELS} onChange={setAlign} />
-            <div className="flex flex-col gap-2">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" className="size-4" checked={inMenu} onChange={(e) => setInMenu(e.target.checked)} />
-                Pokaż w menu strony
-              </label>
-              {inMenu && (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`menu-${section.id}`}>Napis w menu</Label>
-                  <Input
-                    id={`menu-${section.id}`}
-                    value={menuLabel}
-                    maxLength={MENU_LABEL_MAX}
-                    onChange={(e) => setMenuLabel(e.target.value)}
-                    placeholder="np. Opinie"
-                  />
-                </div>
-              )}
-            </div>
+            {builtin ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`menu-${sectionKey}`}>Nazwa w menu strony (opcjonalnie)</Label>
+                <Input
+                  id={`menu-${sectionKey}`}
+                  value={menuLabel}
+                  maxLength={MENU_LABEL_MAX}
+                  onChange={(e) => setMenuLabel(e.target.value)}
+                  placeholder={builtinMenuLabel}
+                />
+                <p className="text-xs text-muted-foreground">Puste pole = domyślna nazwa „{builtinMenuLabel}”.</p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" className="size-4" checked={inMenu} onChange={(e) => setInMenu(e.target.checked)} />
+                  Pokaż w menu strony
+                </label>
+                {inMenu && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor={`menu-${sectionKey}`}>Napis w menu</Label>
+                    <Input
+                      id={`menu-${sectionKey}`}
+                      value={menuLabel}
+                      maxLength={MENU_LABEL_MAX}
+                      onChange={(e) => setMenuLabel(e.target.value)}
+                      placeholder="np. Opinie"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             <DialogActions showCancel={false}>
               {error && <p role="alert" className="text-sm text-destructive sm:mr-auto sm:self-center">{error}</p>}
               <Button variant="outline" type="button" onClick={() => setOpen(false)} disabled={pending}>

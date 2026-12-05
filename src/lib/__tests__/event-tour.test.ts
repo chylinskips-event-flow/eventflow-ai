@@ -4,7 +4,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/components/logo", () => ({ Logo: () => null }));
 
-const { TOUR_STEPS, shouldAutoStartTour } = await import("../event-tour");
+const { TOUR_STEPS, TOURS, shouldAutoStartTour, shouldAutoStartPageTour, tourDoneKey, isTourId } = await import("../event-tour");
 const { buildNavSections } = await import("@/app/(organizer)/admin/events/[eventId]/event-sidebar");
 
 describe("samouczek panelu wydarzenia", () => {
@@ -23,5 +23,17 @@ describe("samouczek panelu wydarzenia", () => {
     expect(navTargets.length).toBeGreaterThan(5);
     for (const t of navTargets) expect(paths).toContain(t);
     expect(TOUR_STEPS.length).toBeLessThanOrEqual(12);
+  });
+
+  it("przewodniki stron: po przewodniku po panelu, raz na stronę; osobne klucze", () => {
+    expect(shouldAutoStartPageTour({ done: false, panelDone: true, automated: false, forced: false })).toBe(true);
+    expect(shouldAutoStartPageTour({ done: false, panelDone: false, automated: false, forced: false })).toBe(false);
+    expect(shouldAutoStartPageTour({ done: true, panelDone: true, automated: false, forced: false })).toBe(false);
+    expect(shouldAutoStartPageTour({ done: false, panelDone: true, automated: true, forced: false })).toBe(false);
+    expect(tourDoneKey("panel")).toBe("eventro:tour-done");
+    expect(tourDoneKey("bilety")).toBe("eventro:tour-done:bilety");
+    expect(isTourId("recepcja")).toBe(true);
+    expect(isTourId("hack")).toBe(false);
+    for (const steps of Object.values(TOURS)) expect(steps.length).toBeGreaterThanOrEqual(3);
   });
 });

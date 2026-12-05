@@ -10,6 +10,7 @@ import {
   isSessionOngoing,
 } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 function AgendaBadge() {
   return (
@@ -32,9 +33,7 @@ export function LiveNow({
   timezone: string | null;
   agendaHref?: string;
 }) {
-  // TODO(post-MVP): auto-odświeżanie tej sekcji co ~30s (router.refresh po
-  // stronie klienta albo revalidate), żeby "teraz trwa" aktualizowało się bez
-  // ręcznego odświeżania strony. Na MVP uczestnik odświeża stronę sam.
+  // „Teraz trwa” liczone na serwerze; AutoRefresh odświeża sekcję co 30 s (i po powrocie do karty).
   const now = getCurrentTimestamp();
 
   const ongoing = sessions.filter((session) => isSessionOngoing(session, now));
@@ -51,6 +50,7 @@ export function LiveNow({
 
   return (
     <section className="flex flex-col gap-5">
+      <AutoRefresh intervalMs={30_000} />
       <div className="flex flex-col gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Teraz trwa</h2>
         {ongoing.length > 0 ? (

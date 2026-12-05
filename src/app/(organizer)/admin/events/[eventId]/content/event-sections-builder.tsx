@@ -52,6 +52,7 @@ import {
   ALWAYS_VISIBLE_BLOCK,
   BUILTIN_EDIT,
   BUILTIN_LABELS,
+  BUILTIN_MENU_LABELS,
   resolvePageLayout,
   type LayoutItem,
 } from "@/lib/event-page-layout";
@@ -274,6 +275,9 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
                 {BUILTIN_EDIT[item.type].label}
               </Link>
               {item.type === ALWAYS_VISIBLE_BLOCK && " · zawsze widoczny"}
+              {describeSectionStyle(parseSectionStyle(item.content.style)) && (
+                <span className="block text-primary">{describeSectionStyle(parseSectionStyle(item.content.style))}</span>
+              )}
             </span>
           ) : (
             <>
@@ -285,6 +289,16 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
           )}
         </div>
       </div>
+
+      {builtin && canArrange && (
+        <SectionStyleDialog
+          eventId={eventId}
+          sectionKey={item.key}
+          content={item.content}
+          label={label}
+          builtinMenuLabel={BUILTIN_MENU_LABELS[item.type]}
+        />
+      )}
 
       {canToggle && (
         <label
@@ -314,7 +328,9 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
 
       {!builtin && (
         <>
-          {canArrange && <SectionStyleDialog eventId={eventId} section={item.section} label={label} />}
+          {canArrange && (
+            <SectionStyleDialog eventId={eventId} sectionKey={item.key} content={item.section.content} label={label} />
+          )}
           <Button type="button" variant="ghost" size="sm" onClick={onEdit} aria-label={`Edytuj sekcję: ${label}`}>
             <Pencil className="size-4" />
           </Button>

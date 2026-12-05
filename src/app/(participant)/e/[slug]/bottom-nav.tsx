@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -39,11 +39,15 @@ export function BottomNav({
 }) {
   const pathname = usePathname();
   const homeHref = basePath || "/";
-  const [moreOpen, setMoreOpen] = useState(false);
-
-  useEffect(() => {
-    setMoreOpen(false);
-  }, [pathname]);
+  // Arkusz „Więcej” zamyka się po zmianie strony: zapamiętana ścieżka, przy której go otwarto.
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const moreOpen = openedAt === pathname;
+  const setMoreOpen = (open: boolean | ((prev: boolean) => boolean)) =>
+    setOpenedAt((prev) => {
+      const wasOpen = prev === pathname;
+      const next = typeof open === "function" ? open(wasOpen) : open;
+      return next ? pathname : null;
+    });
 
   const mainItems: NavItem[] = [
     { href: homeHref,                      icon: Home,         label: "Start"       },
