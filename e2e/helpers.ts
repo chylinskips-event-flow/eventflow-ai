@@ -97,3 +97,31 @@ export async function loginWithMagicLink(page: Page, loginPath: string, email: s
   }
   await page.goto(link);
 }
+
+/**
+ * Wybór daty i godziny w polskim kalendarzu (DateTimePicker / DateTimeField) dla pustego pola.
+ * `local` = "YYYY-MM-DDTHH:mm" w strefie Europe/Warsaw (jak w konfiguracji testów); minuty co 5.
+ */
+export async function pickDateTime(page: Page, fieldId: string, local: string) {
+  const [date, time] = local.split("T");
+  const [y, m, d] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":");
+  const now = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit" })
+      .formatToParts(new Date())
+      .map((p) => [p.type, p.value]),
+  );
+  const diff = y * 12 + (m - 1) - (Number(now.year) * 12 + Number(now.month) - 1);
+
+  await page.locator(`#${fieldId}`).click();
+  const popover = page.locator('[data-slot="popover-content"]');
+  await expect(popover).toBeVisible();
+  for (let i = 0; i < Math.abs(diff); i++) await popover.getByRole("button").nth(diff > 0 ? 1 : 0).click();
+  await popover.getByRole("button", { name: String(d), exact: true }).click();
+  await popover.getByRole("combobox", { name: "Godzina" }).click();
+  await page.getByRole("option", { name: hour, exact: true }).click();
+  await popover.getByRole("combobox", { name: "Minuty" }).click();
+  await page.getByRole("option", { name: minute, exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+}

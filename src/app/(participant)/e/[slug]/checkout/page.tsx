@@ -8,6 +8,8 @@ import { hasFeature } from "@/lib/entitlements";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EventFormShell } from "@/components/participant/event-form-shell";
 import { CheckoutForm } from "./checkout-form";
+import { parseRequiredFields } from "@/lib/attendee-fields";
+import { DEFAULT_INTEREST_OPTIONS } from "@/lib/events";
 
 export default async function CheckoutPage({
   params,
@@ -70,7 +72,13 @@ export default async function CheckoutPage({
       title={event.name}
       backHref={backHref}
     >
-      <CheckoutForm eventId={event.id} slug={slug} ticket={ticket} />
+      <CheckoutForm
+        eventId={event.id}
+        slug={slug}
+        ticket={ticket}
+        requiredFields={parseRequiredFields(event.required_attendee_fields)}
+        interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
+      />
     </EventFormShell>
   );
 }

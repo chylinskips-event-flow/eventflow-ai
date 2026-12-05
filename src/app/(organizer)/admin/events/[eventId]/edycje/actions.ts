@@ -7,7 +7,7 @@ import { featureGate, getLimit } from "@/lib/entitlements";
 import { parseDateTimeLocal } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
 import { checkEventSlug, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
-import { parseCopyOptions, suggestSeriesName } from "@/lib/event-series-core";
+import { matchShiftedSessions, parseCopyOptions, suggestSeriesName } from "@/lib/event-series-core";
 import { copyEditionAssets } from "@/lib/event-series-assets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -109,6 +109,12 @@ export async function createNextEdition(
     .eq("id", newId);
   if (settingsError) console.error("[editions] settings copy failed:", settingsError.message);
 
+  // Wyłączone pytania z sali przy sesjach: funkcja klonowania kopiuje sesje z przesunięciem dat
+  // o różnicę początków wydarzeń — dopasowujemy po tytule i przesuniętym początku.
+  await copySessionQuestionSettings(admin, event, newId, startsIso).catch((e) =>
+    console.error("[editions] session settings copy failed:", e instanceof Error ? e.message : e),
+  );
+
   const failedFiles = await copyEditionAssets(event.id, newId).catch((e) => {
     console.error("[editions] asset copy failed:", e instanceof Error ? e.message : e);
     return 1;
@@ -196,4 +202,23 @@ export async function leaveSeries(eventId: string): Promise<EditionFormState> {
   revalidatePath(`/admin/events/${eventId}/edycje`);
   revalidatePath("/admin");
   return { status: "success", message: "Wydarzenie odłączone od serii." };
+}
+
+async function copySessionQuestionSettings(
+  admin: ReturnType<typeof createAdminClient>,
+  source: { id: string; starts_at: string | null },
+  newId: string,
+  newStartsIso: string,
+): Promise<void> {
+  if (!source.starts_at) return;
+  const { data: off } = await admin
+    .from("sessions")
+    .select("title, starts_at")
+    .eq("event_id", source.id)
+    .eq("questions_enabled", false);
+  if (!off?.length) return;
+  const offsetMs = new Date(newStartsIso).getTime() - new Date(source.starts_at).getTime();
+  const { data: copies } = await admin.from("sessions").select("id, title, starts_at").eq("event_id", newId);
+  const ids = matchShiftedSessions(off, copies ?? [], offsetMs);
+  if (ids.length) await admin.from("sessions").update({ questions_enabled: false }).in("id", ids);
 }

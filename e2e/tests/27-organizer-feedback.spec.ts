@@ -128,6 +128,33 @@ test.describe("uczestnik", () => {
     await expect(page).toHaveURL(/\/welcome/);
   });
 
+  test("bilet darmowy: kasa pyta o firmę i stanowisko, zapisuje je u uczestnika", async ({ page }) => {
+    const { data: tt } = await admin()
+      .from("ticket_types")
+      .insert({ event_id: event.id, name: "Wejściówka", price: 0, currency: "PLN", enabled: true })
+      .select("id")
+      .single();
+    await page.goto(`/e/${event.slug}/checkout?ticket=${tt!.id}`);
+    await expect(page.getByText("Organizator prosi też o te dane:")).toBeVisible();
+    await page.locator("#co-first").fill("Tomasz");
+    await page.locator("#co-last").fill("Kasowy");
+    await page.locator("#co-email").fill(`tomasz-${RUN}@e2e.test`);
+    await page.locator("#co-gdpr").click();
+    await page.locator("#co-company").fill("Kasa SA");
+    // Serwer też pilnuje: bez stanowiska (omijamy walidację przeglądarki) → komunikat, pola zostają.
+    await page.locator("#co-job_title").evaluate((el) => el.removeAttribute("required"));
+    await page.getByRole("button", { name: /Zarejestruj/ }).click();
+    await expect(page.getByText("Uzupełnij pole: Stanowisko.")).toBeVisible();
+    await expect(page.locator("#co-company")).toHaveValue("Kasa SA");
+    await expect(page.locator("#co-gdpr")).toHaveAttribute("data-state", "checked");
+
+    await page.locator("#co-job_title").fill("Księgowy");
+    await page.getByRole("button", { name: /Zarejestruj/ }).click();
+    await expect(page).toHaveURL(/checkout\/success/);
+    const { data } = await admin().from("attendees").select("company, job_title").eq("email", `tomasz-${RUN}@e2e.test`).single();
+    expect(data).toEqual({ company: "Kasa SA", job_title: "Księgowy" });
+  });
+
   test("pytania wyłączone w sesji: brak formularza pytań", async ({ page }) => {
     const { data: a } = await admin()
       .from("attendees")

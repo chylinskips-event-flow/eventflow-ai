@@ -75,6 +75,15 @@ describe("webhook P24: potwierdzona płatność", () => {
     expect(sent.confirmation).toHaveLength(1);
   });
 
+  it("dane profilu z kasy (obowiązkowe pola) trafiają do uczestnika, obce klucze nie", async () => {
+    order.buyer_profile = { company: " Firma SA ", job_title: "CEO", interests: ["AI", 5], goal: "", status: "pending" };
+    await notify();
+    const [attendee] = db.inserts("attendees") as Record<string, unknown>[];
+    expect(attendee).toMatchObject({ company: "Firma SA", job_title: "CEO", interests: ["AI"], status: "approved" });
+    expect(attendee).not.toHaveProperty("goal");
+    expect(attendee).not.toHaveProperty("industry");
+  });
+
   it("starsze zamówienie bez osobnych pól: imię to pierwszy wyraz, reszta to nazwisko", async () => {
     order.buyer_first_name = null;
     order.buyer_last_name = null;

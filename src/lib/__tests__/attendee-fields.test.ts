@@ -4,7 +4,10 @@ import {
   missingFieldMessage,
   missingRequiredFields,
   parseBadgeAvatar,
+  nonEmptyProfile,
   parseRequiredFields,
+  profileFromForm,
+  profileFromStored,
   requiredFieldsFromForm,
 } from "../attendee-fields";
 
@@ -42,5 +45,20 @@ describe("zdjęcie na identyfikatorze", () => {
     expect(parseBadgeAvatar("brak")).toBe("brak");
     expect(parseBadgeAvatar("zdjecie")).toBe("zdjecie");
     expect(parseBadgeAvatar("x")).toBe("zdjecie_lub_inicjaly");
+  });
+});
+
+describe("profil z kasy", () => {
+  it("formularz: przycina, pomija puste; zapisany JSON: tylko znane pola", () => {
+    const f = new FormData();
+    f.set("company", "  ACME ");
+    f.set("job_title", " ");
+    f.append("interests", "AI");
+    f.append("interests", "");
+    expect(profileFromForm(f)).toEqual({ company: "ACME", job_title: null, industry: null, interests: ["AI"], goal: null });
+    expect(profileFromStored(null)).toBeNull();
+    expect(profileFromStored([])).toBeNull();
+    expect(profileFromStored({ hack: 1 })).toBeNull();
+    expect(nonEmptyProfile(profileFromStored({ company: "X", email: "a@b" }))).toEqual({ company: "X" });
   });
 });

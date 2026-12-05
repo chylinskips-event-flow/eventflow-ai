@@ -1,5 +1,14 @@
 "use server";
 
+import {
+  missingFieldMessage,
+  missingRequiredFields,
+  nonEmptyProfile,
+  parseRequiredFields,
+  profileFromForm,
+  type AttendeeProfile,
+} from "@/lib/attendee-fields";
+
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -70,6 +79,9 @@ export async function completeFreeCheckout(
     return { status: "error", message: "Wydarzenie nie istnieje." };
   const freeUnavailable = getRegistrationUnavailableReason(event);
   if (freeUnavailable) return { status: "error", message: freeUnavailable };
+  const profile = profileFromForm(formData);
+  const missingFree = missingFieldMessage(missingRequiredFields(parseRequiredFields(event.required_attendee_fields), profile));
+  if (missingFree) return { status: "error", message: missingFree };
 
   // Bilet darmowy = rejestracja bez płatności: ten sam adres już zarejestrowany w tym
   // wydarzeniu → bez nowego rekordu i bez rezerwacji puli, link do panelu (jak „Wejdź ponownie”).
@@ -112,6 +124,7 @@ export async function completeFreeCheckout(
     email: email.trim(),
     marketingConsent,
     discountCodeId: null,
+    profile,
   });
 }
 
@@ -131,6 +144,8 @@ async function issueFreeTicket(params: {
   email: string;
   marketingConsent: boolean;
   discountCodeId: string | null;
+  /** Dane profilu z formularza kasy (obowiązkowe pola organizatora). */
+  profile?: AttendeeProfile | null;
 }): Promise<FreeCheckoutState> {
   const { event, slug, ticketType: tt, marketingConsent, discountCodeId } = params;
   const supabase = createAdminClient();
@@ -164,6 +179,7 @@ async function issueFreeTicket(params: {
       gdpr_consent_at: now,
       marketing_consent: marketingConsent,
       status: attendeeStatus,
+      ...nonEmptyProfile(params.profile ?? null),
     })
     .select("id, qr_code_token, check_in_token")
     .single();
@@ -357,7 +373,10 @@ export async function startPaidCheckout(
     .maybeSingle<Event>();
   if (!event) return { status: "error", message: "Wydarzenie nie istnieje." };
   const paidUnavailable = getRegistrationUnavailableReason(event);
+  const profile = profileFromForm(formData);
+  const missingPaid = missingFieldMessage(missingRequiredFields(parseRequiredFields(event.required_attendee_fields), profile));
   if (paidUnavailable) return { status: "error", message: paidUnavailable };
+  if (missingPaid) return { status: "error", message: missingPaid };
   if (!(await hasFeature(event.organization_id, "tickets_paid")))
     return { status: "error", message: "Sprzedaż biletów płatnych jest niedostępna dla tego wydarzenia." };
   if (await isAttendeeLimitReached(event, { includePendingOrders: true }))
@@ -414,6 +433,7 @@ export async function startPaidCheckout(
       email: trimmedEmail,
       marketingConsent,
       discountCodeId,
+      profile,
     });
     await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
     return failed.status === "already_registered" ? failed : { status: "error", message: failed.message };
@@ -485,6 +505,13 @@ export async function startPaidCheckout(
       await supabase.rpc("unreserve_ticket_quantity", { p_ticket_type_id: ticketTypeId, p_quantity: 1 });
     }
     return { status: "error", message: "Nie udało się utworzyć zamówienia. Spróbuj ponownie." };
+  }
+
+  // Dane profilu z kasy — na uczestnika trafią po opłaceniu (webhook). Brak kolumny przed
+  // migracją albo błąd zapisu nie blokuje zakupu (uczestnik uzupełni profil w panelu).
+  if (Object.keys(nonEmptyProfile(profile)).length > 0) {
+    const { error: profileError } = await supabase.from("orders").update({ buyer_profile: profile }).eq("id", order.id);
+    if (profileError) console.error("[checkout] buyer_profile save failed:", profileError.message);
   }
 
   // 7. Create order item (price snapshot)

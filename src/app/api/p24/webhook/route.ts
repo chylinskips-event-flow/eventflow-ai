@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { nonEmptyProfile, profileFromStored } from "@/lib/attendee-fields";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrigin } from "@/lib/request-origin";
 import {
@@ -222,6 +223,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   // Dane z formularza kasy (imię, nazwisko, zgoda marketingowa) zapisane na zamówieniu.
   const { firstName: buyerFirstName, lastName: buyerLastName } = buyerNameParts(order);
+  // Profil z kasy (obowiązkowe pola organizatora). Osobne zapytanie: brak kolumny przed
+  // migracją nie może zablokować wydania biletów po płatności.
+  const { data: profileRow, error: profileError } = await supabase
+    .from("orders")
+    .select("buyer_profile")
+    .eq("id", order.id)
+    .maybeSingle();
+  if (profileError) console.error("[p24-webhook] buyer_profile read failed:", profileError.message);
+  const buyerProfile = nonEmptyProfile(profileFromStored((profileRow as { buyer_profile?: unknown } | null)?.buyer_profile));
   let firstCheckInToken: string | null = null;
   let firstQrToken: string | null = null;
 
@@ -237,6 +247,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           gdpr_consent_at: order.created_at ?? new Date().toISOString(),
           marketing_consent: order.marketing_consent === true,
           status: "approved",
+          ...buyerProfile,
         })
         .select("id, qr_code_token, check_in_token")
         .single();

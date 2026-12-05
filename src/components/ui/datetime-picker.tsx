@@ -68,12 +68,18 @@ export function DateTimePicker({
   name,
   id,
   className,
+  placeholder = "Wybierz datę i godzinę",
+  clearable = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   name?: string;
   id?: string;
   className?: string;
+  /** Napis na przycisku, gdy data nie jest wybrana. */
+  placeholder?: string;
+  /** Pole opcjonalne: przycisk „Wyczyść” w okienku. */
+  clearable?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [datePart, timePart] = value ? value.split("T") : ["", ""];
@@ -126,7 +132,7 @@ export function DateTimePicker({
     ? `${TRIGGER_FMT.format(
         new Date(selected!.year, selected!.month, selected!.day),
       )}, ${timePart || DEFAULT_TIME}`
-    : "Wybierz datę i godzinę";
+    : placeholder;
 
   const grid = buildGrid(view.year, view.month);
 
@@ -244,9 +250,67 @@ export function DateTimePicker({
                 </Select>
               </div>
             </div>
+            {clearable && value && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                onClick={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+              >
+                Wyczyść
+              </Button>
+            )}
           </div>
         </PopoverContent>
       </Popover>
+    </>
+  );
+}
+
+/**
+ * Pole daty i godziny do formularzy bez własnego stanu (zamiennik <input type="datetime-local">):
+ * polski kalendarz, wartość „YYYY-MM-DDTHH:mm” w ukrytym polu `name`. Reset formularza przywraca
+ * wartość początkową, a w polu opcjonalnym jest „Wyczyść”.
+ */
+export function DateTimeField({
+  name,
+  id,
+  defaultValue = "",
+  placeholder,
+  clearable = true,
+}: {
+  name: string;
+  id?: string;
+  defaultValue?: string;
+  placeholder?: string;
+  clearable?: boolean;
+}) {
+  const [value, setValue] = React.useState(defaultValue);
+  const anchor = React.useRef<HTMLSpanElement>(null);
+
+  React.useEffect(() => {
+    const form = anchor.current?.closest("form");
+    if (!form) return;
+    const onReset = () => setValue(defaultValue);
+    form.addEventListener("reset", onReset);
+    return () => form.removeEventListener("reset", onReset);
+  }, [defaultValue]);
+
+  return (
+    <>
+      <span ref={anchor} hidden />
+      <DateTimePicker
+        id={id}
+        name={name}
+        value={value}
+        onChange={setValue}
+        placeholder={placeholder}
+        clearable={clearable}
+      />
     </>
   );
 }

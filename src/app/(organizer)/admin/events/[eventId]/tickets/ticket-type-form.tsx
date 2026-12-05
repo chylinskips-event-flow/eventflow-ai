@@ -3,6 +3,7 @@
 import { useActionState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateTimeField } from "@/components/ui/datetime-picker";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -75,11 +76,11 @@ function CreateForm({ eventId }: { eventId: string }) {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="ct-start">Sprzedaż od</Label>
-          <Input id="ct-start" name="sales_start" type="datetime-local" />
+          <DateTimeField id="ct-start" name="sales_start" placeholder="Od razu" />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ct-end">Sprzedaż do</Label>
-          <Input id="ct-end" name="sales_end" type="datetime-local" />
+          <DateTimeField id="ct-end" name="sales_end" placeholder="Bez końca" />
         </div>
       </div>
 
@@ -151,7 +152,7 @@ function EditForm({
           rows={2}
           maxLength={500}
           defaultValue={ticket.description ?? ""}
-        />
+          />
       </div>
 
       <div className="grid grid-cols-2 gap-4">
@@ -183,20 +184,20 @@ function EditForm({
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="et-start">Sprzedaż od</Label>
-          <Input
+          <DateTimeField
             id="et-start"
             name="sales_start"
-            type="datetime-local"
-            defaultValue={toDateTimeLocalValue(ticket.sales_start, timeZone)}
+            placeholder="Od razu"
+            defaultValue={toDateTimeLocalValue(ticket.sales_start, timeZone) ?? ""}
           />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="et-end">Sprzedaż do</Label>
-          <Input
+          <DateTimeField
             id="et-end"
             name="sales_end"
-            type="datetime-local"
-            defaultValue={toDateTimeLocalValue(ticket.sales_end, timeZone)}
+            placeholder="Bez końca"
+            defaultValue={toDateTimeLocalValue(ticket.sales_end, timeZone) ?? ""}
           />
         </div>
       </div>

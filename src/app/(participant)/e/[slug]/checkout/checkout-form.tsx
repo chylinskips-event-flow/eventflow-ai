@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
+import { RequiredProfileFields } from "@/components/required-profile-fields";
+import type { AttendeeField } from "@/lib/attendee-fields";
 import {
   completeFreeCheckout,
   startPaidCheckout,
@@ -23,10 +25,15 @@ export function CheckoutForm({
   eventId,
   slug,
   ticket,
+  requiredFields = [],
+  interestOptions = [],
 }: {
   eventId: string;
   slug: string;
   ticket: TicketType;
+  /** Obowiązkowe pola profilu ustawione przez organizatora. */
+  requiredFields?: AttendeeField[];
+  interestOptions?: string[];
 }) {
   const isFree = ticket.price === 0;
 
@@ -70,7 +77,15 @@ export function CheckoutForm({
             <div className="shrink-0 text-2xl font-bold tracking-tight">{formatPrice(ticket.price)}</div>
           </div>
 
-          <form action={formAction} className="space-y-5">
+          <form
+            // onSubmit zamiast action: bez resetu formularza po błędzie (zgody i pola zostają).
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              startTransition(() => formAction(data));
+            }}
+            className="space-y-5"
+          >
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="co-first">Imię *</Label>
@@ -115,6 +130,8 @@ export function CheckoutForm({
                 Na ten adres wyślemy bilet z kodem QR.
               </p>
             </div>
+
+            <RequiredProfileFields required={requiredFields} interestOptions={interestOptions} />
 
             {!isFree && (
               <details className="group">
