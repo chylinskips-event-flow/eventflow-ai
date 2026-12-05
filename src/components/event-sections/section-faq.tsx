@@ -1,7 +1,8 @@
+import { SectionTitle } from "./accent-text";
 import type { FaqContent } from "@/lib/event-sections";
 import { renderMarkdown } from "@/lib/markdown";
 
-export async function SectionFaq({ content }: { content: FaqContent }) {
+export async function SectionFaq({ content, eyebrow }: { content: FaqContent; eyebrow?: string }) {
   if (!content.items?.length) return null;
 
   const renderedItems = await Promise.all(
@@ -13,10 +14,8 @@ export async function SectionFaq({ content }: { content: FaqContent }) {
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-10">
-      {content.heading && (
-        <h2 className="mb-6 text-xl font-semibold">{content.heading}</h2>
-      )}
-      <div className="flex flex-col divide-y rounded-xl border overflow-hidden">
+      <SectionTitle heading={content.heading} eyebrow={eyebrow} className="mb-6 text-xl font-semibold" />
+      <div data-ev-card="" className="flex flex-col divide-y rounded-xl border overflow-hidden">
         {renderedItems.map((item, i) => (
           <details key={i} className="group">
             <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-medium hover:bg-muted/50 transition-colors [&::-webkit-details-marker]:hidden">

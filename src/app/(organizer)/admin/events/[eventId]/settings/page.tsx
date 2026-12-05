@@ -13,6 +13,7 @@ import { SubdomainStatus } from "../subdomain-status";
 import { featureGate } from "@/lib/entitlements";
 import { checkCustomDomain, getEventCustomDomain } from "@/lib/custom-domain";
 import { CustomDomainPanel } from "./custom-domain-panel";
+import { PageStylePanel } from "./page-style-panel";
 import { SETTINGS_DEFAULT_TAB, SETTINGS_TAB_KEYS } from "@/lib/organizer-tabs";
 import { resolveTabKey } from "@/lib/url-tabs";
 
@@ -95,6 +96,7 @@ export default async function EventSettingsPage({
       badgesLockedMessage={badgesGate.ok ? null : badgesGate.message}
       publishMissing={missingBeforePublish(checklist)}
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
+      brandingExtra={<PageStylePanel eventId={eventId} eventName={event.name} initial={event.page_style} />}
       domainPanel={
         <CustomDomainPanel
           eventId={eventId}

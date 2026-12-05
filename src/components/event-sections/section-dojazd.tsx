@@ -1,7 +1,8 @@
+import { SectionTitle } from "./accent-text";
 import { MapPin, Navigation } from "lucide-react";
 import type { DojazdContent } from "@/lib/event-sections";
 
-export function SectionDojazd({ content }: { content: DojazdContent }) {
+export function SectionDojazd({ content, eyebrow }: { content: DojazdContent; eyebrow?: string }) {
   if (!content.address) return null;
 
   const gmapsSearch = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(content.address)}`;
@@ -9,10 +10,8 @@ export function SectionDojazd({ content }: { content: DojazdContent }) {
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-10">
-      {content.heading && (
-        <h2 className="mb-4 text-xl font-semibold">{content.heading}</h2>
-      )}
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-5">
+      <SectionTitle heading={content.heading} eyebrow={eyebrow} className="mb-4 text-xl font-semibold" />
+      <div data-ev-card="" className="flex flex-col gap-3 rounded-xl border bg-card p-5">
         <div className="flex items-start gap-3">
           <MapPin className="mt-0.5 size-5 shrink-0 text-primary" />
           <p className="text-base">{content.address}</p>

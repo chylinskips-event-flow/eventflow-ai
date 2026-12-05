@@ -15,6 +15,7 @@ import {
   getEventBySlugForRegistration,
   getRegistrationUnavailableReason,
   isCurrentUserEventOwner,
+  DEFAULT_INTEREST_OPTIONS,
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,11 @@ import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
 import { EventSectionBlock } from "@/components/event-sections";
 import { SectionFrame } from "@/components/event-sections/section-frame";
+import { parsePageStyle, splitAccent } from "@/lib/event-page-style";
+import { parseRegisterIntro } from "@/lib/register-intro";
+import { SectionTitle } from "@/components/event-sections/accent-text";
+import { RegisterForm } from "./register/register-form";
+import { renderMarkdown } from "@/lib/markdown";
 import { isDefaultSectionStyle, parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
@@ -527,6 +533,12 @@ export default async function ParticipantEventPage({
 
   // Układ strony ustawiony przez organizatora (Strona wydarzenia → Sekcje strony): bloki stałe i sekcje dodatkowe.
   const layout = visibleLayout(eventSections);
+  // Nadtytuł i nagłówek bloków stałych z okna „Wygląd” (puste = domyślne).
+  const builtinText = (type: BuiltinBlockType, eyebrow: string, title: string) => {
+    const item = layout.find((i) => i.kind === "builtin" && i.type === type);
+    const style = parseSectionStyle(item?.kind === "builtin" ? item.content.style : undefined);
+    return { eyebrow: style.eyebrow ?? eyebrow, title: style.title ?? title };
+  };
   const blockLinks: Record<BuiltinBlockType, { href: string; label: string } | null> = {
     blok_opis: sections.length > 0 ? { href: "#about", label: "O wydarzeniu" } : null,
     blok_prelegenci: speakers.length > 0 ? { href: "#speakers", label: "Prelegenci" } : null,
@@ -551,8 +563,10 @@ export default async function ParticipantEventPage({
 
   // Treść nagłówka: na kolorze organizatora (bez banera) albo w karcie pod banerem.
   const heroEvent = event;
-  function eventHero(tone: "onPrimary" | "card") {
+  const pageStyle = parsePageStyle(event.page_style);
+  function eventHero(tone: "onPrimary" | "card" | "light") {
     const onPrimary = tone === "onPrimary";
+    const titleParts = splitAccent(heroEvent.name, pageStyle.hero_accent);
     const muted = onPrimary ? "text-primary-foreground/85" : "text-muted-foreground";
     const showStats = speakers.length >= 3 || sessions.length >= 3;
     return (
@@ -572,21 +586,41 @@ export default async function ParticipantEventPage({
           </span>
         )}
         <div className="flex flex-col gap-3">
-          <p
-            className={cn(
-              "text-xs font-semibold uppercase tracking-[0.18em]",
-              onPrimary ? "text-primary-foreground/80" : "text-primary",
-            )}
-          >
-            {heroEvent.event_type ?? "Wydarzenie"}
-          </p>
+          {pageStyle.hero_badge ? (
+            <p
+              className={cn(
+                "w-fit rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em]",
+                onPrimary ? "border-primary-foreground/40 text-primary-foreground" : "border-primary/30 bg-primary/5 text-primary",
+              )}
+            >
+              {pageStyle.hero_badge}
+            </p>
+          ) : (
+            <p
+              className={cn(
+                "text-xs font-semibold uppercase tracking-[0.18em]",
+                onPrimary ? "text-primary-foreground/80" : "text-primary",
+              )}
+            >
+              {heroEvent.event_type ?? "Wydarzenie"}
+            </p>
+          )}
           <h1
             className={cn(
               "text-balance font-bold leading-[1.1] tracking-tight",
-              onPrimary ? "text-4xl sm:text-5xl md:text-6xl" : "text-3xl md:text-4xl",
+              tone === "card" ? "text-3xl md:text-4xl" : "text-4xl sm:text-5xl md:text-6xl",
+              tone === "light" && "lg:text-7xl",
             )}
           >
-            {heroEvent.name}
+            {titleParts.map((part, i) =>
+              part.accent ? (
+                <em key={i} className={onPrimary ? "italic" : "accent-word"}>
+                  {part.text}
+                </em>
+              ) : (
+                <Fragment key={i}>{part.text}</Fragment>
+              ),
+            )}
           </h1>
           {(heroEvent.starts_at || heroEvent.location) && (
             <ul className={cn("flex flex-col gap-1.5 text-base sm:flex-row sm:flex-wrap sm:gap-x-5", muted)}>
@@ -683,76 +717,8 @@ export default async function ParticipantEventPage({
     );
   }
 
-  const blocks: Record<BuiltinBlockType, React.ReactNode> = {
-    blok_opis: (
+  const ticketCards = (
     <>
-        {sections.length > 0 && (
-          <section id="about" className="scroll-mt-16 mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
-            <ContentSections sections={sections} />
-          </section>
-        )}
-    </>
-    ),
-    blok_prelegenci: (
-    <>
-        {speakers.length > 0 && (
-          <section id="speakers" className="scroll-mt-16 bg-muted/50">
-            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-              <SectionHeading eyebrow="Kto wystąpi" title="Prelegenci" />
-              <SpeakerList speakers={speakers} />
-            </div>
-          </section>
-        )}
-    </>
-    ),
-    blok_agenda: (
-    <>
-        {sessions.length > 0 && (
-          <section id="agenda" className="scroll-mt-16 mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-            <SectionHeading eyebrow="Program" title="Agenda" />
-            <AgendaSessionList
-              slug={slug}
-              sessions={sessions}
-              isLive={event.status === "live"}
-              timezone={event.timezone}
-              readOnly
-            />
-          </section>
-        )}
-    </>
-    ),
-    blok_partnerzy: (
-    <>
-        {partners.length > 0 && (
-          <section id="partners" className="scroll-mt-16 bg-muted/50">
-            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
-              <SectionHeading eyebrow="Dzięki nim" title="Partnerzy" />
-              <PartnerGrid
-                partners={partners}
-                hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)}
-              />
-            </div>
-          </section>
-        )}
-    </>
-    ),
-    blok_rejestracja: (
-    <>
-        {registrationClosed ? (
-          <div id="register" className="scroll-mt-16 bg-secondary">
-            <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
-              <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
-              <p className="text-muted-foreground">
-                Rejestracja na to wydarzenie jest obecnie zamknięta.
-              </p>
-              {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
-            </div>
-          </div>
-        ) : hasTickets ? (
-          <div id="register" className="scroll-mt-16 bg-secondary">
-            <div className="mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
-              <SectionHeading eyebrow="Dołącz" title="Bilety" align="center" className="mb-8" />
-              <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
                 {publicTicketTypes.map((tt) => {
                   const soldOut = isTicketTypeSoldOut(tt);
                   const sellable = isTicketTypeSellable(tt, paidTicketsAllowed);
@@ -797,6 +763,132 @@ export default async function ParticipantEventPage({
                     </div>
                   );
                 })}
+    </>
+  );
+
+  // Tekst obok rejestracji (Strona wydarzenia → Rejestracja i bilety → „Tekst obok”).
+  const registerItem = layout.find((i) => i.kind === "builtin" && i.type === "blok_rejestracja");
+  const registerIntro = parseRegisterIntro(registerItem?.kind === "builtin" ? registerItem.content.intro : undefined);
+  const registerIntroHtml = registerIntro ? await renderMarkdown(registerIntro.body) : "";
+  const registerEyebrow = builtinText("blok_rejestracja", "", "").eyebrow || undefined;
+  const registerSide = registerIntro ? (
+    registrationClosed || (usesTickets && !hasTickets) ? (
+      <div data-ev-card="" className="flex flex-col gap-2 rounded-2xl border bg-background p-6 shadow-sm">
+        <p className="text-muted-foreground">
+          {registrationClosed ? "Rejestracja na to wydarzenie jest obecnie zamknięta." : "Sprzedaż biletów jest zamknięta."}
+        </p>
+        {!previewMode && <ReturnAccessLink slug={slug} origin={origin} className="w-fit justify-start" />}
+      </div>
+    ) : hasTickets ? (
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-4">{ticketCards}</div>
+        {!previewMode && <ReturnAccessLink slug={slug} origin={origin} className="w-fit justify-start" />}
+      </div>
+    ) : (
+      <div className="flex flex-col gap-3">
+        <RegisterForm
+          event={{
+            id: event.id,
+            slug: event.slug,
+            name: event.name,
+            requiredFields: parseRequiredFields(event.required_attendee_fields),
+          }}
+          interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
+          title={registerIntro.form_title ?? "Zarejestruj się"}
+        />
+        {!previewMode && <ReturnAccessLink slug={slug} origin={origin} className="w-fit justify-start" />}
+      </div>
+    )
+  ) : null;
+
+  const blocks: Record<BuiltinBlockType, React.ReactNode> = {
+    blok_opis: (
+    <>
+        {sections.length > 0 && (
+          <section id="about" className="scroll-mt-16 mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
+            <ContentSections sections={sections} />
+          </section>
+        )}
+    </>
+    ),
+    blok_prelegenci: (
+    <>
+        {speakers.length > 0 && (
+          <section id="speakers" className="scroll-mt-16 bg-muted/50">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+              <SectionHeading {...builtinText("blok_prelegenci", "Kto wystąpi", "Prelegenci")} />
+              <SpeakerList speakers={speakers} />
+            </div>
+          </section>
+        )}
+    </>
+    ),
+    blok_agenda: (
+    <>
+        {sessions.length > 0 && (
+          <section id="agenda" className="scroll-mt-16 mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+            <SectionHeading {...builtinText("blok_agenda", "Program", "Agenda")} />
+            <AgendaSessionList
+              slug={slug}
+              sessions={sessions}
+              isLive={event.status === "live"}
+              timezone={event.timezone}
+              readOnly
+            />
+          </section>
+        )}
+    </>
+    ),
+    blok_partnerzy: (
+    <>
+        {partners.length > 0 && (
+          <section id="partners" className="scroll-mt-16 bg-muted/50">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-14 md:py-20">
+              <SectionHeading {...builtinText("blok_partnerzy", "Dzięki nim", "Partnerzy")} />
+              <PartnerGrid
+                partners={partners}
+                hrefFor={(id) => buildEventInternalPath(slug, `/partners/${id}`, origin)}
+              />
+            </div>
+          </section>
+        )}
+    </>
+    ),
+    blok_rejestracja: (
+    <>
+        {registerIntro ? (
+          <div id="register" className="scroll-mt-16 bg-secondary" data-register-intro="">
+            <div className="mx-auto grid w-full max-w-6xl items-start gap-10 px-4 py-14 md:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14">
+              <div className="flex flex-col gap-5 lg:sticky lg:top-24">
+                <SectionTitle
+                  heading={registerIntro.heading}
+                  eyebrow={registerEyebrow}
+                  className="text-2xl font-bold tracking-tight md:text-3xl"
+                />
+                <div
+                  className="event-markdown prose prose-neutral dark:prose-invert max-w-none"
+                  dangerouslySetInnerHTML={{ __html: registerIntroHtml }}
+                />
+              </div>
+              {registerSide}
+            </div>
+          </div>
+        ) : registrationClosed ? (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
+              <h2 className="text-2xl font-bold">{usesTickets ? "Bilety" : "Rejestracja"}</h2>
+              <p className="text-muted-foreground">
+                Rejestracja na to wydarzenie jest obecnie zamknięta.
+              </p>
+              {!previewMode && <ReturnAccessLink slug={slug} origin={origin} />}
+            </div>
+          </div>
+        ) : hasTickets ? (
+          <div id="register" className="scroll-mt-16 bg-secondary">
+            <div className="mx-auto w-full max-w-5xl px-4 py-14 md:py-20">
+              <SectionHeading {...builtinText("blok_rejestracja", "Dołącz", "Bilety")} align="center" className="mb-8" />
+              <div className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
+                {ticketCards}
               </div>
               {!previewMode && (
                 <div className="mt-4 flex justify-center">
@@ -843,7 +935,25 @@ export default async function ParticipantEventPage({
       {/* Nagłówek wydarzenia. Bez banera: pełny blok w kolorze organizatora z nazwą, datą
           i przyciskami (nazwa tylko raz). Z banerem: zdjęcie i karta nachodząca na jego krawędź,
           bo na banerze organizatora często jest już tekst. */}
-      {event.banner_url ? (
+      {pageStyle.hero === "jasny" ? (
+        <section className="relative overflow-hidden bg-gradient-to-b from-primary/[0.06] to-background">
+          <div
+            className={cn(
+              "relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-12 pb-14 md:pt-20 md:pb-20",
+              event.banner_url && "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]",
+            )}
+          >
+            {eventHero("light")}
+            {event.banner_url && (
+              <img
+                src={event.banner_url}
+                alt=""
+                className="aspect-[4/3] w-full rounded-3xl object-cover shadow-xl lg:aspect-square"
+              />
+            )}
+          </div>
+        </section>
+      ) : event.banner_url ? (
         <>
           <img
             src={event.banner_url}
@@ -870,7 +980,7 @@ export default async function ParticipantEventPage({
           aria-label="Sekcje strony"
           className={cn(
             "sticky top-0 z-20 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75",
-            event.banner_url && "mt-8",
+            event.banner_url && pageStyle.hero !== "jasny" && "mt-8",
           )}
         >
           <div className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none] sm:justify-center">

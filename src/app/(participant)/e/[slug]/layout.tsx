@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Fraunces } from "next/font/google";
+import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { headers } from "next/headers";
 import { hidesPlatformBranding } from "@/lib/platform-branding";
 import { getCurrentAttendee } from "@/lib/attendee-session";
@@ -12,6 +14,9 @@ import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
 import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
+
+// Krój szeryfowy stylu „Klasyczny” (Branding → Styl strony); ładowany tylko na stronach wydarzeń.
+const fraunces = Fraunces({ subsets: ["latin", "latin-ext"], variable: "--font-fraunces", display: "swap", style: ["normal", "italic"] });
 
 // White-label: tytuły stron wydarzenia bez dopisku „· Eventro” (szablon z app/layout.tsx).
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -45,10 +50,11 @@ export default async function ParticipantEventLayout({
   // Kolor akcentu organizatora nadpisuje tokeny --primary/--accent/--ring na wszystkich
   // stronach wydarzenia. Bez własnego koloru zostaje globalny branding.
   const themeStyle = getEventThemeStyle(event?.primary_color);
+  const pageAttrs = pageStyleAttributes(parsePageStyle(event?.page_style));
 
   if (!attendee) {
     return (
-      <div style={themeStyle} className="flex min-h-full flex-col">
+      <div style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>
         <div className="flex-1">
           <PendingContent scope={basePath} skeleton={<ParticipantPageSkeleton />}>
             {children}
@@ -63,7 +69,7 @@ export default async function ParticipantEventLayout({
   const hasGallery = await canSeeGallery(event, attendee);
 
   return (
-    <div style={themeStyle} className="flex min-h-full flex-col">
+    <div style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>
       <div className="flex-1 pb-16 md:pb-0">
         <PendingContent scope={basePath} skeleton={<ParticipantPageSkeleton />}>
           {children}

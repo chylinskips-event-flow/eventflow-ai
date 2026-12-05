@@ -11,6 +11,7 @@ import {
   Pilcrow,
   Trash2,
   Upload,
+  Tag,
   Video,
 } from "lucide-react";
 import { DialogActions } from "@/components/ui/dialog";
@@ -42,6 +43,7 @@ type Item = { id: number; block: Block };
 type PoolImage = { storage_path: string; alt?: string; _publicUrl?: string };
 
 const KIND_ICONS: Record<BlockKind, typeof Heading> = {
+  znaczek: Tag,
   naglowek: Heading,
   tekst: Pilcrow,
   przycisk: MousePointerClick,
@@ -181,7 +183,8 @@ export function BlokiForm({ eventId, section, onClose }: { eventId: string; sect
         </Field>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
-        Na telefonie kolumny układają się jedna pod drugą. Tło, szerokość i wyrównanie zmienisz przyciskiem „Wygląd”.
+        Na telefonie kolumny układają się jedna pod drugą. Słowo w nagłówku w *gwiazdkach* pokaże się kursywą w kolorze
+        wydarzenia. Tło, szerokość, wyrównanie i nadtytuł zmienisz przyciskiem „Wygląd”.
       </p>
 
       <div className={count > 1 ? "grid gap-4 lg:grid-cols-2" : "grid gap-4"}>
@@ -322,9 +325,13 @@ function BlockEditor({
         </Button>
       </div>
 
+      {block.kind === "znaczek" && (
+        <Input aria-label="Napis na znaczku" value={block.text} onChange={(e) => onChange({ text: e.target.value })} maxLength={50} placeholder="np. Wyłącznie na zaproszenie" />
+      )}
+
       {block.kind === "naglowek" && (
         <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
-          <Input aria-label="Treść nagłówka" value={block.text} onChange={(e) => onChange({ text: e.target.value })} maxLength={200} placeholder="np. Trzy dni, dwie sceny" />
+          <Input aria-label="Treść nagłówka" value={block.text} onChange={(e) => onChange({ text: e.target.value })} maxLength={200} placeholder="np. Zatrzymaj się. *Poczuj.*" />
           <select aria-label="Rozmiar nagłówka" value={block.size ?? "sredni"} onChange={(e) => onChange({ size: e.target.value === "duzy" ? "duzy" : "sredni" })} className={selectClass}>
             <option value="sredni">Średni</option>
             <option value="duzy">Duży</option>

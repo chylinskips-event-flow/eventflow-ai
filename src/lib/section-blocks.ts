@@ -4,16 +4,17 @@
 // images to pula wgranych plików (te same akcje co galeria); blok „obraz” wskazuje plik z puli.
 // Czysta logika, client-safe.
 
-export type BlockKind = "naglowek" | "tekst" | "przycisk" | "obraz" | "wideo" | "odstep";
+export type BlockKind = "znaczek" | "naglowek" | "tekst" | "przycisk" | "obraz" | "wideo" | "odstep";
 export type ColumnsLayout = "1" | "2" | "3" | "2-1" | "1-2";
 
+export type BadgeBlock = { kind: "znaczek"; text: string };
 export type HeadingBlock = { kind: "naglowek"; text: string; size?: "duzy" | "sredni" };
 export type TextBlock = { kind: "tekst"; text: string };
 export type ButtonBlock = { kind: "przycisk"; label: string; href: string; variant?: "glowny" | "obrys" };
 export type ImageBlock = { kind: "obraz"; storage_path: string; alt?: string; href?: string };
 export type VideoBlock = { kind: "wideo"; url: string };
 export type SpacerBlock = { kind: "odstep"; size?: "maly" | "duzy" };
-export type Block = HeadingBlock | TextBlock | ButtonBlock | ImageBlock | VideoBlock | SpacerBlock;
+export type Block = BadgeBlock | HeadingBlock | TextBlock | ButtonBlock | ImageBlock | VideoBlock | SpacerBlock;
 
 export interface BlokiContent {
   heading?: string;
@@ -22,9 +23,10 @@ export interface BlokiContent {
   images: { storage_path: string; alt?: string }[];
 }
 
-export const BLOCK_KINDS: BlockKind[] = ["naglowek", "tekst", "przycisk", "obraz", "wideo", "odstep"];
+export const BLOCK_KINDS: BlockKind[] = ["znaczek", "naglowek", "tekst", "przycisk", "obraz", "wideo", "odstep"];
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
+  znaczek: "Znaczek",
   naglowek: "Nagłówek",
   tekst: "Tekst",
   przycisk: "Przycisk",
@@ -51,6 +53,8 @@ export const MAX_BLOCK_IMAGES = 12;
 
 export function newBlock(kind: BlockKind): Block {
   switch (kind) {
+    case "znaczek":
+      return { kind, text: "" };
     case "naglowek":
       return { kind, text: "", size: "sredni" };
     case "tekst":
@@ -120,6 +124,7 @@ export function parseBlokiContent(raw: Record<string, unknown>): BlokiContent {
 /** Czy blok coś pokaże na stronie (pusty tekst, przycisk bez adresu itp. — pomijany). */
 export function isBlockFilled(b: Block): boolean {
   switch (b.kind) {
+    case "znaczek":
     case "naglowek":
     case "tekst":
       return !!b.text?.trim();
@@ -157,6 +162,10 @@ export function validateBlokiContent(
       if (!raw || typeof raw !== "object") return "Nieprawidłowy blok.";
       const b = raw as Record<string, unknown>;
       switch (b.kind) {
+        case "znaczek":
+          if (typeof b.text !== "string" || !b.text.trim()) return "Znaczek nie może być pusty.";
+          if (b.text.length > 50) return "Znaczek może mieć najwyżej 50 znaków.";
+          break;
         case "naglowek":
           if (typeof b.text !== "string" || !b.text.trim()) return "Nagłówek nie może być pusty.";
           if (b.text.length > 200) return "Nagłówek może mieć najwyżej 200 znaków.";

@@ -1,16 +1,17 @@
+import { SectionTitle } from "./accent-text";
 import { MapPin, Navigation } from "lucide-react";
 import type { MiejscaContent } from "@/lib/event-sections";
 
-export function SectionMiejsca({ content }: { content: MiejscaContent }) {
+export function SectionMiejsca({ content, eyebrow }: { content: MiejscaContent; eyebrow?: string }) {
   const items = (content.items ?? []).filter((i) => i.name && i.address);
   if (!items.length) return null;
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-10">
-      {content.heading && <h2 className="mb-6 text-xl font-semibold">{content.heading}</h2>}
+      <SectionTitle heading={content.heading} eyebrow={eyebrow} className="mb-6 text-xl font-semibold" />
       <ul className="grid gap-4 sm:grid-cols-2">
         {items.map((place, i) => (
-          <li key={i} className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-xs">
+          <li key={i} data-ev-card="" className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-xs">
             <div className="flex items-start gap-3">
               <MapPin className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
               <div>

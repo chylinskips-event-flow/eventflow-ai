@@ -16,7 +16,7 @@ export function SpeakerList({ speakers }: { speakers: Speaker[] }) {
         return (
           <li
             key={speaker.id}
-            className="flex flex-col items-center gap-3 rounded-2xl border bg-card p-4 text-center shadow-sm sm:p-6"
+            data-ev-card="" className="flex flex-col items-center gap-3 rounded-2xl border bg-card p-4 text-center shadow-sm sm:p-6"
           >
             <Avatar className="size-20 ring-4 ring-primary/10 sm:size-24">
               {speaker.photo_url && (

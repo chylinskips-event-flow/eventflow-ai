@@ -1,5 +1,7 @@
 "use client";
 
+import { SectionTitle } from "./accent-text";
+
 import { useEffect, useState } from "react";
 import type { OdliczanieContent } from "@/lib/event-sections";
 import { pluralizePl } from "@/lib/format";
@@ -24,9 +26,11 @@ export function countdownParts(startsAt: number, now: number): Parts | null {
  */
 export function SectionOdliczanie({
   content,
+  eyebrow,
   startsAt,
   endsAt,
 }: {
+  eyebrow?: string;
   content: OdliczanieContent;
   startsAt: string | null;
   endsAt: string | null;
@@ -59,8 +63,8 @@ export function SectionOdliczanie({
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-10">
-      <div className="flex flex-col items-center gap-4 rounded-2xl border bg-card px-4 py-8 text-center shadow-xs">
-        {content.heading && !live && <h2 className="text-lg font-semibold">{content.heading}</h2>}
+      <div data-ev-card="" className="flex flex-col items-center gap-4 rounded-2xl border bg-card px-4 py-8 text-center shadow-xs">
+        {!live && <SectionTitle heading={content.heading} eyebrow={eyebrow} className="text-lg font-semibold" wrapperClassName="items-center" />}
         {live ? (
           <p className="text-2xl font-bold text-primary">Trwa teraz</p>
         ) : (

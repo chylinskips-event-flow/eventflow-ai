@@ -4,6 +4,7 @@ import { parseVideoUrl } from "@/lib/event-sections";
 import { renderMarkdown } from "@/lib/markdown";
 import { isBlockFilled, parseBlokiContent, type Block, type ButtonBlock, type ColumnsLayout } from "@/lib/section-blocks";
 import { cn } from "@/lib/utils";
+import { AccentText, SectionTitle } from "./accent-text";
 
 const GRID: Record<ColumnsLayout, string> = {
   "1": "",
@@ -31,7 +32,7 @@ function groupButtons(col: Block[]): (Indexed | Indexed<ButtonBlock>[])[] {
 }
 
 /** Sekcja „Własny układ”: kolumny z blokami ułożonymi przez organizatora. */
-export async function SectionBloki({ content, supabaseUrl }: { content: Record<string, unknown>; supabaseUrl: string }) {
+export async function SectionBloki({ content, supabaseUrl, eyebrow }: { content: Record<string, unknown>; supabaseUrl: string; eyebrow?: string }) {
   const parsed = parseBlokiContent(content);
   const pool = new Set(parsed.images.map((i) => i.storage_path));
   const usable = (b: Block) => isBlockFilled(b) && (b.kind !== "obraz" || pool.has(b.storage_path));
@@ -47,7 +48,7 @@ export async function SectionBloki({ content, supabaseUrl }: { content: Record<s
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14" data-section-bloki="">
-      {parsed.heading && <h2 className="mb-6 text-2xl font-semibold tracking-tight">{parsed.heading}</h2>}
+      <SectionTitle heading={parsed.heading} eyebrow={eyebrow} className="text-2xl font-semibold tracking-tight md:text-3xl" wrapperClassName="mb-8" />
       <div className={cn("grid items-start gap-8", GRID[parsed.layout])}>
         {columns.map((col, ci) => (
           <div key={ci} className="flex min-w-0 flex-col gap-4">
@@ -82,7 +83,7 @@ export async function SectionBloki({ content, supabaseUrl }: { content: Record<s
                         b.size === "duzy" ? "text-3xl font-bold md:text-4xl" : "text-xl font-semibold md:text-2xl",
                       )}
                     >
-                      {b.text}
+                      <AccentText text={b.text} />
                     </HeadingTag>
                   );
                 case "tekst":
@@ -133,6 +134,15 @@ export async function SectionBloki({ content, supabaseUrl }: { content: Record<s
                     </div>
                   );
                 }
+                case "znaczek":
+                  return (
+                    <p
+                      key={key}
+                      className="w-fit rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-primary [[data-section-align=srodek]_&]:mx-auto"
+                    >
+                      {b.text}
+                    </p>
+                  );
                 case "odstep":
                   return <div key={key} aria-hidden className={b.size === "duzy" ? "h-12" : "h-4"} />;
               }

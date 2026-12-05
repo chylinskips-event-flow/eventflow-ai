@@ -37,6 +37,8 @@ export type Event = {
   required_attendee_fields?: string[] | null;
   /** Zdjęcie/inicjały na identyfikatorze; brak kolumny przed migracją = undefined. */
   badge_avatar?: string | null;
+  /** Styl strony wydarzenia (event-page-style.ts); {} = domyślny. */
+  page_style?: Record<string, unknown> | null;
   /** Seria (edycje wydarzenia); brak kolumny przed migracją = undefined. */
   series_id?: string | null;
   created_at: string;

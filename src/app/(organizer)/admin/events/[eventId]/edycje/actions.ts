@@ -99,12 +99,13 @@ export async function createNextEdition(
     return { status: "error", message: "Nie udało się utworzyć edycji. Spróbuj ponownie." };
   }
 
-  // Ustawienia dodane po funkcji klonowania w bazie: obowiązkowe dane uczestnika i zdjęcie na identyfikatorze.
+  // Ustawienia dodane po funkcji klonowania w bazie: obowiązkowe dane uczestnika, zdjęcie na identyfikatorze, styl strony.
   const { error: settingsError } = await admin
     .from("events")
     .update({
       required_attendee_fields: event.required_attendee_fields ?? [],
       badge_avatar: event.badge_avatar ?? "zdjecie_lub_inicjaly",
+      page_style: event.page_style ?? {},
     })
     .eq("id", newId);
   if (settingsError) console.error("[editions] settings copy failed:", settingsError.message);

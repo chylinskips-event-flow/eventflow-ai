@@ -1,8 +1,9 @@
+import { SectionTitle } from "./accent-text";
 import type { TekstZdjecieContent } from "@/lib/event-sections";
 import { renderMarkdown } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 
-export async function SectionTekstZdjecie({ content, supabaseUrl }: { content: TekstZdjecieContent; supabaseUrl: string }) {
+export async function SectionTekstZdjecie({ content, supabaseUrl, eyebrow }: { content: TekstZdjecieContent; supabaseUrl: string; eyebrow?: string }) {
   const html = await renderMarkdown(content.body ?? "");
   if (!html) return null;
   const image = content.images?.[0];
@@ -12,7 +13,7 @@ export async function SectionTekstZdjecie({ content, supabaseUrl }: { content: T
     <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14">
       <div className={cn("grid items-center gap-8", image && "md:grid-cols-2")}>
         <div className={cn("flex flex-col gap-4", image && left && "md:order-2")}>
-          {content.heading && <h2 className="text-2xl font-semibold tracking-tight">{content.heading}</h2>}
+          <SectionTitle heading={content.heading} eyebrow={eyebrow} className="text-2xl font-semibold tracking-tight" />
           <div className="event-markdown prose prose-neutral dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: html }} />
         </div>
         {image && (

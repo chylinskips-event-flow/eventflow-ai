@@ -34,7 +34,7 @@ export function PartnerGrid({
                 <li key={p.id}>
                   <Link
                     href={hrefFor(p.id)}
-                    className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border bg-card p-4 text-center shadow-sm transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md sm:p-5"
+                    data-ev-card="" className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border bg-card p-4 text-center shadow-sm transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-md sm:p-5"
                   >
                     <span className={cn("flex w-full items-center justify-center", big ? "h-16 sm:h-20" : "h-12 sm:h-14")}>
                       {p.logo_url ? (

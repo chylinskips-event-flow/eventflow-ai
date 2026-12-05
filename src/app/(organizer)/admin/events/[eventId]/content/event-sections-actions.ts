@@ -28,6 +28,7 @@ import { featureGate } from "@/lib/entitlements";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { MAX_INPUT_PIXELS } from "@/lib/gallery-core";
 import { referencedImagePaths } from "@/lib/section-blocks";
+import { parseRegisterIntro, validateRegisterIntro } from "@/lib/register-intro";
 
 const STORAGE_BUCKET = "event-sections";
 const MAX_IMAGE_BYTES = ORGANIZER_IMAGE_MAX_BYTES;
@@ -457,7 +458,7 @@ async function loadOwnSection(eventId: string, key: string) {
     .eq("event_id", eventId)
     .maybeSingle();
   if (!section) return { error: "Sekcja nie istnieje." } as const;
-  return { supabase, id: item.key, content: (section.content ?? {}) as Record<string, unknown> } as const;
+  return { supabase, id: item.key, type: section.type as string, content: (section.content ?? {}) as Record<string, unknown> } as const;
 }
 
 /** Tło, szerokość, wyrównanie i napis w menu. Zdjęcie tła zmienia tylko upload/remove poniżej. */
@@ -553,6 +554,32 @@ export async function removeSectionBackground(
   if (background_image?.startsWith(`${eventId}/${sectionId}/`)) {
     await loaded.supabase.storage.from(STORAGE_BUCKET).remove([background_image]).catch(() => {});
   }
+  revalidatePath(`/admin/events/${eventId}/content`);
+  return { ok: true };
+}
+
+/** Tekst obok rejestracji (blok stały „Rejestracja i bilety”): nagłówek, treść, tytuł karty formularza. */
+export async function updateRegisterIntro(
+  eventId: string,
+  sectionKey: string,
+  input: { heading?: string; body?: string; form_title?: string },
+): Promise<{ ok: boolean; error?: string }> {
+  const parsed = parseRegisterIntro(input);
+  const invalid = validateRegisterIntro(input);
+  if (invalid) return { ok: false, error: invalid };
+  const loaded = await loadOwnSection(eventId, sectionKey);
+  if ("error" in loaded) return { ok: false, error: loaded.error };
+  if (loaded.type !== ALWAYS_VISIBLE_BLOCK) return { ok: false, error: "Tekst obok dotyczy tylko bloku rejestracji." };
+
+  const next: Record<string, unknown> = { ...loaded.content };
+  if (parsed) next.intro = parsed;
+  else delete next.intro;
+  const { error } = await loaded.supabase
+    .from("event_sections")
+    .update({ content: next, updated_at: new Date().toISOString() })
+    .eq("id", loaded.id)
+    .eq("event_id", eventId);
+  if (error) return { ok: false, error: "Nie udało się zapisać tekstu." };
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
