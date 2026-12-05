@@ -14,6 +14,7 @@ import { connectCustomDomain, recheckCustomDomain, removeCustomDomain, type Doma
 
 const STATE: Record<CustomDomainView["state"], { label: string; variant: "success" | "warning" | "destructive" | "secondary"; icon: typeof Check }> = {
   active: { label: "Działa", variant: "success", icon: CheckCircle2 },
+  pending_ownership: { label: "Czeka na potwierdzenie własności", variant: "warning", icon: Clock },
   pending_dns: { label: "Czeka na DNS", variant: "warning", icon: Clock },
   pending_verification: { label: "Czeka na weryfikację", variant: "warning", icon: Clock },
   error: { label: "Brak w konfiguracji", variant: "destructive", icon: TriangleAlert },
@@ -200,10 +201,19 @@ export function CustomDomainPanel({
           ) : (
             <div className="flex flex-col gap-3">
               <p className="text-sm">
-                U dostawcy domeny (panel DNS) dodaj rekord poniżej. Zmiany DNS zwykle działają w kilka minut, czasem do 48
-                godzin. Certyfikat HTTPS wystawimy automatycznie.
+                U dostawcy domeny (panel DNS) dodaj {view.ownership ? "oba rekordy" : "rekord"} poniżej. Zmiany DNS zwykle
+                działają w kilka minut, czasem do 48 godzin. Certyfikat HTTPS wystawimy automatycznie.
               </p>
-              <RecordsTable records={[view.record]} caption="Rekord DNS do dodania" />
+              <RecordsTable
+                records={view.ownership ? [view.record, view.ownership] : [view.record]}
+                caption="Rekordy DNS do dodania"
+              />
+              {view.ownership && (
+                <p className="text-xs text-muted-foreground">
+                  Rekord TXT potwierdza, że domena należy do Ciebie — bez niego strona nie ruszy pod tym adresem. Po
+                  potwierdzeniu możesz go usunąć.
+                </p>
+              )}
               {view.verification.length > 0 && (
                 <>
                   <p className="text-sm">

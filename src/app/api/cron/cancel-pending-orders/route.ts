@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { purgeClosedInquiries } from "@/lib/sales-inquiry-retention";
+import { purgeOldUsageCounters } from "@/lib/usage-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
     .like("p24_session_id", "p24_%");
 
   const inquiriesDeleted = await purgeClosedInquiries();
+  await purgeOldUsageCounters();
 
   if (!orders || orders.length === 0) {
     return NextResponse.json({ cancelled: 0, inquiriesDeleted });

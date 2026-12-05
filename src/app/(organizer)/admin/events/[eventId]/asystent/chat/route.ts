@@ -7,6 +7,7 @@ import { featureGate } from "@/lib/entitlements";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { createClient } from "@/lib/supabase/server";
+import { DAILY_LIMITS, consumeDailyUsage } from "@/lib/usage-limits";
 import { parseAssistantRequest, type AssistantStreamEvent } from "@/lib/ai-assistant-core";
 import { assistantConfigured, assistantRateLimit, loadEventSnapshot, streamAssistantReply } from "@/lib/ai-assistant";
 
@@ -29,6 +30,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
   } = await supabase.auth.getUser();
   const limited = assistantRateLimit(user?.id ?? event.organization_id);
   if (!limited.ok) return json(429, `Za dużo wiadomości naraz. Spróbuj za ${limited.retryAfter} s.`);
+  if (!(await consumeDailyUsage(event.organization_id, "ai_assistant"))) {
+    return json(429, `Wykorzystano dzienny limit ${DAILY_LIMITS.ai_assistant} wiadomości do asystenta w tej organizacji. Spróbuj jutro.`);
+  }
 
   let body: unknown;
   try {

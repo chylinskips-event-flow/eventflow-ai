@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const purge = vi.fn(async () => 3);
 vi.mock("@/lib/sales-inquiry-retention", () => ({ purgeClosedInquiries: () => purge() }));
+vi.mock("@/lib/usage-limits", () => ({ purgeOldUsageCounters: async () => {} }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const q = {

@@ -12,18 +12,19 @@ const ORGANIZER_STATE = "e2e/.organizer-23.json";
 const RUN = Date.now().toString(36);
 const HOST = `konferencja-${RUN}.firma.test`;
 const GONE_HOST = `stara-${RUN}.firma.test`;
+const UNPROVEN_HOST = `cudza-${RUN}.firma.test`;
 let browser: Browser;
 
 test.beforeAll(async () => {
   // Chromium z mapowaniem domen testowych na lokalny serwer aplikacji.
   browser = await chromium.launch({
     executablePath: process.env.PW_CHROMIUM_PATH || undefined,
-    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${GONE_HOST} 127.0.0.1`],
+    args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1, MAP ${GONE_HOST} 127.0.0.1, MAP ${UNPROVEN_HOST} 127.0.0.1`],
   });
 });
 test.afterAll(async () => browser?.close());
 
-async function eventWithDomain(key: string, domain: string, extra: Record<string, unknown> = {}) {
+async function eventWithDomain(key: string, domain: string, extra: Record<string, unknown> = {}, proven = true) {
   const db = admin();
   const { data: org } = await db.from("organizations").select("id").eq("slug", "e2e-org").single();
   const { data: ev, error } = await db
@@ -42,7 +43,12 @@ async function eventWithDomain(key: string, domain: string, extra: Record<string
     .select("id, slug, name")
     .single();
   if (error || !ev) throw new Error(`[23] wydarzenie: ${error?.message}`);
-  const { error: domainError } = await db.from("event_custom_domains").insert({ event_id: ev.id, domain });
+  const { error: domainError } = await db.from("event_custom_domains").insert({
+    event_id: ev.id,
+    domain,
+    // Własność potwierdzona rekordem TXT (w testach bez DNS — ustawiamy wprost).
+    ownership_verified_at: proven ? new Date().toISOString() : null,
+  });
   if (domainError) throw new Error(`[23] domena: ${domainError.message}`);
   return ev;
 }
@@ -66,6 +72,12 @@ test("strona wydarzenia pod własną domeną (strona główna i rejestracja), us
 
   const gone = await page.goto(`http://${GONE_HOST}:${APP_PORT}/`);
   expect(gone?.status()).toBe(404);
+
+  // Domena bez potwierdzonej własności (brak rekordu TXT) nie kieruje na wydarzenie.
+  const unproven = await eventWithDomain("niepotwierdzona", UNPROVEN_HOST, {}, false);
+  const res = await page.goto(`http://${UNPROVEN_HOST}:${APP_PORT}/`);
+  expect(res?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: unproven.name })).toHaveCount(0);
   await ctx.close();
 });
 

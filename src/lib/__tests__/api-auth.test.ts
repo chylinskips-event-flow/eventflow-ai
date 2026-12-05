@@ -5,9 +5,14 @@ const state = {
   key: null as null | { id: string; organization_id: string; can_write: boolean; last_used_at: string | null },
   suspended: false,
   api: true,
+  daily: true,
   lookups: [] as [string, unknown][],
 };
 vi.mock("@/lib/entitlements", () => ({ hasFeature: async () => state.api }));
+vi.mock("@/lib/usage-limits", () => ({
+  DAILY_LIMITS: { api_requests: 20000 },
+  consumeDailyUsage: async () => state.daily,
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
@@ -56,6 +61,13 @@ describe("authenticateApi", () => {
     expect(await status(authenticateApi(req("Bearer zly")))).toBe(401);
     state.key = null;
     expect(await status(authenticateApi(req(`Bearer ${key}`)))).toBe(401);
+  });
+
+  it("wyczerpany dzienny limit zapytań organizacji → 429", async () => {
+    state.daily = false;
+    const res = await authenticateApi(req(`Bearer ${key}`));
+    expect(res.ok ? null : res.response.status).toBe(429);
+    state.daily = true;
   });
 
   it("pakiet bez API, zawieszone konto, zapis kluczem tylko do odczytu → 403", async () => {

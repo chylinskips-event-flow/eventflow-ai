@@ -147,3 +147,18 @@ test.describe("panel i API", () => {
     expect((await request.get("/api/v1/events", { headers: { Authorization: `Bearer ${readKey}` } })).status()).toBe(401);
   });
 });
+
+test("dzienny limit w bazie: consume_usage przepuszcza do limitu i blokuje ponad nim", async () => {
+  const db = admin();
+  const { data: org } = await db.from("organizations").select("id").eq("slug", "e2e-org").single();
+  const kind = `e2e_${RUN}`;
+  const calls = [];
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await db.rpc("consume_usage", { p_org: org!.id, p_kind: kind, p_limit: 2 });
+    expect(error).toBeNull();
+    calls.push(data);
+  }
+  expect(calls).toEqual([true, true, false]);
+  const { data: row } = await db.from("usage_counters").select("count").eq("organization_id", org!.id).eq("kind", kind).single();
+  expect(row!.count).toBe(2);
+});

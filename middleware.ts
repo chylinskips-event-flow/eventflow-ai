@@ -33,8 +33,10 @@ export async function middleware(request: NextRequest) {
     // Własna domena wydarzenia (np. konferencja.firma.pl) → strona wydarzenia, jak subdomena.
     if (isCustomEventHost(host, ROOT_DOMAIN)) {
       const route = await getCustomDomainRoute(host);
-      if (route.kind === "unavailable") return eventUnavailable(request);
       if (route.kind === "event") return rewriteToEvent(request, route.slug, pathname);
+      // Brak wydarzenia dla tej domeny (nieznana, bez potwierdzonej własności, usunięta) — nigdy
+      // nie pokazujemy platformy (panelu, logowania) pod cudzą domeną.
+      return eventUnavailable(request);
     }
 
     if (isEventSubdomain) {

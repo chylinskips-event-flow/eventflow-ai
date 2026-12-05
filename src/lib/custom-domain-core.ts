@@ -85,15 +85,20 @@ export function isCustomEventHost(hostname: string, rootDomain: string | undefin
   return true;
 }
 
-export type CustomDomainState = "active" | "pending_dns" | "pending_verification" | "error";
+export type CustomDomainState = "active" | "pending_ownership" | "pending_dns" | "pending_verification" | "error";
 
-/** Stan domeny z odpowiedzi Vercela: dodana, zweryfikowana, poprawny DNS. */
+/**
+ * Stan domeny: dodana w Vercelu, własność potwierdzona naszym rekordem TXT, zweryfikowana
+ * przez Vercel, poprawny DNS. Bez potwierdzenia własności domena nie kieruje na wydarzenie.
+ */
 export function customDomainState(input: {
   inProject: boolean;
+  ownershipVerified: boolean;
   verified: boolean;
   misconfigured: boolean | null;
 }): CustomDomainState {
   if (!input.inProject) return "error";
+  if (!input.ownershipVerified) return "pending_ownership";
   if (!input.verified) return "pending_verification";
   if (input.misconfigured !== false) return "pending_dns";
   return "active";
@@ -102,11 +107,29 @@ export function customDomainState(input: {
 /** Po tylu dniach niezweryfikowana domena przestaje blokować podpięcie jej do innego wydarzenia. */
 export const PENDING_DOMAIN_CLAIM_DAYS = 7;
 
-/** Zapis domeny, której nikt nie zweryfikował (DNS) przez PENDING_DOMAIN_CLAIM_DAYS dni. */
+/** Zapis domeny, której własności nikt nie potwierdził (TXT) przez PENDING_DOMAIN_CLAIM_DAYS dni. */
 export function isStalePendingClaim(
-  row: { verified_at: string | null; created_at: string },
+  row: { verified_at: string | null; created_at: string; ownership_verified_at?: string | null },
   now: number = Date.now(),
 ): boolean {
-  if (row.verified_at) return false;
+  if (row.verified_at || row.ownership_verified_at) return false;
   return now - new Date(row.created_at).getTime() > PENDING_DOMAIN_CLAIM_DAYS * 24 * 3600_000;
+}
+
+/** Nazwa rekordu TXT potwierdzenia własności (pełna, do zapytania DNS). */
+export const ownershipHost = (domain: string) => `_eventro.${domain}`;
+
+/** Wartość rekordu TXT potwierdzenia własności. */
+export const ownershipValue = (token: string) => `eventro-verify=${token}`;
+
+/** Rekord TXT potwierdzenia własności, jak w panelu DNS (nazwa względem domeny głównej). */
+export function ownershipRecord(domain: string, token: string): DnsRecord {
+  const name = recordName(domain);
+  return { type: "TXT", name: name === "@" ? "_eventro" : `_eventro.${name}`, value: ownershipValue(token) };
+}
+
+/** Czy wśród rekordów TXT (resolveTxt zwraca fragmenty) jest nasz kod. */
+export function txtRecordsContain(records: string[][], token: string): boolean {
+  const expected = ownershipValue(token);
+  return records.some((chunks) => chunks.join("").trim() === expected);
 }
