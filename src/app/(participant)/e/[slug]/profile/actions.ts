@@ -1,7 +1,7 @@
 "use server";
 
 import { getEventBySlugForRegistration } from "@/lib/events";
-import { missingFieldMessage, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
+import { missingFieldMessage, missingRequiredFields, parseRequiredFields, profileFromForm } from "@/lib/attendee-fields";
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -53,10 +53,6 @@ export type UpdateProfileState = {
 
 const LOOKING_FOR_MAX = 200;
 
-function trimmedOrNull(value: FormDataEntryValue | null): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
 /**
  * Aktualizuje profil networkingowy zalogowanego uczestnika.
  *
@@ -73,13 +69,6 @@ export async function updateAttendeeProfile(
     return { status: "error", message: "Sesja wygasła. Odśwież stronę." };
   }
 
-  const interests = formData
-    .getAll("interests")
-    .filter(
-      (value): value is string =>
-        typeof value === "string" && value.length > 0,
-    );
-
   const lookingForRaw = formData.get("looking_for");
   const lookingFor =
     typeof lookingForRaw === "string" ? lookingForRaw.trim() : "";
@@ -90,13 +79,8 @@ export async function updateAttendeeProfile(
     };
   }
 
-  const values = {
-    company: trimmedOrNull(formData.get("company")),
-    job_title: trimmedOrNull(formData.get("job_title")),
-    industry: trimmedOrNull(formData.get("industry")),
-    interests,
-    goal: trimmedOrNull(formData.get("goal")),
-  };
+  // Przycięte pola z limitami długości, cel tylko z listy, zainteresowania bez pustych.
+  const values = profileFromForm(formData);
   const event = await getEventBySlugForRegistration(slug);
   const missing = missingFieldMessage(missingRequiredFields(parseRequiredFields(event?.required_attendee_fields), values));
   if (missing) return { status: "error", message: missing };
@@ -105,11 +89,7 @@ export async function updateAttendeeProfile(
   const { error } = await supabase
     .from("attendees")
     .update({
-      company: trimmedOrNull(formData.get("company")),
-      job_title: trimmedOrNull(formData.get("job_title")),
-      industry: trimmedOrNull(formData.get("industry")),
-      interests: interests.length > 0 ? interests : null,
-      goal: trimmedOrNull(formData.get("goal")),
+      ...values,
       looking_for: lookingFor.length > 0 ? lookingFor : null,
     })
     .eq("id", attendee.id);

@@ -125,3 +125,12 @@ describe("countdownParts", () => {
     expect(countdownParts(start, start)).toBeNull();
   });
 });
+
+describe("limity treści sekcji (przegląd bezpieczeństwa)", () => {
+  it("nagłówek nie-tekstowy, za długi tekst i za długa lista są odrzucane", () => {
+    expect(validateSectionContent("faq", { heading: { x: 1 }, items: [] })).toBeTruthy();
+    expect(validateSectionContent("opis", { body: "x".repeat(20_001) })).toMatch(/za długi/);
+    expect(validateSectionContent("faq", { items: Array(61).fill({ q: "a", a: "b" }) })).toMatch(/60/);
+    expect(validateSectionContent("faq", { heading: "FAQ", items: [{ q: "a", a: "b" }] })).toBeNull();
+  });
+});

@@ -42,6 +42,7 @@ export type ApiErrorCode =
   | "invalid_request"
   | "rate_limited"
   | "limit_reached"
+  | "event_suspended"
   | "server_error";
 
 /**

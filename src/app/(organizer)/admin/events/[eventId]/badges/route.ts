@@ -34,7 +34,8 @@ export async function GET(
   }
 
   const searchParams = request.nextUrl.searchParams;
-  const filter = searchParams.get("filter") ?? "approved";
+  const rawFilter = searchParams.get("filter");
+  const filter = rawFilter === "checkedin" || rawFilter === "all" ? rawFilter : "approved";
   const customTitle = searchParams.get("title") ?? undefined;
 
   const admin = createAdminClient();

@@ -62,3 +62,13 @@ describe("profil z kasy", () => {
     expect(nonEmptyProfile(profileFromStored({ company: "X", email: "a@b" }))).toEqual({ company: "X" });
   });
 });
+
+describe("cel udziału tylko z listy", () => {
+  it("nieznana wartość = brak celu (wymagany cel wtedy niespełniony)", () => {
+    const f = new FormData();
+    f.set("goal", "<script>");
+    expect(profileFromForm(f).goal).toBeNull();
+    f.set("goal", "networking");
+    expect(profileFromForm(f).goal).toBe("networking");
+  });
+});

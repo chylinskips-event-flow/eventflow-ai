@@ -60,7 +60,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 export async function POST(request: NextRequest, { params }: Params) {
   const auth = await authenticateApi(request, { write: true });
   if (!auth.ok) return auth.response;
-  const found = await apiEvent(auth.ctx, (await params).eventId);
+  const found = await apiEvent(auth.ctx, (await params).eventId, { write: true });
   if (!found.ok) return found.response;
   const { event } = found;
 

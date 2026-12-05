@@ -203,6 +203,12 @@ export async function toggleEventSection(
   const item = findLayoutItem(layout, key);
   if (!item) return { ok: false, error: "Sekcja nie istnieje." };
 
+  // Ponowne pokazanie sekcji to edycja strony — wymaga kreatora w pakiecie (ukrycie działa zawsze).
+  if (enabled && item.kind === "section") {
+    const gate = await featureGate(event.organization_id, "page_builder");
+    if (!gate.ok) return { ok: false, error: gate.message };
+  }
+
   let id = item.key;
   if (item.kind === "builtin") {
     if (item.type === ALWAYS_VISIBLE_BLOCK) return { ok: false, error: "Rejestracji nie da się ukryć." };

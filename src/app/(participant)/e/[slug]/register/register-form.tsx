@@ -2,7 +2,6 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { registerAttendee, type RegisterAttendeeState } from "./actions";
-import type { Event } from "@/lib/events";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,19 +22,30 @@ import {
 } from "@/components/ui/select";
 import { GOAL_OPTIONS, NO_GOAL_VALUE } from "@/lib/attendee-options";
 import { cn } from "@/lib/utils";
-import { parseRequiredFields, type AttendeeField } from "@/lib/attendee-fields";
+import type { AttendeeField } from "@/lib/attendee-fields";
 
 const initialState: RegisterAttendeeState = { status: "idle" };
+
+/**
+ * Formularz w przeglądarce dostaje tylko potrzebne pola wydarzenia — nigdy cały rekord
+ * (events ma kolumny-sekrety, np. reception_token, które nie mogą trafić do strony publicznej).
+ */
+export type RegisterFormEvent = {
+  id: string;
+  slug: string;
+  name: string;
+  requiredFields: AttendeeField[];
+};
 
 export function RegisterForm({
   event,
   interestOptions,
 }: {
-  event: Event;
+  event: RegisterFormEvent;
   interestOptions: string[];
 }) {
   const action = registerAttendee.bind(null, event.id, event.slug);
-  const required = parseRequiredFields(event.required_attendee_fields);
+  const required = event.requiredFields;
   const mark = (f: AttendeeField) => (required.includes(f) ? " *" : " (opcjonalnie)");
   const [state, formAction, isPending] = useActionState(action, initialState);
 

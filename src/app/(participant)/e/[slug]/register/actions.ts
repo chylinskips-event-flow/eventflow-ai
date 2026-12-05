@@ -16,7 +16,14 @@ import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
 import { ATTENDEE_LIMIT_MESSAGE, isAttendeeLimitReached } from "@/lib/entitlements";
 import { handleDuplicateRegistration } from "@/lib/duplicate-registration";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
-import { missingFieldMessage, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
+import {
+  EMAIL_MAX,
+  NAME_MAX,
+  missingFieldMessage,
+  missingRequiredFields,
+  parseRequiredFields,
+  profileFromForm,
+} from "@/lib/attendee-fields";
 
 export type RegisterAttendeeState = {
   status: "idle" | "error" | "already_registered";
@@ -34,18 +41,21 @@ export async function registerAttendee(
   const firstName = formData.get("first_name");
   const lastName = formData.get("last_name");
   const email = formData.get("email");
-  const company = formData.get("company");
-  const jobTitle = formData.get("job_title");
-  const industry = formData.get("industry");
-  const goal = formData.get("goal");
-  const interests = formData.getAll("interests").filter(
-    (value): value is string => typeof value === "string" && value.length > 0,
-  );
+  // Pola profilu: przycięte, z limitami długości i celem tylko z listy (wspólne z kasą biletów).
+  const profile = profileFromForm(formData);
   const gdprConsent = formData.get("gdpr_consent");
   const marketingConsent = formData.get("marketing_consent");
 
   if (typeof firstName !== "string" || !firstName.trim()) {
     return { status: "error", message: "Podaj imię." };
+  }
+
+  if (
+    (typeof firstName === "string" && firstName.trim().length > NAME_MAX) ||
+    (typeof lastName === "string" && lastName.trim().length > NAME_MAX) ||
+    (typeof email === "string" && email.trim().length > EMAIL_MAX)
+  ) {
+    return { status: "error", message: "Imię, nazwisko albo e-mail są za długie." };
   }
 
   if (typeof lastName !== "string" || !lastName.trim()) {
@@ -86,11 +96,7 @@ export async function registerAttendee(
   if (unavailable) return { status: "error", message: unavailable };
   const missing = missingFieldMessage(
     missingRequiredFields(parseRequiredFields(event.required_attendee_fields), {
-      company,
-      job_title: jobTitle,
-      industry,
-      interests,
-      goal,
+      ...profile,
     }),
   );
   if (missing) return { status: "error", message: missing };
@@ -118,11 +124,7 @@ export async function registerAttendee(
       first_name: trimmedFirstName,
       last_name: lastName.trim(),
       email: trimmedEmail,
-      company: typeof company === "string" && company.trim() ? company.trim() : null,
-      job_title: typeof jobTitle === "string" && jobTitle.trim() ? jobTitle.trim() : null,
-      industry: typeof industry === "string" && industry.trim() ? industry.trim() : null,
-      interests: interests.length > 0 ? interests : null,
-      goal: typeof goal === "string" && goal.trim() ? goal.trim() : null,
+      ...profile,
       gdpr_consent_at: new Date().toISOString(),
       marketing_consent: marketingConsent === "on",
       status: event.requires_approval ? "pending" : "approved",

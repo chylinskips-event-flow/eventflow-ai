@@ -266,6 +266,40 @@ function isValidActionUrl(url: string): boolean {
   }
 }
 
+/** Limity treści sekcji: rozmiar całości, długość tekstów, liczba elementów list. */
+export const SECTION_LIMITS = { totalChars: 100_000, stringChars: 20_000, items: 60 } as const;
+
+/** Pola tekstowe (na górze treści i w elementach list) — jeśli są, muszą być tekstem. */
+const TEXT_KEYS = new Set([
+  "heading", "body", "subtext", "button_label", "button_href", "address", "directions_url",
+  "caption", "text", "url", "note", "distance", "name", "q", "a", "title", "icon", "value",
+  "label", "quote", "author", "role", "alt", "storage_path", "image_side",
+]);
+
+/** Kształt treści niezależnie od rodzaju sekcji: typy pól, długości, rozmiar. */
+function validateContentShape(value: unknown, depth = 0): string | null {
+  if (depth > 4) return "Treść sekcji jest zbyt zagnieżdżona.";
+  if (Array.isArray(value)) {
+    if (value.length > SECTION_LIMITS.items) return `Lista może mieć najwyżej ${SECTION_LIMITS.items} pozycji.`;
+    for (const item of value) {
+      const err = validateContentShape(item, depth + 1);
+      if (err) return err;
+    }
+    return null;
+  }
+  if (typeof value === "string") {
+    return value.length > SECTION_LIMITS.stringChars ? "Tekst jest za długi." : null;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+      if (TEXT_KEYS.has(key) && v !== undefined && v !== null && typeof v !== "string") return "Nieprawidłowa treść sekcji.";
+      const err = validateContentShape(v, depth + 1);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
 export function validateSectionContent(
   type: SectionType,
   content: unknown,
@@ -273,6 +307,9 @@ export function validateSectionContent(
   if (typeof content !== "object" || content === null)
     return "Treść sekcji musi być obiektem.";
   const c = content as Record<string, unknown>;
+  if (JSON.stringify(c).length > SECTION_LIMITS.totalChars) return "Treść sekcji jest za duża.";
+  const shapeError = validateContentShape(c);
+  if (shapeError) return shapeError;
 
   switch (type) {
     case "opis": {

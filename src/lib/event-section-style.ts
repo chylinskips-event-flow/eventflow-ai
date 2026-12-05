@@ -29,6 +29,8 @@ export const ALIGN_LABELS: Record<SectionAlign, string> = { lewo: "Do lewej", sr
 
 export const MENU_LABEL_MAX = 30;
 
+const BACKGROUND_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w.-]+\.webp$/;
+
 const BACKGROUNDS = Object.keys(BACKGROUND_LABELS) as SectionBackground[];
 const WIDTHS = Object.keys(WIDTH_LABELS) as SectionWidth[];
 const ALIGNS = Object.keys(ALIGN_LABELS) as SectionAlign[];
@@ -38,7 +40,9 @@ export function parseSectionStyle(raw: unknown): SectionStyle {
   const s = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const pick = <T extends string>(value: unknown, allowed: T[], fallback: T): T =>
     typeof value === "string" && (allowed as string[]).includes(value) ? (value as T) : fallback;
-  const image = typeof s.background_image === "string" && s.background_image ? s.background_image : undefined;
+  // Tylko ścieżka pliku zapisana przez serwer ({eventId}/{sectionId}/plik.webp) — wartość trafia do url(...) w stylu.
+  const image =
+    typeof s.background_image === "string" && BACKGROUND_PATH.test(s.background_image) ? s.background_image : undefined;
   let background = pick(s.background, BACKGROUNDS, "brak");
   if (background === "zdjecie" && !image) background = "ciemne";
   const label = typeof s.menu_label === "string" ? s.menu_label.trim().slice(0, MENU_LABEL_MAX) : "";

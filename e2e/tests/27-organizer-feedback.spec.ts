@@ -135,6 +135,25 @@ test.describe("organizator", () => {
 });
 
 test.describe("uczestnik", () => {
+  test("strona rejestracji nie wysyła do przeglądarki tokenu recepcji (ani innych sekretów wydarzenia)", async ({ page }) => {
+    const token = crypto.randomUUID();
+    await admin().from("events").update({ reception_token: token }).eq("id", event.id);
+    const res = await page.goto(`/e/${event.slug}/register`);
+    const html = await res!.text();
+    expect(html).not.toContain(token);
+    expect(html).not.toContain("reception_token");
+    expect(html).not.toContain("organization_id");
+  });
+
+  test("nagłówek x-mw-rewritten od klienta nie wyłącza przepisywania subdomeny wydarzenia", async ({ request }) => {
+    // Host subdomeny wydarzenia: z nagłówkiem nadal trafiamy na stronę wydarzenia, nie na panel.
+    const res = await request.get("/admin", {
+      headers: { host: `${event.slug}.e2e.invalid`, "x-mw-rewritten": "1" },
+      maxRedirects: 0,
+    });
+    expect(res.headers()["location"] ?? "").not.toContain("/login");
+  });
+
   test("rejestracja wymaga firmy i stanowiska (także po stronie serwera)", async ({ page }) => {
     await page.goto(`/e/${event.slug}/register`);
     await expect(page.getByText("Firma *")).toBeVisible();
