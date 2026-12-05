@@ -23,13 +23,15 @@ import type {
   LiczbaItem,
   OpiniaItem,
   MiejsceItem,
+  FaktItem,
 } from "@/lib/event-sections";
-import { HIGHLIGHT_ICONS, HIGHLIGHT_ICON_LABELS, SECTION_TYPE_LABELS, parseVideoUrl } from "@/lib/event-sections";
+import { FAKTY_MAX, HIGHLIGHT_ICONS, HIGHLIGHT_ICON_LABELS, SECTION_TYPE_LABELS, parseVideoUrl } from "@/lib/event-sections";
 import {
   updateEventSectionContent,
   uploadGaleriaImage,
   removeGaleriaImage,
 } from "./event-sections-actions";
+import { BlokiForm } from "./bloki-form";
 
 interface Props {
   eventId: string;
@@ -41,7 +43,7 @@ interface Props {
 export function EventSectionForm({ eventId, section, open, onClose }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={section.type === "bloki" ? "sm:max-w-4xl" : "sm:max-w-2xl"}>
         <DialogHeader>
           <DialogTitle>
             Edytuj sekcję
@@ -76,6 +78,8 @@ function SectionFormBody({ eventId, section, onClose }: Omit<Props, "open">) {
   if (type === "opinie") return <OpinieForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "logotypy") return <LogotypyForm eventId={eventId} section={section} content={c} onClose={onClose} />;
   if (type === "miejsca") return <MiejscaForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "fakty") return <FaktyForm eventId={eventId} section={section} content={c} onClose={onClose} />;
+  if (type === "bloki") return <BlokiForm eventId={eventId} section={section} onClose={onClose} />;
   return null;
 }
 
@@ -443,8 +447,8 @@ function HighlightsForm({ eventId, section, content, onClose }: { eventId: strin
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const cleaned = items.map(({ title, text, icon }) => ({
-      title, ...(text ? { text } : {}), ...(icon ? { icon } : {}),
+    const cleaned = items.map(({ title, text, icon, badge }) => ({
+      title, ...(text ? { text } : {}), ...(icon ? { icon } : {}), ...(badge?.trim() ? { badge: badge.trim() } : {}),
     }));
     startTransition(async () => {
       const result = await updateEventSectionContent(eventId, section.id, { heading: heading || undefined, items: cleaned });
@@ -467,6 +471,7 @@ function HighlightsForm({ eventId, section, content, onClose }: { eventId: strin
             </div>
             <Input value={item.title} onChange={(e) => updateItem(i, "title", e.target.value)} placeholder="Tytuł punktu" required />
             <Input value={item.text ?? ""} onChange={(e) => updateItem(i, "text", e.target.value)} placeholder="Opis (opcjonalnie)" />
+            <Input aria-label={`Etykieta punktu ${i + 1}`} value={item.badge ?? ""} onChange={(e) => updateItem(i, "badge", e.target.value)} maxLength={40} placeholder="Etykieta nad tytułem, np. Wkrótce (opcjonalnie)" />
             <div className="flex flex-col gap-1">
               <Label className="text-xs">Ikona (opcjonalnie)</Label>
               <select
@@ -642,6 +647,8 @@ function WideoForm({ eventId, section, content, onClose }: FormProps) {
   const [heading, setHeading] = useState((content.heading as string) ?? "");
   const [url, setUrl] = useState((content.url as string) ?? "");
   const [caption, setCaption] = useState((content.caption as string) ?? "");
+  const [coverTitle, setCoverTitle] = useState((content.cover_title as string) ?? "");
+  const [coverSubtitle, setCoverSubtitle] = useState((content.cover_subtitle as string) ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const parsed = url.trim() ? parseVideoUrl(url) : null;
@@ -652,6 +659,7 @@ function WideoForm({ eventId, section, content, onClose }: FormProps) {
     startTransition(async () => {
       const result = await updateEventSectionContent(eventId, section.id, {
         heading: heading || undefined, url: url.trim(), caption: caption || undefined,
+        cover_title: coverTitle.trim() || undefined, cover_subtitle: coverSubtitle.trim() || undefined,
       });
       if (!result.ok) { setError(result.error ?? "Błąd."); return; }
       onClose();
@@ -676,6 +684,15 @@ function WideoForm({ eventId, section, content, onClose }: FormProps) {
       <FieldRow label="Podpis pod filmem (opcjonalnie)">
         <Input value={caption} onChange={(e) => setCaption(e.target.value)} />
       </FieldRow>
+      <FieldRow label="Tytuł na filmie (opcjonalnie)">
+        <Input value={coverTitle} onChange={(e) => setCoverTitle(e.target.value)} maxLength={80} placeholder="np. Film z edycji 2026" />
+      </FieldRow>
+      {coverTitle.trim() && (
+        <FieldRow label="Podpis na filmie (opcjonalnie)">
+          <Input value={coverSubtitle} onChange={(e) => setCoverSubtitle(e.target.value)} maxLength={120} placeholder="np. Zobacz, jak było rok temu" />
+        </FieldRow>
+      )}
+      <p className="-mt-2 text-xs text-muted-foreground">Z tytułem film pokazuje się jako okładka z przyciskiem odtwarzania.</p>
       <SaveFooter onClose={onClose} pending={pending} error={error} />
     </form>
   );
@@ -762,6 +779,63 @@ function LiczbyForm({ eventId, section, content, onClose }: FormProps) {
           </Button>
         )}
       </div>
+      <SaveFooter onClose={onClose} pending={pending} error={error} />
+    </form>
+  );
+}
+
+// ---- Najważniejsze informacje --------------------------------------------
+
+function FaktyForm({ eventId, section, content, onClose }: FormProps) {
+  const [heading, setHeading] = useState((content.heading as string) ?? "");
+  const [items, setItems] = useState<FaktItem[]>(
+    Array.isArray(content.items) && content.items.length
+      ? (content.items as FaktItem[])
+      : [
+          { label: "Termin", value: "" },
+          { label: "Miejsce", value: "" },
+        ],
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const update = (i: number, field: keyof FaktItem, value: string) =>
+    setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await updateEventSectionContent(eventId, section.id, {
+        heading: heading || undefined,
+        items: items.map((i) => ({ label: i.label.trim(), value: i.value.trim() })),
+      });
+      if (!result.ok) { setError(result.error ?? "Błąd."); return; }
+      onClose();
+    });
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <FieldRow label="Nagłówek (opcjonalnie)">
+        <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="Zwykle bez nagłówka" />
+      </FieldRow>
+      <div className="flex flex-col gap-2">
+        {items.map((item, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input aria-label={`Podpis ${i + 1}`} value={item.label} onChange={(e) => update(i, "label", e.target.value)} placeholder="Termin" className="w-36" maxLength={40} required />
+            <Input aria-label={`Treść ${i + 1}`} value={item.value} onChange={(e) => update(i, "value", e.target.value)} placeholder="5 marca 2027" className="flex-1" maxLength={120} required />
+            <Button type="button" variant="ghost" size="sm" aria-label={`Usuń pozycję ${i + 1}`} onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
+        ))}
+        {items.length < FAKTY_MAX && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setItems((p) => [...p, { label: "", value: "" }])} className="w-fit">
+            <Plus className="size-4 mr-1" /> Dodaj informację
+          </Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">Np. Termin · Formuła · Liczba miejsc · Miejsce. Najwyżej {FAKTY_MAX}.</p>
       <SaveFooter onClose={onClose} pending={pending} error={error} />
     </form>
   );

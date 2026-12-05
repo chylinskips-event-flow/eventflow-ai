@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { validateBlokiContent } from "@/lib/section-blocks";
 
 export type SectionType =
   | "opis"
@@ -14,7 +15,9 @@ export type SectionType =
   | "liczby"
   | "opinie"
   | "logotypy"
-  | "miejsca";
+  | "miejsca"
+  | "bloki"
+  | "fakty";
 
 export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   opis: "Opis",
@@ -31,6 +34,8 @@ export const SECTION_TYPE_LABELS: Record<SectionType, string> = {
   opinie: "Opinie",
   logotypy: "Logotypy",
   miejsca: "Miejsca",
+  bloki: "Własny układ",
+  fakty: "Najważniejsze informacje",
 };
 
 /** Krótki opis rodzaju sekcji w menu „Dodaj sekcję”. */
@@ -49,9 +54,13 @@ export const SECTION_TYPE_HINTS: Record<SectionType, string> = {
   opinie: "Cytaty z poprzednich edycji",
   logotypy: "Logo z podpisem i linkiem",
   miejsca: "Kilka adresów z linkami do mapy",
+  bloki: "Kolumny z dowolnymi blokami: tekst, zdjęcia, przyciski, film",
+  fakty: "Pasek: termin, miejsce, formuła, liczba miejsc",
 };
 
 export const ALL_SECTION_TYPES: SectionType[] = [
+  "bloki",
+  "fakty",
   "opis",
   "tekst_zdjecie",
   "highlights",
@@ -69,13 +78,13 @@ export const ALL_SECTION_TYPES: SectionType[] = [
 ];
 
 /** Sekcje ze zdjęciami w content.images (pliki w buckecie event-sections pod {eventId}/{sectionId}/). */
-export const IMAGE_SECTION_TYPES = ["galeria", "logotypy", "tekst_zdjecie"] as const satisfies readonly SectionType[];
+export const IMAGE_SECTION_TYPES = ["galeria", "logotypy", "tekst_zdjecie", "bloki"] as const satisfies readonly SectionType[];
 export type ImageSectionType = (typeof IMAGE_SECTION_TYPES)[number];
 export function isImageSectionType(type: string): type is ImageSectionType {
   return (IMAGE_SECTION_TYPES as readonly string[]).includes(type);
 }
 /** Ile zdjęć mieści sekcja danego rodzaju (tekst ze zdjęciem: jedno, nowe zastępuje stare). */
-export const IMAGE_LIMITS: Record<ImageSectionType, number> = { galeria: 60, logotypy: 40, tekst_zdjecie: 1 };
+export const IMAGE_LIMITS: Record<ImageSectionType, number> = { galeria: 60, logotypy: 40, tekst_zdjecie: 1, bloki: 12 };
 
 export interface OpisContent {
   heading?: string;
@@ -183,6 +192,8 @@ export interface HighlightItem {
   title: string;
   text?: string;
   icon?: HighlightIcon;
+  /** Mała etykieta nad tytułem karty (np. „Wkrótce”, „Dla kobiet”). */
+  badge?: string;
 }
 export interface HighlightsContent {
   heading?: string;
@@ -199,6 +210,9 @@ export interface WideoContent {
   heading?: string;
   url: string;
   caption?: string;
+  /** Tytuł na okładce filmu (np. „Film z edycji 2026”); z nim film startuje dopiero po kliknięciu. */
+  cover_title?: string;
+  cover_subtitle?: string;
 }
 export interface OdliczanieContent {
   heading?: string;
@@ -231,6 +245,16 @@ export interface MiejsceItem {
   note?: string;
   url?: string;
 }
+export interface FaktItem {
+  label: string;
+  value: string;
+}
+export interface FaktyContent {
+  heading?: string;
+  items: FaktItem[];
+}
+export const FAKTY_MAX = 6;
+
 export interface MiejscaContent {
   heading?: string;
   items: MiejsceItem[];
@@ -257,7 +281,9 @@ export interface EventSection {
 
 function isValidActionUrl(url: string): boolean {
   if (typeof url !== "string" || !url.trim()) return false;
-  if (url.startsWith("/")) return true;
+  // Kotwica na tej samej stronie (#register, #agenda, #s-…).
+  if (/^#[A-Za-z0-9_-]{1,64}$/.test(url)) return true;
+  if (url.startsWith("/")) return !url.startsWith("//");
   try {
     const u = new URL(url);
     return u.protocol === "http:" || u.protocol === "https:";
@@ -274,6 +300,7 @@ const TEXT_KEYS = new Set([
   "heading", "body", "subtext", "button_label", "button_href", "address", "directions_url",
   "caption", "text", "url", "note", "distance", "name", "q", "a", "title", "icon", "value",
   "label", "quote", "author", "role", "alt", "storage_path", "image_side",
+  "kind", "size", "variant", "href", "layout", "badge", "cover_title", "cover_subtitle",
 ]);
 
 /** Kształt treści niezależnie od rodzaju sekcji: typy pól, długości, rozmiar. */
@@ -372,6 +399,7 @@ export function validateSectionContent(
         const it = item as Record<string, unknown>;
         if (typeof it.title !== "string" || !it.title.trim())
           return "Każdy punkt musi mieć tytuł.";
+        if (typeof it.badge === "string" && it.badge.length > 40) return "Etykieta może mieć najwyżej 40 znaków.";
       }
       return null;
     }
@@ -384,6 +412,8 @@ export function validateSectionContent(
     case "wideo": {
       if (typeof c.url !== "string" || !parseVideoUrl(c.url))
         return "Wklej link do filmu z YouTube albo Vimeo (np. https://www.youtube.com/watch?v=…).";
+      if (typeof c.cover_title === "string" && c.cover_title.length > 80) return "Tytuł na filmie może mieć najwyżej 80 znaków.";
+      if (typeof c.cover_subtitle === "string" && c.cover_subtitle.length > 120) return "Podpis na filmie może mieć najwyżej 120 znaków.";
       return null;
     }
     case "odliczanie":
@@ -415,6 +445,20 @@ export function validateSectionContent(
       }
       return null;
     }
+    case "fakty": {
+      if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedną informację.";
+      if (c.items.length > FAKTY_MAX) return `Maksymalnie ${FAKTY_MAX} informacji.`;
+      for (const item of c.items as unknown[]) {
+        const it = (item ?? {}) as Record<string, unknown>;
+        if (typeof it.label !== "string" || !it.label.trim()) return "Każda informacja musi mieć podpis (np. Termin).";
+        if (typeof it.value !== "string" || !it.value.trim()) return "Każda informacja musi mieć treść.";
+        if (it.label.length > 40) return "Podpis może mieć najwyżej 40 znaków.";
+        if (it.value.length > 120) return "Treść informacji może mieć najwyżej 120 znaków.";
+      }
+      return null;
+    }
+    case "bloki":
+      return validateBlokiContent(c, isValidActionUrl, (u) => parseVideoUrl(u) !== null);
     case "miejsca": {
       if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedno miejsce.";
       for (const item of c.items as unknown[]) {
@@ -432,7 +476,7 @@ export function validateSectionContent(
  * Link do filmu → adres osadzenia. YouTube w trybie bez ciasteczek (youtube-nocookie),
  * Vimeo z dnt=1. Inne serwisy: null.
  */
-export function parseVideoUrl(raw: string): { provider: "youtube" | "vimeo"; embedUrl: string } | null {
+export function parseVideoUrl(raw: string): { provider: "youtube" | "vimeo"; embedUrl: string; id: string } | null {
   let u: URL;
   try {
     u = new URL(raw.trim());
@@ -451,11 +495,11 @@ export function parseVideoUrl(raw: string): { provider: "youtube" | "vimeo"; emb
       id = m ? m[2] : null;
     }
   }
-  if (id !== null) return yt.test(id) ? { provider: "youtube", embedUrl: `https://www.youtube-nocookie.com/embed/${id}` } : null;
+  if (id !== null) return yt.test(id) ? { provider: "youtube", embedUrl: `https://www.youtube-nocookie.com/embed/${id}`, id } : null;
 
   if (host === "vimeo.com" || host === "player.vimeo.com") {
     const m = /^\/(?:video\/)?(\d{5,12})(?:\/|$)/.exec(u.pathname);
-    if (m) return { provider: "vimeo", embedUrl: `https://player.vimeo.com/video/${m[1]}?dnt=1` };
+    if (m) return { provider: "vimeo", embedUrl: `https://player.vimeo.com/video/${m[1]}?dnt=1`, id: m[1] };
   }
   return null;
 }
@@ -491,6 +535,10 @@ export function defaultContent(type: SectionType): Record<string, unknown> {
     case "logotypy":
       return { heading: "", images: [] };
     case "miejsca":
+      return { heading: "", items: [] };
+    case "bloki":
+      return { heading: "", layout: "2", columns: [[], []], images: [] };
+    case "fakty":
       return { heading: "", items: [] };
   }
 }

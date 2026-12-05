@@ -1,17 +1,16 @@
+import { SectionTitle } from "./accent-text";
 import { BedDouble, ExternalLink } from "lucide-react";
 import type { NoclegContent } from "@/lib/event-sections";
 
-export function SectionNocleg({ content }: { content: NoclegContent }) {
+export function SectionNocleg({ content, eyebrow }: { content: NoclegContent; eyebrow?: string }) {
   if (!content.items?.length) return null;
 
   return (
     <section className="mx-auto w-full max-w-4xl px-4 py-10">
-      {content.heading && (
-        <h2 className="mb-4 text-xl font-semibold">{content.heading}</h2>
-      )}
+      <SectionTitle heading={content.heading} eyebrow={eyebrow} className="mb-4 text-xl font-semibold" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {content.items.map((item, i) => (
-          <div key={i} className="flex items-start gap-3 rounded-xl border bg-card p-4">
+          <div key={i} data-ev-card="" className="flex items-start gap-3 rounded-xl border bg-card p-4">
             <BedDouble className="mt-0.5 size-5 shrink-0 text-primary" />
             <div className="flex-1 min-w-0">
               <p className="font-medium leading-tight">{item.name}</p>

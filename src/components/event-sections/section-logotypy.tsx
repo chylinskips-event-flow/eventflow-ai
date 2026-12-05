@@ -1,11 +1,12 @@
+import { SectionTitle } from "./accent-text";
 import type { LogotypyContent } from "@/lib/event-sections";
 
-export function SectionLogotypy({ content, supabaseUrl }: { content: LogotypyContent; supabaseUrl: string }) {
+export function SectionLogotypy({ content, supabaseUrl, eyebrow }: { content: LogotypyContent; supabaseUrl: string; eyebrow?: string }) {
   if (!content.images?.length) return null;
 
   return (
     <section className="mx-auto w-full max-w-5xl px-4 py-10 md:py-14">
-      {content.heading && <h2 className="mb-6 text-center text-xl font-semibold">{content.heading}</h2>}
+      <SectionTitle heading={content.heading} eyebrow={eyebrow} className="text-xl font-semibold" wrapperClassName="mb-6 items-center text-center" />
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
         {content.images.map((logo, i) => {
           const inner = (

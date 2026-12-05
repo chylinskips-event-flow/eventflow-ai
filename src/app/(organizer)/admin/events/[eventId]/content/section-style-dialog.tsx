@@ -11,6 +11,8 @@ import {
   ALIGN_LABELS,
   BACKGROUND_LABELS,
   MENU_LABEL_MAX,
+  EYEBROW_MAX,
+  TITLE_MAX,
   WIDTH_LABELS,
   parseSectionStyle,
   type SectionAlign,
@@ -91,6 +93,8 @@ export function SectionStyleDialog({
     builtin ? "" : typeof content.heading === "string" ? content.heading.slice(0, MENU_LABEL_MAX) : "";
   const [inMenu, setInMenu] = useState(!!initial.menu_label);
   const [menuLabel, setMenuLabel] = useState(initial.menu_label ?? defaultMenuLabel());
+  const [eyebrow, setEyebrow] = useState(initial.eyebrow ?? "");
+  const [title, setTitle] = useState(initial.title ?? "");
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -107,6 +111,8 @@ export function SectionStyleDialog({
     setAlign(saved.align);
     setInMenu(!!saved.menu_label);
     setMenuLabel(saved.menu_label ?? defaultMenuLabel());
+    setEyebrow(saved.eyebrow ?? "");
+    setTitle(saved.title ?? "");
     setError(null);
     setOpen(true);
   }
@@ -150,6 +156,8 @@ export function SectionStyleDialog({
         width,
         align,
         ...((builtin ? menuLabel.trim() : inMenu && menuLabel.trim()) ? { menu_label: menuLabel.trim() } : {}),
+        ...(eyebrow.trim() ? { eyebrow: eyebrow.trim() } : {}),
+        ...(builtin && title.trim() ? { title: title.trim() } : {}),
       });
       if (!res.ok) return setError(res.error ?? "Nie udało się zapisać.");
       setOpen(false);
@@ -211,6 +219,32 @@ export function SectionStyleDialog({
             )}
             <Choice legend="Szerokość" value={width} options={WIDTH_LABELS} onChange={setWidth} />
             <Choice legend="Wyrównanie tekstu" value={align} options={ALIGN_LABELS} onChange={setAlign} />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`eyebrow-${sectionKey}`}>Nadtytuł (opcjonalnie)</Label>
+              <Input
+                id={`eyebrow-${sectionKey}`}
+                value={eyebrow}
+                maxLength={EYEBROW_MAX}
+                onChange={(e) => setEyebrow(e.target.value)}
+                placeholder="np. O wydarzeniu"
+              />
+              <p className="text-xs text-muted-foreground">Mały napis wersalikami nad nagłówkiem sekcji.</p>
+            </div>
+            {builtin && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`title-${sectionKey}`}>Nagłówek bloku (opcjonalnie)</Label>
+                <Input
+                  id={`title-${sectionKey}`}
+                  value={title}
+                  maxLength={TITLE_MAX}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={`np. Program w przygotowaniu. *Szczegóły wkrótce.*`}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Puste = domyślny nagłówek. Słowo w *gwiazdkach* pokaże się kursywą w kolorze wydarzenia.
+                </p>
+              </div>
+            )}
             {builtin ? (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor={`menu-${sectionKey}`}>Nazwa w menu strony (opcjonalnie)</Label>

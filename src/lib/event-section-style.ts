@@ -13,6 +13,10 @@ export type SectionStyle = {
   align: SectionAlign;
   /** Napis w menu strony; pusty = sekcji nie ma w menu. */
   menu_label?: string;
+  /** Mały napis wersalikami nad nagłówkiem sekcji (np. „O wydarzeniu”). */
+  eyebrow?: string;
+  /** Tylko bloki stałe: własny nagłówek zamiast domyślnego („Agenda” → „Program dnia”). */
+  title?: string;
 };
 
 export const DEFAULT_SECTION_STYLE: SectionStyle = { background: "brak", width: "normalna", align: "lewo" };
@@ -28,6 +32,8 @@ export const WIDTH_LABELS: Record<SectionWidth, string> = { normalna: "Zwykła",
 export const ALIGN_LABELS: Record<SectionAlign, string> = { lewo: "Do lewej", srodek: "Do środka" };
 
 export const MENU_LABEL_MAX = 30;
+export const EYEBROW_MAX = 60;
+export const TITLE_MAX = 120;
 
 const BACKGROUND_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w.-]+\.webp$/;
 
@@ -46,12 +52,16 @@ export function parseSectionStyle(raw: unknown): SectionStyle {
   let background = pick(s.background, BACKGROUNDS, "brak");
   if (background === "zdjecie" && !image) background = "ciemne";
   const label = typeof s.menu_label === "string" ? s.menu_label.trim().slice(0, MENU_LABEL_MAX) : "";
+  const eyebrow = typeof s.eyebrow === "string" ? s.eyebrow.trim().slice(0, EYEBROW_MAX) : "";
+  const title = typeof s.title === "string" ? s.title.trim().slice(0, TITLE_MAX) : "";
   return {
     background,
     ...(image ? { background_image: image } : {}),
     width: pick(s.width, WIDTHS, "normalna"),
     align: pick(s.align, ALIGNS, "lewo"),
     ...(label ? { menu_label: label } : {}),
+    ...(eyebrow ? { eyebrow } : {}),
+    ...(title ? { title } : {}),
   };
 }
 
@@ -65,6 +75,15 @@ export function validateSectionStyle(raw: unknown): string | null {
   if (s.menu_label !== undefined && typeof s.menu_label !== "string") return "Nieprawidłowy napis w menu.";
   if (typeof s.menu_label === "string" && s.menu_label.trim().length > MENU_LABEL_MAX)
     return `Napis w menu może mieć najwyżej ${MENU_LABEL_MAX} znaków.`;
+  for (const [key, max, label] of [
+    ["eyebrow", EYEBROW_MAX, "Nadtytuł"],
+    ["title", TITLE_MAX, "Nagłówek"],
+  ] as const) {
+    const v = s[key];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== "string") return `${label}: nieprawidłowa wartość.`;
+    if (v.trim().length > max) return `${label} może mieć najwyżej ${max} znaków.`;
+  }
   return null;
 }
 
@@ -81,10 +100,12 @@ export function describeSectionStyle(style: SectionStyle): string | null {
   if (style.width !== "normalna") parts.push("szeroka");
   if (style.align !== "lewo") parts.push("do środka");
   if (style.menu_label) parts.push(`w menu: „${style.menu_label}”`);
+  if (style.eyebrow) parts.push(`nadtytuł: „${style.eyebrow}”`);
+  if (style.title) parts.push(`nagłówek: „${style.title}”`);
   return parts.length ? parts.join(" · ") : null;
 }
 
-/** Wygląd bez zmian (poza ewentualną nazwą w menu) — blok renderuje się bez oprawy. */
+/** Wygląd bez zmian (poza nazwą w menu, nadtytułem i nagłówkiem) — blok renderuje się bez oprawy. */
 export function isDefaultSectionStyle(style: SectionStyle): boolean {
   return style.background === "brak" && style.width === "normalna" && style.align === "lewo";
 }

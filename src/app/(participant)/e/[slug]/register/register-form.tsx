@@ -40,9 +40,12 @@ export type RegisterFormEvent = {
 export function RegisterForm({
   event,
   interestOptions,
+  title = "Dane uczestnika",
 }: {
   event: RegisterFormEvent;
   interestOptions: string[];
+  /** Tytuł karty (na stronie wydarzenia obok tekstu: np. „Poproś o zaproszenie”). */
+  title?: string;
 }) {
   const action = registerAttendee.bind(null, event.id, event.slug);
   const required = event.requiredFields;
@@ -87,7 +90,7 @@ export function RegisterForm({
   return (
     <Card className="w-full shadow-lg">
         <CardHeader>
-          <CardTitle className="text-xl">Dane uczestnika</CardTitle>
+          <CardTitle className="text-xl">{title}</CardTitle>
           <CardDescription>Pola oznaczone * są wymagane.</CardDescription>
         </CardHeader>
         <CardContent>

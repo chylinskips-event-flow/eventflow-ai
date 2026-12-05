@@ -64,6 +64,7 @@ import {
 } from "./event-sections-actions";
 import { EventSectionForm } from "./event-section-form";
 import { SectionStyleDialog } from "./section-style-dialog";
+import { RegisterIntroDialog } from "./register-intro-dialog";
 import { describeSectionStyle, parseSectionStyle } from "@/lib/event-section-style";
 
 interface Props {
@@ -275,6 +276,9 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
                 {BUILTIN_EDIT[item.type].label}
               </Link>
               {item.type === ALWAYS_VISIBLE_BLOCK && " · zawsze widoczny"}
+              {item.type === ALWAYS_VISIBLE_BLOCK && typeof item.content.intro === "object" && item.content.intro !== null && (
+                <span className="block text-primary">z tekstem obok formularza</span>
+              )}
               {describeSectionStyle(parseSectionStyle(item.content.style)) && (
                 <span className="block text-primary">{describeSectionStyle(parseSectionStyle(item.content.style))}</span>
               )}
@@ -289,6 +293,10 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
           )}
         </div>
       </div>
+
+      {builtin && canArrange && item.type === ALWAYS_VISIBLE_BLOCK && (
+        <RegisterIntroDialog eventId={eventId} sectionKey={item.key} content={item.content} />
+      )}
 
       {builtin && canArrange && (
         <SectionStyleDialog

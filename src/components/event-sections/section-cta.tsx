@@ -1,8 +1,9 @@
+import { SectionTitle } from "./accent-text";
 import Link from "next/link";
 import type { CtaContent } from "@/lib/event-sections";
 import { Button } from "@/components/ui/button";
 
-export function SectionCta({ content }: { content: CtaContent }) {
+export function SectionCta({ content, eyebrow }: { content: CtaContent; eyebrow?: string }) {
   if (!content.heading || !content.button_label || !content.button_href) return null;
 
   const isExternal =
@@ -12,7 +13,7 @@ export function SectionCta({ content }: { content: CtaContent }) {
   return (
     <section className="bg-primary/10 border-y">
       <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-3 px-4 py-10 text-center">
-        <h2 className="text-2xl font-bold">{content.heading}</h2>
+        <SectionTitle heading={content.heading} eyebrow={eyebrow} className="text-2xl font-bold" wrapperClassName="items-center" />
         {content.subtext && (
           <p className="text-muted-foreground">{content.subtext}</p>
         )}

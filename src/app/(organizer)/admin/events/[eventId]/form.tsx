@@ -138,8 +138,11 @@ export function EventEditForm({
   generalExtra,
   badgesLockedMessage = null,
   domainPanel,
+  brandingExtra,
   initialTab = SETTINGS_DEFAULT_TAB,
 }: {
+  /** Dodatek w zakładce „Branding” pod kolorem (styl strony). */
+  brandingExtra?: React.ReactNode;
   /** Zakładka „Domena” (własna domena wydarzenia) — zbudowana na serwerze. */
   domainPanel?: React.ReactNode;
   event: Event;
@@ -886,6 +889,7 @@ export function EventEditForm({
                     : "Zapisz kolor"}
                 </Button>
               </FormCard>
+              {brandingExtra}
             </div>
             <div className="flex flex-col items-center gap-4 rounded-2xl border bg-muted/40 p-4 sm:sticky sm:top-20">
               <p className="self-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">Podgląd</p>
