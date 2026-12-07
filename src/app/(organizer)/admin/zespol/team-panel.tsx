@@ -223,7 +223,8 @@ function MemberRow({ member, events }: { member: TeamMember; events: OrgEventOpt
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {/* Na telefonie adres w całej szerokości, przyciski w wierszu pod nim. */}
+      <div className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
         <span className="break-all font-medium">{name}</span>
         <span className="text-xs text-muted-foreground">
           {scopeSummary(member.eventIds, events)} · w zespole od {formatDate(member.createdAt)}
@@ -285,7 +286,7 @@ function InvitationRow({ invitation, events }: { invitation: TeamInvitation; eve
   return (
     <li className="flex flex-col gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
           <span className="break-all font-medium">{invitation.email}</span>
           <span className="text-xs text-muted-foreground">
             {ORG_ROLE_LABEL[invitation.role]} · {scopeSummary(invitation.eventIds, events)} ·{" "}

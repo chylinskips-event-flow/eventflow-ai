@@ -4,7 +4,7 @@ import { ORG_ROLE_LABEL, type InvitableRole } from "@/lib/org-roles";
 import { TEAM_INVITE_TTL_DAYS } from "@/lib/team-core";
 
 const ROLE_WORK: Record<InvitableRole, string> = {
-  organizer: "Będziesz mieć dostęp do wszystkich wydarzeń organizacji: strony, agendy, biletów, uczestników i partnerów.",
+  organizer: "Będziesz pracować nad wydarzeniami organizacji: stroną, agendą, biletami, uczestnikami i partnerami.",
   reception: "Będziesz mieć dostęp do recepcji wydarzeń organizacji: wpuszczanie uczestników i druk identyfikatorów.",
 };
 

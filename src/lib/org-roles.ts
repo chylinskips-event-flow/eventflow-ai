@@ -17,7 +17,7 @@ export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
 export const ORG_ROLE_DESCRIPTION: Record<OrgRole, string> = {
   owner: "Wszystko, także plan i płatności, klucze API i zespół.",
   organizer: "Pełna praca na wydarzeniach: strona, agenda, bilety, uczestnicy, partnerzy. Bez planu, API i zespołu.",
-  reception: "Tylko recepcja: wpuszczanie uczestników i druk identyfikatorów we wszystkich wydarzeniach.",
+  reception: "Tylko recepcja: wpuszczanie uczestników i druk identyfikatorów.",
 };
 
 export function isOrgRole(value: unknown): value is OrgRole {
