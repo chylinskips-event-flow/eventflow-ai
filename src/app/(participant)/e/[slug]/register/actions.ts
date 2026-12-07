@@ -172,6 +172,10 @@ export async function registerAttendee(
   // zatwierdzi zgłoszenie, ta sama przeglądarka automatycznie odzyska dostęp
   // bez konieczności ponownego klikania linku z emaila.
   const status = event.requires_approval ? "pending" : "approved";
+  // Formularz osadzony na stronie organizatora: podziękowanie zostaje w ramce.
+  if (formData.get("embed") === "1") {
+    redirect(`/embed/${encodeURIComponent(slug)}/gotowe?name=${encodeURIComponent(firstName.trim())}&status=${status}`);
+  }
   redirect(
     buildEventInternalPath(
       slug,

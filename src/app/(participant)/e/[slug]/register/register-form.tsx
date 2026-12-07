@@ -41,9 +41,12 @@ export function RegisterForm({
   event,
   interestOptions,
   title = "Dane uczestnika",
+  embed = false,
 }: {
   event: RegisterFormEvent;
   interestOptions: string[];
+  /** Formularz osadzony na stronie organizatora (po zapisie podziękowanie w ramce). */
+  embed?: boolean;
   /** Tytuł karty (na stronie wydarzenia obok tekstu: np. „Poproś o zaproszenie”). */
   title?: string;
 }) {
@@ -104,6 +107,7 @@ export function RegisterForm({
             }}
             className="flex flex-col gap-5"
           >
+            {embed && <input type="hidden" name="embed" value="1" />}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="first_name">Imię *</Label>

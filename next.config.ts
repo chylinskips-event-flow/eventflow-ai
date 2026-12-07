@@ -11,6 +11,7 @@ export const NOINDEX_PATHS = [
   "/admin",
   "/admin/:path*",
   "/g/:path*",
+  "/embed/:path*",
   ...EVENT_PRIVATE_SEGMENTS.flatMap((s) => [`/e/:slug/${s}`, `/e/:slug/${s}/:path*`, `/${s}`, `/${s}/:path*`]),
 ];
 
@@ -23,8 +24,10 @@ export const SECURITY_HEADERS = [
 // Ochrona przed osadzaniem w ramce z obcej domeny (clickjacking). Bez restrykcyjnego CSP dla
 // skryptów — tylko frame-ancestors. Wyłączone ekrany rzutnika (/qa/{token} — pytania z sali,
 // /p/{token} — plan Mixera): są tylko do odczytu i bywają osadzane w narzędziach do transmisji
-// i prezentacji.
-export const FRAME_PROTECTED_SOURCE = "/((?!qa/|p/).*)";
+// i prezentacji. Formularz rejestracji do osadzenia na stronie organizatora (/embed/{slug}) —
+// osadzany z dowolnej domeny (własny nagłówek niżej).
+export const FRAME_PROTECTED_SOURCE = "/((?!qa/|p/|embed/).*)";
+export const EMBED_FRAME_HEADERS = [{ key: "Content-Security-Policy", value: "frame-ancestors *" }];
 export const FRAME_HEADERS = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
@@ -41,6 +44,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/(.*)", headers: SECURITY_HEADERS },
       { source: FRAME_PROTECTED_SOURCE, headers: FRAME_HEADERS },
+      { source: "/embed/:path*", headers: EMBED_FRAME_HEADERS },
       ...NOINDEX_PATHS.map((source) => ({
         source,
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],

@@ -1,3 +1,4 @@
+import { EmbedPanel } from "./embed-panel";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getPaidOrderCount } from "@/lib/orders";
@@ -97,6 +98,14 @@ export default async function EventSettingsPage({
       publishMissing={missingBeforePublish(checklist)}
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
       brandingExtra={<PageStylePanel eventId={eventId} eventName={event.name} initial={event.page_style} />}
+      embedPanel={
+        <EmbedPanel
+          slug={event.slug}
+          appOrigin={process.env.NEXT_PUBLIC_ROOT_DOMAIN ? `https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN}` : origin}
+          published={event.status === "published" || event.status === "live"}
+          registrationOpen={Boolean(event.registration_open)}
+        />
+      }
       domainPanel={
         <CustomDomainPanel
           eventId={eventId}
