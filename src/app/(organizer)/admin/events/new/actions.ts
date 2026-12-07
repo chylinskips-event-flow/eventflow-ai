@@ -65,7 +65,10 @@ export async function createEvent(
 
   const organization = await getOwnOrganization();
   if (!organization) {
-    redirect("/onboarding");
+    return {
+      status: "error",
+      message: "Nowe wydarzenia dodaje właściciel albo organizator z dostępem do wszystkich wydarzeń.",
+    };
   }
 
   const supabase = await createClient();

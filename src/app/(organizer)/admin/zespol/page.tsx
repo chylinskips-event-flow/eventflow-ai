@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ChevronLeft, UsersRound } from "lucide-react";
 import { getOwnOrganization } from "@/lib/organizations";
 import { getCurrentAuthUser } from "@/lib/auth-user";
-import { listTeam } from "@/lib/team";
+import { listOrgEventOptions, listTeam } from "@/lib/team";
 import { OrganizerTopBar } from "../organizer-top-bar";
 import { TeamPanel } from "./team-panel";
 
@@ -13,7 +13,7 @@ export const metadata = { title: "Zespół" };
 export default async function TeamPage() {
   const [organization, user] = await Promise.all([getOwnOrganization("owner"), getCurrentAuthUser()]);
   if (!organization || !user) redirect("/admin");
-  const { members, invitations } = await listTeam(organization.id);
+  const [{ members, invitations }, events] = await Promise.all([listTeam(organization.id), listOrgEventOptions(organization.id)]);
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30">
@@ -40,7 +40,7 @@ export default async function TeamPage() {
           </div>
         </div>
 
-        <TeamPanel ownerEmail={user.email} members={members} invitations={invitations} />
+        <TeamPanel ownerEmail={user.email} members={members} invitations={invitations} events={events} />
       </main>
     </div>
   );

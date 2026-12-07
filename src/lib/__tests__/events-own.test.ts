@@ -7,7 +7,7 @@ vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), c
 
 const state = {
   event: null as null | { id: string; organization_id: string },
-  membership: null as null | { organization: { id: string }; role: "owner" | "organizer" | "reception" },
+  membership: null as null | { organization: { id: string }; role: "owner" | "organizer" | "reception"; eventIds: string[] | null },
 };
 vi.mock("@/lib/organizations", () => ({ getCurrentMembership: async () => state.membership }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -23,11 +23,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
-const { getOwnEvent, isCurrentUserEventOwner } = await import("../events");
+const { getOwnEvent, getOwnEventOrgWide, isCurrentUserEventOwner } = await import("../events");
 
 beforeEach(() => {
   state.event = { id: "ev1", organization_id: "org1" };
-  state.membership = { organization: { id: "org1" }, role: "owner" };
+  state.membership = { organization: { id: "org1" }, role: "owner", eventIds: null };
 });
 
 describe("getOwnEvent", () => {
@@ -60,5 +60,19 @@ describe("getOwnEvent", () => {
   it("brak eventu → null", async () => {
     state.event = null;
     expect(await getOwnEvent("ev1")).toBeNull();
+  });
+
+  it("dostęp do wybranych wydarzeń: tylko te, bez zmian całej organizacji", async () => {
+    state.membership = { organization: { id: "org1" }, role: "organizer", eventIds: ["ev1"] };
+    expect(await getOwnEvent("ev1")).toMatchObject({ id: "ev1" });
+    expect(await getOwnEventOrgWide("ev1")).toBeNull();
+    state.event = { id: "ev2", organization_id: "org1" };
+    expect(await getOwnEvent("ev2")).toBeNull();
+    expect(await isCurrentUserEventOwner({ id: "ev2", organization_id: "org1" })).toBe(false);
+  });
+
+  it("organizator z dostępem do wszystkich wydarzeń zmienia całą organizację", async () => {
+    state.membership = { organization: { id: "org1" }, role: "organizer", eventIds: null };
+    expect(await getOwnEventOrgWide("ev1")).toMatchObject({ id: "ev1" });
   });
 });

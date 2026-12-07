@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Ban, CheckCircle2, CopyPlus, Layers, Lock, TriangleAlert } from "lucide-react";
-import { getOwnEvent } from "@/lib/events";
+import { getOwnEventOrgWide } from "@/lib/events";
 import { hasFeature, upgradeMessage } from "@/lib/entitlements";
 import { formatDate, pluralizePl, toDateTimeLocalValue } from "@/lib/format";
 import { getEventSeriesInfo, listAttachableEvents } from "@/lib/event-series";
@@ -34,7 +34,7 @@ export default async function EditionsPage({
   searchParams: Promise<{ utworzono?: string }>;
 }) {
   const [{ eventId }, { utworzono }] = await Promise.all([params, searchParams]);
-  const event = await getOwnEvent(eventId);
+  const event = await getOwnEventOrgWide(eventId);
   if (!event) notFound();
 
   const allowed = await hasFeature(event.organization_id, "multi_edition");

@@ -45,6 +45,7 @@ export async function acceptTeamInvitation(token: string): Promise<TeamInviteSta
     organization_id: invite.organizationId,
     user_id: user.id,
     role: invite.role,
+    event_ids: invite.eventIds,
   });
   if (error) {
     // Baza pilnuje jednej organizacji na konto (własna albo członkostwo).

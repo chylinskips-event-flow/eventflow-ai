@@ -14,6 +14,8 @@ export function buildTeamInviteEmail(params: {
   inviterEmail: string | null;
   role: InvitableRole;
   inviteUrl: string;
+  /** Dostęp tylko do tych wydarzeń (null — wszystkie wydarzenia organizacji). */
+  eventNames?: string[] | null;
 }): { subject: string; html: string } {
   const org = escapeHtml(params.organizationName);
   const url = escapeHtml(params.inviteUrl);
@@ -25,6 +27,9 @@ export function buildTeamInviteEmail(params: {
     contentHtml: [
       emailText(`${who} do zespołu organizacji <strong>${org}</strong> w Eventro jako: <strong>${ORG_ROLE_LABEL[params.role]}</strong>.`),
       emailText(ROLE_WORK[params.role]),
+      ...(params.eventNames?.length
+        ? [emailText(`Dostęp obejmuje wydarzenia: <strong>${params.eventNames.map(escapeHtml).join(", ")}</strong>.`)]
+        : []),
       emailButton("Przyjmij zaproszenie", url),
       emailFallbackLink(url),
       emailSmallPrint(
@@ -41,6 +46,7 @@ export async function sendTeamInviteEmail(params: {
   inviterEmail: string | null;
   role: InvitableRole;
   inviteUrl: string;
+  eventNames?: string[] | null;
 }) {
   const { subject, html } = buildTeamInviteEmail(params);
   await sendAppEmail({ to: params.to, subject, html });

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getOwnEvent } from "@/lib/events";
+import { getOwnEvent, getOwnEventOrgWide } from "@/lib/events";
 import {
   encryptSecret,
   decryptSecret,
@@ -21,8 +21,11 @@ export async function savePaymentConfig(
   _prev: PaymentConfigState,
   formData: FormData,
 ): Promise<PaymentConfigState> {
-  const event = await getOwnEvent(eventId);
-  if (!event) return { status: "error", message: "Brak dostępu." };
+  // Konfiguracja płatności dotyczy całej organizacji.
+  const event = await getOwnEventOrgWide(eventId);
+  if (!event) {
+    return { status: "error", message: "Płatności ustawia właściciel albo organizator z dostępem do wszystkich wydarzeń." };
+  }
   const gate = await featureGate(event.organization_id, "tickets_paid");
   if (!gate.ok) return { status: "error", message: gate.message };
 
@@ -103,7 +106,7 @@ export type TestConnectionState = {
 export async function testP24Connection(
   eventId: string,
 ): Promise<TestConnectionState> {
-  const event = await getOwnEvent(eventId);
+  const event = await getOwnEventOrgWide(eventId);
   if (!event) return { status: "error", message: "Brak dostępu." };
 
   const cfg = await getPaymentConfig(event.organization_id);

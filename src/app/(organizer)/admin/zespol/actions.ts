@@ -7,7 +7,8 @@ import { getCurrentAuthUser } from "@/lib/auth-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrigin } from "@/lib/request-origin";
 import { normalizeEmail } from "@/lib/partner-portal-core";
-import { isInvitableRole, ORG_ROLE_LABEL, type InvitableRole } from "@/lib/org-roles";
+import { isInvitableRole, ORG_ROLE_LABEL, parseEventScope, type EventScope, type InvitableRole } from "@/lib/org-roles";
+import { listOrgEventOptions } from "@/lib/team";
 import { hashInviteToken, inviteExpiresAt, newInviteToken, TEAM_MAX_MEMBERS } from "@/lib/team-core";
 import { sendTeamInviteEmail } from "@/lib/email/team-invite";
 
@@ -22,6 +23,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PATH = "/admin/zespol";
 const NOT_OWNER = "Zespołem zarządza tylko właściciel organizacji.";
 
+/** Zakres z formularza: „all” albo lista wydarzeń tej organizacji (inne identyfikatory odrzucamy). */
+async function scopeFromForm(organizationId: string, formData: FormData): Promise<EventScope | "empty"> {
+  if (formData.get("scope") !== "selected") return null;
+  const allowed = (await listOrgEventOptions(organizationId)).map((e) => e.id);
+  return parseEventScope(formData.getAll("event_ids"), allowed);
+}
+
+async function eventNamesFor(organizationId: string, eventIds: string[]): Promise<string[]> {
+  const options = await listOrgEventOptions(organizationId);
+  return options.filter((e) => eventIds.includes(e.id)).map((e) => e.name);
+}
+
 async function ownerContext() {
   const [organization, user] = await Promise.all([getOwnOrganization("owner"), getCurrentAuthUser()]);
   if (!organization || !user) return null;
@@ -33,6 +46,7 @@ async function issueInvitation(
   ctx: NonNullable<Awaited<ReturnType<typeof ownerContext>>>,
   email: string,
   role: InvitableRole,
+  eventIds: string[] | null,
 ): Promise<TeamActionState> {
   const admin = createAdminClient();
   const token = newInviteToken();
@@ -43,6 +57,7 @@ async function issueInvitation(
     token_hash: hashInviteToken(token),
     invited_by: ctx.user.id,
     expires_at: inviteExpiresAt(),
+    event_ids: eventIds,
   };
   // Jedno aktywne zaproszenie na adres: poprzednie oznaczamy jako unieważnione.
   await admin
@@ -67,6 +82,7 @@ async function issueInvitation(
       inviterEmail: ctx.user.email,
       role,
       inviteUrl,
+      eventNames: eventIds ? await eventNamesFor(ctx.organization.id, eventIds) : null,
     });
   } catch (e) {
     console.error("[team] invite email failed", e instanceof Error ? e.message : e);
@@ -107,7 +123,9 @@ export async function inviteTeamMember(_prev: TeamActionState, formData: FormDat
     }
   }
 
-  return issueInvitation(ctx, email, role);
+  const scope = await scopeFromForm(ctx.organization.id, formData);
+  if (scope === "empty") return { status: "error", message: "Zaznacz co najmniej jedno wydarzenie albo wybierz „Wszystkie wydarzenia”." };
+  return issueInvitation(ctx, email, role, scope);
 }
 
 export async function resendTeamInvitation(invitationId: string): Promise<TeamActionState> {
@@ -116,14 +134,14 @@ export async function resendTeamInvitation(invitationId: string): Promise<TeamAc
   if (!UUID.test(invitationId)) return { status: "error", message: "Zaproszenie nie istnieje." };
   const { data } = await createAdminClient()
     .from("organization_invitations")
-    .select("email, role")
+    .select("email, role, event_ids")
     .eq("id", invitationId)
     .eq("organization_id", ctx.organization.id)
     .is("accepted_at", null)
     .is("revoked_at", null)
     .maybeSingle();
   if (!data || !isInvitableRole(data.role)) return { status: "error", message: "Zaproszenie nie istnieje." };
-  return issueInvitation(ctx, data.email as string, data.role);
+  return issueInvitation(ctx, data.email as string, data.role, (data.event_ids as string[] | null) ?? null);
 }
 
 export async function revokeTeamInvitation(invitationId: string): Promise<TeamActionState> {
@@ -170,4 +188,29 @@ export async function removeTeamMember(userId: string): Promise<TeamActionState>
   if (error || !data?.length) return { status: "error", message: "Nie udało się usunąć osoby z zespołu." };
   revalidatePath(PATH);
   return { status: "success", message: "Osoba usunięta z zespołu." };
+}
+
+/** Zmiana zakresu: wszystkie wydarzenia albo wybrane. Działa od następnego żądania tej osoby. */
+export async function changeTeamMemberAccess(
+  userId: string,
+  _prev: TeamActionState,
+  formData: FormData,
+): Promise<TeamActionState> {
+  const ctx = await ownerContext();
+  if (!ctx) return { status: "error", message: NOT_OWNER };
+  if (!UUID.test(userId)) return { status: "error", message: "Nieprawidłowa osoba." };
+  const scope = await scopeFromForm(ctx.organization.id, formData);
+  if (scope === "empty") return { status: "error", message: "Zaznacz co najmniej jedno wydarzenie albo wybierz „Wszystkie wydarzenia”." };
+  const { data, error } = await createAdminClient()
+    .from("organization_members")
+    .update({ event_ids: scope })
+    .eq("organization_id", ctx.organization.id)
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error || !data?.length) return { status: "error", message: "Nie udało się zmienić dostępu." };
+  revalidatePath(PATH);
+  return {
+    status: "success",
+    message: scope ? `Dostęp do wybranych wydarzeń: ${scope.length}.` : "Dostęp do wszystkich wydarzeń.",
+  };
 }

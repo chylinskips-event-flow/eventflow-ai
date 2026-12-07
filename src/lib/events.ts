@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentMembership } from "@/lib/organizations";
-import { roleAtLeast, type OrgRole } from "@/lib/org-roles";
+import { hasOrgWideAccess, roleAtLeast, scopeIncludes, type OrgRole } from "@/lib/org-roles";
 
 export type EventStatus =
   | "draft"
@@ -112,12 +112,15 @@ export async function getOrganizationEvents(
  * Zwykli odwiedzający nie są zalogowani — funkcja szybko odda false.
  */
 export async function isCurrentUserEventOwner(
-  event: Pick<Event, "organization_id">,
+  event: Pick<Event, "organization_id"> & { id?: string },
   minRole: OrgRole = "organizer",
 ): Promise<boolean> {
   const membership = await getCurrentMembership();
   return Boolean(
-    membership && membership.organization.id === event.organization_id && roleAtLeast(membership.role, minRole),
+    membership &&
+      membership.organization.id === event.organization_id &&
+      roleAtLeast(membership.role, minRole) &&
+      (event.id === undefined || scopeIncludes(membership.eventIds, event.id)),
   );
 }
 
@@ -141,6 +144,8 @@ export const getOwnEvent = cache(async function (
 
   if (error || !data || !membership) return null;
   if (membership.organization.id !== data.organization_id || !roleAtLeast(membership.role, minRole)) return null;
+  // Członek zespołu z dostępem do wybranych wydarzeń.
+  if (!scopeIncludes(membership.eventIds, data.id)) return null;
   return data as Event;
 });
 
@@ -168,3 +173,13 @@ export const getEventBySlugForRegistration = cache(async function (
 
   return data;
 });
+
+/**
+ * Wydarzenie do zmian dotyczących całej organizacji (kolejna edycja, seria, płatności):
+ * getOwnEvent + dostęp do wszystkich wydarzeń organizacji.
+ */
+export async function getOwnEventOrgWide(eventId: string): Promise<Event | null> {
+  const [event, membership] = await Promise.all([getOwnEvent(eventId), getCurrentMembership()]);
+  if (!event || !membership || !hasOrgWideAccess(membership.role, membership.eventIds)) return null;
+  return event;
+}

@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { headers } from "next/headers";
 import { getOwnEvent } from "@/lib/events";
 import { getCurrentMembership } from "@/lib/organizations";
+import { hasOrgWideAccess } from "@/lib/org-roles";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { signOut } from "../../../actions";
@@ -47,6 +48,8 @@ export default async function EventLayout({
     getCurrentMembership(),
   ]);
   const receptionOnly = membership?.role === "reception";
+  // Edycje i płatności dotyczą całej organizacji — bez nich przy dostępie do wybranych wydarzeń.
+  const orgWide = membership ? hasOrgWideAccess(membership.role, membership.eventIds) : false;
 
   return (
     <div className="flex min-h-screen bg-muted/30">
@@ -62,6 +65,7 @@ export default async function EventLayout({
           }
           userEmail={user?.email ?? null}
           receptionOnly={receptionOnly}
+          orgWide={orgWide}
           signOut={signOut}
           event={
             event

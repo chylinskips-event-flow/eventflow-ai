@@ -4,7 +4,7 @@ import { ArrowRight, CalendarDays, CalendarPlus, Layers, MapPin, Plus, Users } f
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
-import { eventHomePath, roleAtLeast } from "@/lib/org-roles";
+import { eventHomePath, hasOrgWideAccess, scopeIncludes } from "@/lib/org-roles";
 import { getOrganizationEvents, type Event } from "@/lib/events";
 import { getSeriesNames } from "@/lib/event-series";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
@@ -60,8 +60,9 @@ export default async function OrganizerAdminPage({
 }: {
   searchParams: Promise<{ pakiet?: string }>;
 }) {
-  const [organization, supabase, { pakiet }] = await Promise.all([getOwnOrganization("reception"), createClient(), searchParams]);
-  const canEdit = organization ? roleAtLeast(organization.role, "organizer") : false;
+  const [organization, supabase, { pakiet }] = await Promise.all([getOwnOrganization("reception", { allEvents: false }), createClient(), searchParams]);
+  // Nowe wydarzenia: właściciel albo organizator z dostępem do wszystkich wydarzeń.
+  const canEdit = organization ? hasOrgWideAccess(organization.role, organization.eventIds) : false;
 
   if (!organization) {
     redirect("/onboarding");
@@ -70,10 +71,12 @@ export default async function OrganizerAdminPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [events, seriesNames] = await Promise.all([
+  const [allEvents, seriesNames] = await Promise.all([
     getOrganizationEvents(organization.id),
     getSeriesNames(organization.id),
   ]);
+  // Członek zespołu z dostępem do wybranych wydarzeń widzi tylko je.
+  const events = allEvents.filter((e) => scopeIncludes(organization.eventIds, e.id));
   // Powitanie po założeniu konta z cennika (?pakiet=) — tylko gdy ten pakiet naprawdę obowiązuje.
   const welcomePlan = pakiet ? await findPublicPlan(pakiet) : null;
   const welcome = welcomePlan && (await getPlanSelection(organization.id)) === welcomePlan.key ? welcomePlan : null;

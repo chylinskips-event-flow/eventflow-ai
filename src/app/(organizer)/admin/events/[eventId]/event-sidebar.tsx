@@ -145,6 +145,7 @@ export function EventSidebar({
   signOut,
   event,
   receptionOnly = false,
+  orgWide = true,
 }: {
   eventId: string;
   gamificationEnabled: boolean;
@@ -155,13 +156,22 @@ export function EventSidebar({
   event?: SidebarEvent | null;
   /** Rola recepcji w zespole: w menu tylko Recepcja. */
   receptionOnly?: boolean;
+  /** Dostęp do całej organizacji (edycje, płatności); bez niego te pozycje znikają z menu. */
+  orgWide?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
   const base = `/admin/events/${eventId}`;
   const sections = receptionOnly
     ? [{ id: "event-day", label: "Dzień eventu", items: [{ href: `${base}/reception`, icon: ScanLine, label: "Recepcja" }] }]
-    : buildNavSections(base, { gamificationEnabled, hasLottery });
+    : buildNavSections(base, { gamificationEnabled, hasLottery })
+        .map((section) => ({
+          ...section,
+          items: orgWide
+            ? section.items
+            : section.items.filter((item) => item.href !== `${base}/edycje` && item.href !== `${base}/payments`),
+        }))
+        .filter((section) => section.items.length > 0);
 
   function isActive(href: string): boolean {
     if (href === base) return pathname === base;
