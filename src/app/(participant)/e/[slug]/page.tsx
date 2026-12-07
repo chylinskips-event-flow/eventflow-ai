@@ -129,10 +129,10 @@ export default async function ParticipantEventPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ preview?: string; deleted?: string }>;
+  searchParams: Promise<{ preview?: string; deleted?: string; pv_banner?: string }>;
 }) {
   const { slug } = await params;
-  const { preview, deleted } = await searchParams;
+  const { preview, deleted, pv_banner: previewBannerParam } = await searchParams;
   const origin = getOrigin(await headers());
 
   // Jednorazowy baner po samoobsługowym usunięciu danych — sterowany wyłącznie
@@ -154,6 +154,9 @@ export default async function ParticipantEventPage({
   // [imię]!" zamiast strony marketingowej) i pomijamy bramkę "niedostępne",
   // żeby draft też był widoczny — z banerem podglądu.
   const previewMode = preview === "1" && (await isCurrentUserEventOwner(event));
+  // Podgląd baneru na żywo w panelu: układ z banerem także bez zapisanego baneru (obrazek wstawia
+  // panel komunikatem). Tylko w podglądzie organizatora.
+  const bannerLayout = Boolean(event.banner_url) || (previewMode && previewBannerParam === "1");
 
   // Zatwierdzony uczestnik ma dostęp niezależnie od późniejszej zmiany statusu
   // eventu (completed/archived) - celowe. Po evencie uczestnicy mają widzieć
@@ -949,23 +952,25 @@ export default async function ParticipantEventPage({
           <div
             className={cn(
               "relative mx-auto grid w-full max-w-6xl items-center gap-10 px-4 pt-12 pb-14 md:pt-20 md:pb-20",
-              event.banner_url && "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]",
+              bannerLayout && "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]",
             )}
           >
             {eventHero("light")}
-            {event.banner_url && (
+            {bannerLayout && (
               <img
-                src={event.banner_url}
+                data-brand-banner
+                src={event.banner_url ?? undefined}
                 alt=""
                 className="aspect-[4/3] w-full rounded-3xl object-cover shadow-xl lg:aspect-square"
               />
             )}
           </div>
         </section>
-      ) : event.banner_url ? (
+      ) : bannerLayout ? (
         <>
           <img
-            src={event.banner_url}
+            data-brand-banner
+            src={event.banner_url ?? undefined}
             alt=""
             className="w-full aspect-[2/1] lg:max-h-[480px] lg:aspect-auto 2xl:max-h-[600px] object-cover object-top"
           />
@@ -989,7 +994,7 @@ export default async function ParticipantEventPage({
           aria-label="Sekcje strony"
           className={cn(
             "sticky top-0 z-20 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75",
-            event.banner_url && pageStyle.hero !== "jasny" && "mt-8",
+            bannerLayout && pageStyle.hero !== "jasny" && "mt-8",
           )}
         >
           <div className="mx-auto flex w-full max-w-5xl gap-1 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none] sm:justify-center">

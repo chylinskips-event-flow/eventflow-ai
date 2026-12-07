@@ -40,7 +40,7 @@ export default async function EventContentPage({
 
   const descriptionPanel = (
     <>
-      <BannerUpload eventId={eventId} bannerUrl={event.banner_url} />
+      <BannerUpload eventId={eventId} eventSlug={event.slug} bannerUrl={event.banner_url} />
 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-60">

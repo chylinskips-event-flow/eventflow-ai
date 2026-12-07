@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { BrandLivePreview } from "../brand-live-preview";
 import { uploadEventBanner, type ContentFormState } from "./actions";
 import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { Button } from "@/components/ui/button";
@@ -12,11 +13,23 @@ const initialState: ContentFormState = { status: "idle" };
 
 export function BannerUpload({
   eventId,
+  eventSlug,
   bannerUrl,
 }: {
   eventId: string;
+  eventSlug: string;
   bannerUrl: string | null;
 }) {
+  // Wybrany, jeszcze niewgrany plik — od razu w ramce i w podglądzie strony. Związany z zapisanym
+  // banerem, przy którym go wybrano: po wgraniu podgląd wraca do stanu z bazy.
+  const [pick, setPick] = useState<{ url: string; savedBanner: string | null } | null>(null);
+  const pickedUrl = pick && pick.savedBanner === bannerUrl ? pick.url : null;
+  useEffect(() => {
+    return () => {
+      if (pick) URL.revokeObjectURL(pick.url);
+    };
+  }, [pick]);
+  const shownUrl = pickedUrl ?? bannerUrl;
   const [state, formAction, isPending] = useActionState(
     uploadEventBanner.bind(null, eventId),
     initialState,
@@ -41,9 +54,9 @@ export function BannerUpload({
   return (
     <section className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
       <div className="relative aspect-[3/1] w-full bg-muted sm:aspect-[4/1]">
-        {bannerUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- baner z publicznego bucketu
-          <img src={bannerUrl} alt="Baner eventu" className="size-full object-cover object-top" />
+        {shownUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- baner z publicznego bucketu albo wybrany plik
+          <img src={shownUrl} alt="Baner eventu" className="size-full object-cover object-top" />
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,var(--muted),color-mix(in_oklab,var(--primary)_12%,var(--muted)))] text-muted-foreground">
             <ImageIcon className="size-7" aria-hidden="true" />
@@ -63,6 +76,9 @@ export function BannerUpload({
             id="banner"
             name="banner"
             accept="image/jpeg,image/png,image/webp"
+            onFileChange={(file) =>
+              setPick(file && file.type.startsWith("image/") ? { url: URL.createObjectURL(file), savedBanner: bannerUrl } : null)
+            }
           />
           <p className="text-xs text-muted-foreground">
             Zalecany rozmiar: 1920×960px (proporcje 2:1). Zdjęcie zostanie
@@ -79,10 +95,23 @@ export function BannerUpload({
         {state.status === "success" && (
           <p className="text-sm text-muted-foreground">{state.message}</p>
         )}
+        {pickedUrl && (
+          <p className="text-sm text-muted-foreground">Podgląd wybranego pliku. Wgraj baner, żeby zapisać zmianę.</p>
+        )}
         <Button type="submit" disabled={isPending} variant="outline" className="self-start">
           {isPending ? "Wgrywanie..." : bannerUrl ? "Wgraj nowy baner" : "Wgraj baner"}
         </Button>
       </form>
+      {pickedUrl && (
+        <div className="border-t p-4 sm:p-5">
+          <BrandLivePreview
+            slug={eventSlug}
+            bannerUrl={pickedUrl}
+            forceBannerLayout={!bannerUrl}
+            description="Strona wydarzenia z wybranym banerem, jeszcze przed wgraniem."
+          />
+        </div>
+      )}
     </section>
   );
 }

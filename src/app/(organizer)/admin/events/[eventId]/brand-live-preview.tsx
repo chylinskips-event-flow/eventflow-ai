@@ -18,19 +18,28 @@ export function BrandLivePreview({
   slug,
   color,
   logoUrl,
+  bannerUrl,
+  forceBannerLayout = false,
+  description = "Kolor i wybrane logo widać od razu, jeszcze przed zapisem.",
 }: {
   slug: string;
-  /** Kolor akcentu #rrggbb albo null (kolory domyślne). */
-  color: string | null;
-  logoUrl: string | null;
+  /** Kolor akcentu #rrggbb albo null (kolory domyślne); pominięty — kolor z bazy. */
+  color?: string | null;
+  /** Logo; pominięte — logo z bazy. */
+  logoUrl?: string | null;
+  /** Wybrany baner; pominięty — baner z bazy. */
+  bannerUrl?: string | null;
+  /** Układ strony z banerem, choć baner nie jest zapisany (podgląd wybranego pliku). */
+  forceBannerLayout?: boolean;
+  description?: string;
 }) {
   const [device, setDevice] = useState<Device>("desktop");
   const [loaded, setLoaded] = useState(false);
   const [width, setWidth] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const stateRef = useRef({ color, logoUrl });
-  const src = `/e/${encodeURIComponent(slug)}?preview=1`;
+  const stateRef = useRef<Record<string, string | null>>({});
+  const src = `/e/${encodeURIComponent(slug)}?preview=1${forceBannerLayout ? "&pv_banner=1" : ""}`;
 
   const post = () => {
     frameRef.current?.contentWindow?.postMessage(
@@ -52,9 +61,14 @@ export function BrandLivePreview({
 
   // Bieżący stan w ref (dla odpowiedzi na „gotowe”) i od razu do ramki.
   useEffect(() => {
-    stateRef.current = { color, logoUrl };
+    // Tylko podane pola — pominięte zostają na stronie bez zmian (stan z bazy).
+    const next: Record<string, string | null> = {};
+    if (color !== undefined) next.color = color;
+    if (logoUrl !== undefined) next.logoUrl = logoUrl;
+    if (bannerUrl !== undefined) next.bannerUrl = bannerUrl;
+    stateRef.current = next;
     post();
-  }, [color, logoUrl]);
+  }, [color, logoUrl, bannerUrl]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -75,7 +89,7 @@ export function BrandLivePreview({
           <h3 id="brand-live-title" className="text-sm font-semibold">
             Podgląd strony wydarzenia
           </h3>
-          <p className="text-xs text-muted-foreground">Kolor i wybrane logo widać od razu, jeszcze przed zapisem.</p>
+          <p className="text-xs text-muted-foreground">{description}</p>
         </div>
         <div className="flex items-center gap-1">
           <div className="flex rounded-lg border p-0.5" role="group" aria-label="Urządzenie">
@@ -114,7 +128,7 @@ export function BrandLivePreview({
         {scale > 0 && (
           <iframe
             ref={frameRef}
-            key={device}
+            key={`${device}:${src}`}
             src={src}
             title="Podgląd strony wydarzenia"
             onLoad={() => {
