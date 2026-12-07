@@ -118,6 +118,10 @@ export async function createEvent(
     .single();
 
   if (error || !event) {
+    console.error(
+      "[events/new] insert failed",
+      JSON.stringify({ code: error?.code, message: error?.message, details: error?.details, hint: error?.hint }),
+    );
     if (error?.code === "23505") {
       // Wyścig: ktoś zajął adres między sprawdzeniem a zapisem.
       const suggestion = await suggestEventSlug(slug).catch(() => null);
