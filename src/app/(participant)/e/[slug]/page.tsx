@@ -575,15 +575,20 @@ export default async function ParticipantEventPage({
     const showStats = speakers.length >= 3 || sessions.length >= 3;
     return (
       <div className="flex flex-col gap-5">
-        {heroEvent.logo_url && (
+        {/* W podglądzie organizatora miejsce na logo jest zawsze (ukryte bez logo), żeby podgląd
+            Brandingu w panelu mógł pokazać wybrane, jeszcze niewgrane logo. */}
+        {(heroEvent.logo_url || previewMode) && (
           <span
+            data-brand-logo-wrap
+            hidden={!heroEvent.logo_url}
             className={cn(
               "w-fit rounded-lg",
               onPrimary && "bg-white px-3 py-2 shadow-sm",
             )}
           >
             <img
-              src={heroEvent.logo_url}
+              data-brand-logo
+              src={heroEvent.logo_url ?? undefined}
               alt={`Logo ${heroEvent.name}`}
               className="h-10 w-auto max-w-[180px] object-contain object-left md:h-12"
             />
