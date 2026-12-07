@@ -283,7 +283,9 @@ function isValidActionUrl(url: string): boolean {
   if (typeof url !== "string" || !url.trim()) return false;
   // Kotwica na tej samej stronie (#register, #agenda, #s-…).
   if (/^#[A-Za-z0-9_-]{1,64}$/.test(url)) return true;
-  if (url.startsWith("/")) return !url.startsWith("//");
+  // Ścieżka na tej stronie. „/\\host” przeglądarka czyta jak „//host” (inna domena) — odrzucamy
+  // odwrotny ukośnik, białe znaki i znaki sterujące.
+  if (url.startsWith("/")) return !url.startsWith("//") && !/[\\\s\u0000-\u001f]/.test(url);
   try {
     const u = new URL(url);
     return u.protocol === "http:" || u.protocol === "https:";

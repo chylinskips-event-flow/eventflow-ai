@@ -178,6 +178,7 @@ export async function isEventSuspended(slug: string): Promise<boolean> {
 export type CustomDomainRoute = { kind: "event"; slug: string } | { kind: "unavailable" } | { kind: "none" };
 
 const DOMAIN_CACHE_TTL_MS = 60_000;
+const DOMAIN_CACHE_MAX = 500;
 const domainCache = new Map<string, { value: CustomDomainRoute; expires: number }>();
 
 /**
@@ -204,6 +205,13 @@ export async function getCustomDomainRoute(host: string): Promise<CustomDomainRo
     else if (typeof result === "string" && REDIRECT_SLUG.test(result)) value = { kind: "event", slug: result };
   } catch {
     return { kind: "none" };
+  }
+  // Ograniczony rozmiar: każdy nieznany nagłówek Host dodaje wpis — przy przepełnieniu
+  // usuwamy wygasłe, a gdy to nie wystarczy, najstarsze.
+  if (domainCache.size >= DOMAIN_CACHE_MAX) {
+    const now = Date.now();
+    for (const [k, v] of domainCache) if (v.expires <= now) domainCache.delete(k);
+    while (domainCache.size >= DOMAIN_CACHE_MAX) domainCache.delete(domainCache.keys().next().value as string);
   }
   domainCache.set(host, { value, expires: Date.now() + DOMAIN_CACHE_TTL_MS });
   return value;
