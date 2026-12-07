@@ -311,6 +311,16 @@ export default function PrivacyPage() {
         niezbędne są konieczne do działania serwisu; pozostałe wymagają
         zgody, którą można wycofać.
       </p>
+      <p>
+        <strong>Statystyki stron wydarzeń.</strong> Organizator widzi
+        zbiorcze statystyki odwiedzin strony swojego wydarzenia (liczba
+        odsłon, źródło wejścia, rodzaj urządzenia, rejestracje). Nie używamy
+        do tego plików cookies ani zewnętrznych narzędzi analitycznych. Nie
+        zapisujemy adresu IP ani danych przeglądarki: służą one wyłącznie do
+        utworzenia skrótu, który zmienia się każdego dnia i nie pozwala
+        rozpoznać osoby. Pomijamy przeglądarki z włączonym sygnałem „Do Not
+        Track” lub Global Privacy Control.
+      </p>
 
       <h2 id="s9">9. Prawa osób, których dane dotyczą</h2>
       <p>

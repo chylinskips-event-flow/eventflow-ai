@@ -30,6 +30,7 @@ import {
   Menu,
   X,
   ChartColumn,
+  TrendingUp,
   Layers,
   Sparkles,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export function buildNavSections(
       items: [
         { href: base,               icon: LayoutDashboard, label: "Pulpit"     },
         { href: `${base}/settings`, icon: Settings,        label: "Ustawienia" },
+        { href: `${base}/statystyki`, icon: TrendingUp,    label: "Statystyki" },
         { href: `${base}/raport`,   icon: ChartColumn,     label: "Raport"     },
         { href: `${base}/edycje`,   icon: Layers,          label: "Edycje"     },
         { href: `${base}/asystent`, icon: Sparkles,        label: "Asystent AI" },
