@@ -21,7 +21,7 @@ export function SecondFactorForm({ next, email }: { next: string; email: string 
       description={
         <>
           Twoje konto{email ? <> <span className="break-all font-medium text-foreground">{email}</span></> : null} ma
-          włączoną weryfikację dwuetapową. Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej.
+          włączoną weryfikację dwuetapową. Wpisz 6‑cyfrowy kod z aplikacji uwierzytelniającej.
         </>
       }
       footer={

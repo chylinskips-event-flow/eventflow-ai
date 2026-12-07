@@ -51,7 +51,7 @@ function EnableFlow() {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          Po włączeniu przy każdym logowaniu, oprócz linku z e-maila albo konta Google lub Microsoft, podasz 6-cyfrowy kod z
+          Po włączeniu przy każdym logowaniu, oprócz linku z e-maila albo konta Google lub Microsoft, podasz 6‑cyfrowy kod z
           aplikacji na telefonie (np. Google Authenticator, Microsoft Authenticator, 1Password). Ktoś, kto przejmie Twoją
           skrzynkę, nie wejdzie do panelu bez telefonu.
         </p>
