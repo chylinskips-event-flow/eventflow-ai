@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, UserCog } from "lucide-react";
 import { signOut } from "../actions";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,12 @@ export function OrganizerTopBar({ email }: { email?: string | null }) {
           </Button>
           <Button asChild variant="ghost" size="sm">
             <Link href="/admin/billing">{isBillingEnabled() ? "Plan i płatności" : "Pakiety"}</Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/admin/konto" aria-label="Konto i bezpieczeństwo">
+              <UserCog className="size-4 sm:hidden" aria-hidden="true" />
+              <span className="max-sm:hidden">Konto</span>
+            </Link>
           </Button>
           {email && (
             <span className="hidden max-w-56 truncate text-sm text-muted-foreground md:inline" title={email}>
