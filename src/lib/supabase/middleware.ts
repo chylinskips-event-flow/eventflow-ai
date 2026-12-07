@@ -46,13 +46,18 @@ export async function updateSession(request: NextRequest) {
     pathname === "/admin/platform" || pathname.startsWith("/admin/platform/");
 
   if (user && pathname.startsWith("/admin") && !isPlatformPanel) {
-    const { data: organization } = await supabase
-      .from("organizations")
-      .select("id")
-      .eq("owner_user_id", user.id)
-      // limit(1): dwie organizacje jednego konta nie mogą odcinać od /admin (maybeSingle → błąd).
-      .limit(1)
-      .maybeSingle();
+    // Organizacja i zawieszenie konta równolegle (oba zależą tylko od użytkownika).
+    const [{ data: organization }, { data: suspended, error: suspendedError }] = await Promise.all([
+      supabase
+        .from("organizations")
+        .select("id")
+        .eq("owner_user_id", user.id)
+        // limit(1): dwie organizacje jednego konta nie mogą odcinać od /admin (maybeSingle → błąd).
+        .limit(1)
+        .maybeSingle(),
+      // Zawieszone konto (panel operatora) — brak dostępu do panelu i akcji organizatora.
+      supabase.rpc("is_current_user_suspended"),
+    ]);
 
     if (!organization) {
       const url = request.nextUrl.clone();
@@ -60,10 +65,6 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    // Zawieszone konto (panel operatora) — brak dostępu do panelu i akcji organizatora.
-    const { data: suspended, error: suspendedError } = await supabase.rpc(
-      "is_current_user_suspended",
-    );
     if (suspendedError) {
       console.warn(
         "[middleware] suspension check failed",

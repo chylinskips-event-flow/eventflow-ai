@@ -82,14 +82,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (isDraftEvent(event)) return NEUTRAL_EVENT_METADATA;
 
   // event_content_sections has no RLS policy yet (blocked for anon) — use admin client.
+  // Opis i własna domena równolegle (wcześniej jedno po drugim).
   const supabase = createAdminClient();
-  const { data: sections } = await supabase
-    .from("event_content_sections")
-    .select("body")
-    .eq("event_id", event.id)
-    .order("position", { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const [{ data: sections }, customDomain, requestHeaders] = await Promise.all([
+    supabase
+      .from("event_content_sections")
+      .select("body")
+      .eq("event_id", event.id)
+      .order("position", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+    getActiveCustomDomain(event.id),
+    headers(),
+  ]);
 
   let description: string;
   if (sections?.body) {
@@ -101,9 +106,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const ogImage = event.banner_url ?? event.logo_url ?? undefined;
 
-  const origin = getOrigin(await headers());
+  const origin = getOrigin(requestHeaders);
   // Działająca własna domena wydarzenia jest adresem głównym strony dla wyszukiwarek.
-  const customDomain = await getActiveCustomDomain(event.id);
   const canonical = customDomain ? `https://${customDomain}` : buildEventApexUrl(slug, origin);
 
   return {

@@ -25,7 +25,7 @@ describe("getEventRouteStatus", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("suspended"))));
     expect(await getEventRouteStatus("x")).toEqual({ kind: "suspended" });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
-    expect(await getEventRouteStatus("x")).toEqual({ kind: "ok" });
+    expect(await getEventRouteStatus("y")).toEqual({ kind: "ok" });
   });
 
   it("niepoprawny cel przekierowania jest ignorowany", async () => {
@@ -80,3 +80,4 @@ describe("middleware: dawny adres", async () => {
     expect(res.headers.get("x-session")).toBe("1");
   });
 });
+

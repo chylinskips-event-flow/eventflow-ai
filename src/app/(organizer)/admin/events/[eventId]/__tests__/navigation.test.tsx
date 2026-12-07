@@ -29,7 +29,12 @@ vi.mock("@/lib/events", () => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/request-origin", () => ({ getOrigin: () => "https://eventro.pl" }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
+  createClient: async () => ({
+    auth: {
+      getClaims: async () => ({ data: null, error: null }),
+      getUser: async () => ({ data: { user: null } }),
+    },
+  }),
 }));
 
 const { EventSidebar, buildNavSections } = await import("../event-sidebar");

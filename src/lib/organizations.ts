@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentAuthUser } from "@/lib/auth-user";
 import { redirectIfSuspended } from "@/lib/suspension";
 
 export type Organization = {
@@ -14,11 +15,7 @@ export type Organization = {
 
 export async function getOwnOrganization(): Promise<Organization | null> {
   // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
-  await redirectIfSuspended();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [, supabase, user] = await Promise.all([redirectIfSuspended(), createClient(), getCurrentAuthUser()]);
 
   if (!user) {
     return null;

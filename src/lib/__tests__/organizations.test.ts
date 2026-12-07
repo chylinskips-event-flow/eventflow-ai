@@ -23,7 +23,13 @@ vi.mock("@/lib/supabase/server", () => ({
         ? { data: { id: "org-old" }, error: null }
         : { data: null, error: { code: "PGRST116", message: "multiple rows" } };
     };
-    return { auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) }, ...q };
+    return {
+      auth: {
+        getClaims: async () => ({ data: { claims: { sub: "u1" } }, error: null }),
+        getUser: async () => ({ data: { user: { id: "u1" } } }),
+      },
+      ...q,
+    };
   },
 }));
 

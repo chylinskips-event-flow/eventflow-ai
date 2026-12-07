@@ -1,9 +1,9 @@
+import { getCurrentAuthUser } from "@/lib/auth-user";
 import { ExternalLink } from "lucide-react";
 import { headers } from "next/headers";
 import { getOwnEvent } from "@/lib/events";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl } from "@/lib/event-url";
-import { createClient } from "@/lib/supabase/server";
 import { signOut } from "../../../actions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,15 +38,11 @@ export default async function EventLayout({
 }) {
   const { eventId } = await params;
 
-  const [event, supabase, origin] = await Promise.all([
+  const [event, user, origin] = await Promise.all([
     getOwnEvent(eventId),
-    createClient(),
+    getCurrentAuthUser(),
     headers().then(getOrigin),
   ]);
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   return (
     <div className="flex min-h-screen bg-muted/30">
