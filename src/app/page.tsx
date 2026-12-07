@@ -10,11 +10,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FeatureShot } from "@/components/marketing/feature-shot";
-import { planTheme } from "@/components/pricing/plan-theme";
+import { PlanTeaserCard } from "@/components/pricing/plan-teaser";
 import { AUDIENCES, BENEFITS, DIFFERENTIATORS, PHASES } from "@/lib/marketing-features";
 import { benefitLabel } from "@/components/marketing/audience-benefits";
 import { isPartnerLeadsEnabled } from "@/lib/partner-leads";
-import { formatPlanPrice } from "@/lib/plan-catalog";
 import { getPublicPlans } from "@/lib/plans-public";
 import { isBillingEnabled } from "@/lib/entitlements";
 import { SiteFooter } from "@/components/site-footer";
@@ -243,49 +242,33 @@ export default async function Home() {
 
         {/* Pakiety — skrót, szczegóły na /cennik */}
         {plans.length > 0 && (
-          <section aria-labelledby="pricing-heading" className="mx-auto max-w-6xl px-4 py-20">
+          <section aria-labelledby="pricing-heading" className="mx-auto max-w-6xl px-4 py-20 md:py-24">
             <div className="mx-auto mb-10 max-w-2xl text-center">
-              <h2 id="pricing-heading" className="text-3xl font-semibold tracking-tight">
-                Pakiety
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Cennik</p>
+              <h2 id="pricing-heading" className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">
+                Wybierz pakiet dla swojego wydarzenia
               </h2>
               <p className="mt-3 text-muted-foreground">
                 Każdy kolejny pakiet zawiera wszystko z poprzedniego.
                 {testMode && " W okresie testów wybór pakietu jest bezpłatny."}
               </p>
             </div>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {plans.map((plan) => {
-                const price = formatPlanPrice(plan);
-                const theme = planTheme(plan.key);
-                return (
-                  <li key={plan.key} className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-sm">
-                    <div className={`h-1.5 ${theme.bar}`} aria-hidden="true" />
-                    <div className="flex flex-1 flex-col gap-4 p-5">
-                      <div className="flex items-center gap-3">
-                        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${theme.tile}`}>
-                          <theme.icon className="size-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <h3 className="font-semibold">{plan.name}</h3>
-                          <p className="truncate text-xs text-muted-foreground">{theme.tagline}</p>
-                        </div>
-                      </div>
-                      <p>
-                        <span className="text-2xl leading-none font-bold tracking-tight">{price.amount}</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">{price.unit ?? "\u00a0"}</span>
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
+            <ul className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+              {plans.map((plan, index) => (
+                <PlanTeaserCard
+                  key={plan.key}
+                  plan={plan}
+                  previous={index > 0 ? plans[index - 1] : null}
+                  featured={plan.key === "business"}
+                />
+              ))}
             </ul>
-            <div className="mt-8 flex justify-center">
-              <Button asChild size="lg">
-                <Link href="/cennik">
-                  Porównaj pakiety i zacznij <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-            </div>
+            <p className="mt-10 text-center text-sm text-muted-foreground">
+              Ceny netto za jedno wydarzenie.{" "}
+              <Link href="/cennik" className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline">
+                Porównaj wszystkie funkcje pakietów <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </p>
           </section>
         )}
 
