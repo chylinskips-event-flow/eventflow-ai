@@ -42,6 +42,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import Link from "next/link";
+import { pluralizePl } from "@/lib/format";
 import type { EventSection, SectionType } from "@/lib/event-sections";
 import {
   SECTION_TYPE_LABELS,
@@ -65,6 +66,8 @@ import {
 import { EventSectionForm } from "./event-section-form";
 import { SectionStyleDialog } from "./section-style-dialog";
 import { RegisterIntroDialog } from "./register-intro-dialog";
+import { PageTemplatesDialog } from "./page-templates-dialog";
+import { TEMPLATE_EXAMPLE_KEY } from "@/lib/page-templates";
 import type { PreviewEvent } from "./section-live-preview";
 import { describeSectionStyle, parseSectionStyle } from "@/lib/event-section-style";
 
@@ -175,7 +178,7 @@ export function EventSectionsBuilder({ eventId, initialSections, canArrange = tr
         />
       )}
 
-      <div className="relative">
+      <div className="relative flex flex-wrap items-center gap-2">
         <Button
           onClick={() => setShowTypeMenu((v) => !v)}
           aria-expanded={showTypeMenu}
@@ -185,6 +188,9 @@ export function EventSectionsBuilder({ eventId, initialSections, canArrange = tr
           Dodaj sekcję
           <ChevronDown className="size-4 ml-1" />
         </Button>
+        {canArrange && (
+          <PageTemplatesDialog eventId={eventId} existingSections={items.filter((i) => i.kind === "section").length} />
+        )}
         {showTypeMenu && (
           <div className="absolute left-0 top-full z-20 mt-1 grid w-[min(36rem,calc(100vw-2rem))] gap-0.5 overflow-hidden rounded-xl border bg-popover p-1 shadow-lg sm:grid-cols-2">
             {ALL_SECTION_TYPES.map((type) => (
@@ -291,6 +297,11 @@ function SortableSectionRow({ eventId, item, canArrange, onEdit, onToggle, onDel
             </span>
           ) : (
             <>
+              {item.section.content[TEMPLATE_EXAMPLE_KEY] === true && (
+                <Badge variant="outline" className="shrink-0 border-amber-300 bg-amber-50 text-xs text-amber-800">
+                  Przykład: uzupełnij i pokaż
+                </Badge>
+              )}
               <SectionPreview section={item.section} />
               {describeSectionStyle(parseSectionStyle(item.section.content.style)) && (
                 <span className="text-xs text-primary">{describeSectionStyle(parseSectionStyle(item.section.content.style))}</span>
@@ -390,7 +401,10 @@ function SectionPreview({ section }: { section: EventSection }) {
   else if (c.url && typeof c.url === "string") preview = c.url as string;
   else if (c.body && typeof c.body === "string") preview = (c.body as string).slice(0, 60);
   else if (Array.isArray(c.items) && c.items.length > 0) preview = `${c.items.length} element(ów)`;
-  else if (Array.isArray(c.images) && c.images.length > 0) preview = `${c.images.length} zdjęć`;
+  else if (Array.isArray(c.columns)) {
+    const blocks = c.columns.reduce((n: number, col) => n + (Array.isArray(col) ? col.length : 0), 0);
+    if (blocks > 0) preview = `${blocks} ${pluralizePl(blocks, ["blok", "bloki", "bloków"])}`;
+  } else if (Array.isArray(c.images) && c.images.length > 0) preview = `${c.images.length} zdjęć`;
 
   if (!preview) return <span className="text-xs text-muted-foreground italic truncate">(pusta)</span>;
   return <span className="text-xs text-muted-foreground truncate">{preview}</span>;
