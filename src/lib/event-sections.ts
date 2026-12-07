@@ -458,7 +458,7 @@ export function validateSectionContent(
       return null;
     }
     case "bloki":
-      return validateBlokiContent(c, isValidActionUrl, (u) => parseVideoUrl(u) !== null);
+      return validateBlokiContent(c, isValidActionUrl, (u) => parseVideoUrl(u) !== null, (i) => (HIGHLIGHT_ICONS as string[]).includes(i));
     case "miejsca": {
       if (!Array.isArray(c.items) || c.items.length === 0) return "Dodaj co najmniej jedno miejsce.";
       for (const item of c.items as unknown[]) {

@@ -6,7 +6,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { HighlightsContent, HighlightIcon } from "@/lib/event-sections";
 
-const ICON_MAP: Record<HighlightIcon, LucideIcon> = {
+/** Ikony punktów (też lista z ikonami we „Własnym układzie”). */
+export const ICON_MAP: Record<HighlightIcon, LucideIcon> = {
   star: Star, zap: Zap, target: Target, globe: Globe, clock: Clock,
   users: Users, award: Award, check: Check, lightbulb: Lightbulb,
   shield: Shield, heart: Heart, trophy: Trophy, rocket: Rocket, "thumbs-up": ThumbsUp,

@@ -4,7 +4,7 @@
 // images to pula wgranych plików (te same akcje co galeria); blok „obraz” wskazuje plik z puli.
 // Czysta logika, client-safe.
 
-export type BlockKind = "znaczek" | "naglowek" | "tekst" | "przycisk" | "obraz" | "wideo" | "odstep";
+export type BlockKind = "znaczek" | "naglowek" | "tekst" | "przycisk" | "obraz" | "wideo" | "cytat" | "lista" | "mapa" | "odstep";
 export type ColumnsLayout = "1" | "2" | "3" | "2-1" | "1-2";
 
 export type BadgeBlock = { kind: "znaczek"; text: string };
@@ -14,7 +14,11 @@ export type ButtonBlock = { kind: "przycisk"; label: string; href: string; varia
 export type ImageBlock = { kind: "obraz"; storage_path: string; alt?: string; href?: string };
 export type VideoBlock = { kind: "wideo"; url: string };
 export type SpacerBlock = { kind: "odstep"; size?: "maly" | "duzy" };
-export type Block = BadgeBlock | HeadingBlock | TextBlock | ButtonBlock | ImageBlock | VideoBlock | SpacerBlock;
+export type QuoteBlock = { kind: "cytat"; text: string; author?: string; role?: string };
+/** Punkty listy w jednym tekście, po jednym w linii (płaska treść — limit zagnieżdżenia sekcji). */
+export type ListBlock = { kind: "lista"; text: string; icon?: string };
+export type MapBlock = { kind: "mapa"; address: string; label?: string };
+export type Block = QuoteBlock | ListBlock | MapBlock | BadgeBlock | HeadingBlock | TextBlock | ButtonBlock | ImageBlock | VideoBlock | SpacerBlock;
 
 export interface BlokiContent {
   heading?: string;
@@ -23,7 +27,7 @@ export interface BlokiContent {
   images: { storage_path: string; alt?: string }[];
 }
 
-export const BLOCK_KINDS: BlockKind[] = ["znaczek", "naglowek", "tekst", "przycisk", "obraz", "wideo", "odstep"];
+export const BLOCK_KINDS: BlockKind[] = ["znaczek", "naglowek", "tekst", "lista", "cytat", "przycisk", "obraz", "wideo", "mapa", "odstep"];
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
   znaczek: "Znaczek",
@@ -32,6 +36,9 @@ export const BLOCK_LABELS: Record<BlockKind, string> = {
   przycisk: "Przycisk",
   obraz: "Zdjęcie",
   wideo: "Film",
+  cytat: "Cytat",
+  lista: "Lista z ikonami",
+  mapa: "Mapa",
   odstep: "Odstęp",
 };
 
@@ -46,6 +53,21 @@ export const LAYOUT_LABELS: Record<ColumnsLayout, string> = {
 };
 
 export const LAYOUT_COLUMNS: Record<ColumnsLayout, number> = { "1": 1, "2": 2, "3": 3, "2-1": 2, "1-2": 2 };
+
+/** Punkty listy z ikonami: niepuste linie tekstu. */
+export const LIST_MAX_ITEMS = 12;
+export function listItems(text: string | undefined): string[] {
+  return (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+}
+
+/** Linki do map dla bloku „Mapa” (bez klucza API; mapa ładuje się dopiero po kliknięciu). */
+export function mapLinks(address: string): { embed: string; open: string } {
+  const q = encodeURIComponent(address.trim());
+  return {
+    embed: `https://www.google.com/maps?q=${q}&output=embed`,
+    open: `https://www.google.com/maps/search/?api=1&query=${q}`,
+  };
+}
 
 /** Najwięcej bloków w całej sekcji i zdjęć w puli. */
 export const MAX_BLOCKS = 30;
@@ -65,6 +87,12 @@ export function newBlock(kind: BlockKind): Block {
       return { kind, storage_path: "", alt: "" };
     case "wideo":
       return { kind, url: "" };
+    case "cytat":
+      return { kind, text: "", author: "", role: "" };
+    case "lista":
+      return { kind, text: "", icon: "check" };
+    case "mapa":
+      return { kind, address: "", label: "" };
     case "odstep":
       return { kind, size: "maly" };
   }
@@ -134,6 +162,12 @@ export function isBlockFilled(b: Block): boolean {
       return !!b.storage_path;
     case "wideo":
       return !!b.url?.trim();
+    case "cytat":
+      return !!b.text?.trim();
+    case "lista":
+      return listItems(b.text).length > 0;
+    case "mapa":
+      return !!b.address?.trim();
     case "odstep":
       return true;
   }
@@ -147,6 +181,7 @@ export function validateBlokiContent(
   c: Record<string, unknown>,
   isUrl: (u: string) => boolean,
   videoOk: (u: string) => boolean,
+  isIcon: (icon: string) => boolean = () => true,
 ): string | null {
   if (!isLayout(c.layout)) return "Wybierz układ kolumn.";
   if (!Array.isArray(c.columns) || c.columns.length !== LAYOUT_COLUMNS[c.layout]) return "Nieprawidłowe kolumny.";
@@ -189,6 +224,28 @@ export function validateBlokiContent(
           break;
         case "wideo":
           if (typeof b.url !== "string" || !videoOk(b.url)) return "Wklej link do filmu z YouTube albo Vimeo.";
+          break;
+        case "cytat":
+          if (typeof b.text !== "string" || !b.text.trim()) return "Cytat nie może być pusty.";
+          if (b.text.length > 1000) return "Cytat może mieć najwyżej 1000 znaków.";
+          for (const key of ["author", "role"] as const) {
+            if (b[key] !== undefined && (typeof b[key] !== "string" || (b[key] as string).length > 120))
+              return "Autor i rola przy cytacie mogą mieć najwyżej 120 znaków.";
+          }
+          break;
+        case "lista": {
+          if (typeof b.text !== "string") return "Nieprawidłowa lista.";
+          const items = listItems(b.text);
+          if (!items.length) return "Lista musi mieć co najmniej jeden punkt.";
+          if (items.length > LIST_MAX_ITEMS) return `Lista może mieć najwyżej ${LIST_MAX_ITEMS} punktów.`;
+          if (items.some((i) => i.length > 200)) return "Punkt listy może mieć najwyżej 200 znaków.";
+          if (b.icon !== undefined && (typeof b.icon !== "string" || !isIcon(b.icon))) return "Nieprawidłowa ikona listy.";
+          break;
+        }
+        case "mapa":
+          if (typeof b.address !== "string" || !b.address.trim()) return "Mapa musi mieć adres.";
+          if (b.address.length > 200) return "Adres może mieć najwyżej 200 znaków.";
+          if (b.label !== undefined && (typeof b.label !== "string" || b.label.length > 120)) return "Nazwa miejsca może mieć najwyżej 120 znaków.";
           break;
         case "odstep":
           if (b.size !== undefined && b.size !== "maly" && b.size !== "duzy") return "Nieprawidłowy odstęp.";

@@ -2,9 +2,13 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { parseVideoUrl } from "@/lib/event-sections";
 import type { MarkdownLookup } from "@/lib/section-markdown";
-import { isBlockFilled, parseBlokiContent, type Block, type ButtonBlock, type ColumnsLayout } from "@/lib/section-blocks";
+import { isBlockFilled, listItems, parseBlokiContent, type Block, type ButtonBlock, type ColumnsLayout } from "@/lib/section-blocks";
 import { cn } from "@/lib/utils";
 import { AccentText, SectionTitle } from "./accent-text";
+import { ICON_MAP } from "./section-highlights";
+import { MapCover } from "./map-cover";
+import type { HighlightIcon } from "@/lib/event-sections";
+import { Check, Quote } from "lucide-react";
 
 const GRID: Record<ColumnsLayout, string> = {
   "1": "",
@@ -139,6 +143,37 @@ export function SectionBloki({ content, supabaseUrl, eyebrow, md }: { content: R
                       {b.text}
                     </p>
                   );
+                case "cytat":
+                  return (
+                    <figure key={key} data-ev-card="" className="relative flex flex-col gap-3 rounded-2xl border bg-card p-6">
+                      <Quote className="size-7 text-primary/40 [[data-section-align=srodek]_&]:mx-auto" aria-hidden />
+                      <blockquote className="text-lg leading-relaxed text-foreground">{b.text}</blockquote>
+                      {(b.author || b.role) && (
+                        <figcaption className="text-sm">
+                          {b.author && <span className="font-semibold">{b.author}</span>}
+                          {b.author && b.role && <span className="text-muted-foreground"> · </span>}
+                          {b.role && <span className="text-muted-foreground">{b.role}</span>}
+                        </figcaption>
+                      )}
+                    </figure>
+                  );
+                case "lista": {
+                  const Icon = (b.icon && ICON_MAP[b.icon as HighlightIcon]) || Check;
+                  return (
+                    <ul key={key} className="flex flex-col gap-3 text-left [[data-section-align=srodek]_&]:mx-auto [[data-section-align=srodek]_&]:w-fit">
+                      {listItems(b.text).map((item, li) => (
+                        <li key={li} className="flex items-start gap-3">
+                          <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            <Icon className="size-3.5" aria-hidden />
+                          </span>
+                          <span className="leading-relaxed">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                }
+                case "mapa":
+                  return <MapCover key={key} address={b.address} label={b.label || undefined} />;
                 case "odstep":
                   return <div key={key} aria-hidden className={b.size === "duzy" ? "h-12" : "h-4"} />;
               }

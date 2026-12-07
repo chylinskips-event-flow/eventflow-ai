@@ -3,6 +3,8 @@ import { validateSectionContent } from "../event-sections";
 import {
   MAX_BLOCKS,
   isBlockFilled,
+  listItems,
+  mapLinks,
   parseBlokiContent,
   referencedImagePaths,
   remapBlockImages,
@@ -88,5 +90,30 @@ describe("zdjęcia w blokach", () => {
     expect(isBlockFilled(text("  "))).toBe(false);
     expect(isBlockFilled({ kind: "przycisk", label: "Kup", href: "" })).toBe(false);
     expect(isBlockFilled({ kind: "odstep" })).toBe(true);
+  });
+});
+
+describe("nowe bloki: cytat, lista z ikonami, mapa", () => {
+  const one = (block: Record<string, unknown>) => ({ layout: "1", columns: [[block]], images: [] });
+
+  it("cytat: treść wymagana, autor i rola krótkie", () => {
+    expect(validateSectionContent("bloki", one({ kind: "cytat", text: "Świetny dzień", author: "Anna", role: "HR" }))).toBeNull();
+    expect(validateSectionContent("bloki", one({ kind: "cytat", text: " " }))).toMatch(/Cytat/);
+    expect(validateSectionContent("bloki", one({ kind: "cytat", text: "x", author: "a".repeat(121) }))).toMatch(/120/);
+  });
+
+  it("lista: punkty w liniach, limit i znana ikona", () => {
+    expect(listItems("  A\n\nB \n")).toEqual(["A", "B"]);
+    expect(validateSectionContent("bloki", one({ kind: "lista", text: "A\nB", icon: "star" }))).toBeNull();
+    expect(validateSectionContent("bloki", one({ kind: "lista", text: "\n \n" }))).toMatch(/co najmniej/);
+    expect(validateSectionContent("bloki", one({ kind: "lista", text: Array(13).fill("x").join("\n") }))).toMatch(/12/);
+    expect(validateSectionContent("bloki", one({ kind: "lista", text: "A", icon: "bomba" }))).toMatch(/ikona/);
+  });
+
+  it("mapa: adres wymagany, linki zakodowane", () => {
+    expect(validateSectionContent("bloki", one({ kind: "mapa", address: "Targowa 1, Łódź", label: "EC1" }))).toBeNull();
+    expect(validateSectionContent("bloki", one({ kind: "mapa", address: "" }))).toMatch(/adres/);
+    expect(mapLinks("Targowa 1, Łódź").embed).toBe("https://www.google.com/maps?q=Targowa%201%2C%20%C5%81%C3%B3d%C5%BA&output=embed");
+    expect(isBlockFilled({ kind: "mapa", address: "  " })).toBe(false);
   });
 });
