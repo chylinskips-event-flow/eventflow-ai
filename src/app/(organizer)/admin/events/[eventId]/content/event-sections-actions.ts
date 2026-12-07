@@ -31,6 +31,9 @@ import { MAX_INPUT_PIXELS } from "@/lib/gallery-core";
 import { referencedImagePaths } from "@/lib/section-blocks";
 import { parseRegisterIntro, validateRegisterIntro } from "@/lib/register-intro";
 import { renderMarkdown } from "@/lib/markdown";
+import { findTemplate, templateSectionStyle } from "@/lib/page-templates";
+import { parsePageStyle } from "@/lib/event-page-style";
+import { eventUsesTickets } from "@/lib/tickets";
 
 const STORAGE_BUCKET = "event-sections";
 const MAX_IMAGE_BYTES = ORGANIZER_IMAGE_MAX_BYTES;
@@ -598,4 +601,113 @@ export async function previewSectionMarkdown(
   if (unique.reduce((n, t) => n + t.length, 0) > SECTION_LIMITS.totalChars) return { ok: false, error: "Za długi tekst." };
   const html = await Promise.all(unique.map((t) => renderMarkdown(t)));
   return { ok: true, html: Object.fromEntries(unique.map((t, i) => [t, html[i]])) };
+}
+
+/**
+ * Szablon strony wydarzenia: styl strony, kolejność bloków stałych i nowe sekcje (przykładowe
+ * teksty ukryte, z oznaczeniem). Istniejące sekcje zostają (na końcu, przed rejestracją), chyba że
+ * organizator zaznaczy ich usunięcie.
+ */
+export async function applyPageTemplate(
+  eventId: string,
+  templateKey: string,
+  options: { replaceExisting?: boolean } = {},
+): Promise<{ ok: boolean; error?: string; added?: number; hidden?: number }> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return { ok: false, error: "Brak dostępu." };
+  const gate = await featureGate(event.organization_id, "page_builder");
+  if (!gate.ok) return { ok: false, error: gate.message };
+  const template = findTemplate(templateKey);
+  if (!template) return { ok: false, error: "Nieznany szablon." };
+
+  const items = template.build({
+    name: event.name,
+    starts_at: event.starts_at,
+    ends_at: event.ends_at,
+    timezone: event.timezone,
+    location: event.location,
+    event_type: event.event_type,
+    requires_approval: event.requires_approval,
+    usesTickets: await eventUsesTickets(eventId),
+  });
+  const sections = items.filter((i) => i.kind === "section");
+  for (const item of sections) {
+    const invalid = validateSectionContent(item.type, item.content);
+    if (invalid) return { ok: false, error: `Szablon zawiera niepoprawną sekcję: ${invalid}` };
+  }
+
+  const supabase = createAdminClient();
+
+  if (options.replaceExisting) {
+    const existing = (await getEventSections(eventId)).filter((r) => !isBuiltinBlock(r.type));
+    if (existing.length) {
+      const { error } = await supabase
+        .from("event_sections")
+        .delete()
+        .in("id", existing.map((r) => r.id))
+        .eq("event_id", eventId);
+      if (error) return { ok: false, error: "Nie udało się usunąć obecnych sekcji." };
+      await Promise.all(existing.map((r) => removeSectionFiles(eventId, r.id).catch(() => {})));
+    }
+  }
+
+  // Nowe sekcje (pozycje ustawia niżej zapis układu).
+  const { data: inserted, error: insertError } = await supabase
+    .from("event_sections")
+    .insert(
+      sections.map((item, index) => ({
+        event_id: eventId,
+        type: item.type,
+        position: 1000 + index,
+        enabled: item.enabled,
+        content: item.style ? { ...item.content, style: templateSectionStyle(item.style) } : item.content,
+      })),
+    )
+    .select("id");
+  if (insertError || !inserted || inserted.length !== sections.length) {
+    return { ok: false, error: "Nie udało się dodać sekcji szablonu." };
+  }
+
+  // Kolejność: elementy szablonu, a pozostałe (zachowane) sekcje przed rejestracją.
+  const layout = resolvePageLayout(await getEventSections(eventId));
+  const builtinKey = (type: string) => layout.find((i) => i.kind === "builtin" && i.type === type)?.key;
+  let sectionIndex = 0;
+  const templateKeys = items
+    .map((item) => (item.kind === "section" ? (inserted[sectionIndex++] as { id: string }).id : builtinKey(item.type)))
+    .filter((k): k is string => !!k);
+  const rest = layout.map((i) => i.key).filter((k) => !templateKeys.includes(k));
+  const registerKey = builtinKey(ALWAYS_VISIBLE_BLOCK);
+  const at = registerKey ? templateKeys.indexOf(registerKey) : -1;
+  const ordered = at >= 0 ? [...templateKeys.slice(0, at), ...rest, ...templateKeys.slice(at)] : [...templateKeys, ...rest];
+  const ids = await materializeLayout(eventId, ordered);
+  if (!ids) return { ok: false, error: "Nie udało się zapisać układu strony." };
+
+  // Bloki stałe z szablonu: widoczne, z wyglądem i tekstem obok rejestracji.
+  for (const item of items) {
+    if (item.kind !== "builtin") continue;
+    const key = builtinKey(item.type);
+    const id = key ? ids.get(key) : undefined;
+    if (!id) continue;
+    const { data: row } = await supabase.from("event_sections").select("content").eq("id", id).eq("event_id", eventId).maybeSingle();
+    const content = { ...((row?.content ?? {}) as Record<string, unknown>) };
+    if (item.style) content.style = parseSectionStyle({ ...parseSectionStyle(content.style), ...item.style });
+    if (item.intro) content.intro = parseRegisterIntro(item.intro);
+    await supabase
+      .from("event_sections")
+      .update({ content, enabled: true, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("event_id", eventId);
+  }
+
+  // Styl strony z szablonu; wyróżnione słowo w nazwie zostaje.
+  const current = parsePageStyle(event.page_style);
+  const pageStyle = parsePageStyle({
+    ...template.style,
+    ...(current.hero_accent ? { hero_accent: current.hero_accent } : {}),
+  });
+  await supabase.from("events").update({ page_style: pageStyle, updated_at: new Date().toISOString() }).eq("id", eventId);
+
+  revalidatePath(`/admin/events/${eventId}/content`);
+  revalidatePath(`/e/${event.slug}`, "layout");
+  return { ok: true, added: sections.length, hidden: sections.filter((s) => !s.enabled).length };
 }
