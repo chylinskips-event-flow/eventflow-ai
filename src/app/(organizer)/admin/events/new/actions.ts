@@ -118,10 +118,21 @@ export async function createEvent(
     .single();
 
   if (error || !event) {
+    console.error(
+      "[events/new] insert failed",
+      JSON.stringify({ code: error?.code, message: error?.message, details: error?.details, hint: error?.hint }),
+    );
     if (error?.code === "23505") {
       // Wyścig: ktoś zajął adres między sprawdzeniem a zapisem.
       const suggestion = await suggestEventSlug(slug).catch(() => null);
       return { status: "error", field: "slug", message: takenSlugMessage(suggestion) };
+    }
+    // Zapis odrzucony przez uprawnienia bazy — najczęściej wygasła sesja (np. wylogowanie na innym urządzeniu).
+    if (error?.code === "42501" || error?.code === "PGRST301" || error?.code === "PGRST303") {
+      return {
+        status: "error",
+        message: "Sesja wygasła albo brak uprawnień. Zaloguj się ponownie i spróbuj jeszcze raz.",
+      };
     }
     return {
       status: "error",

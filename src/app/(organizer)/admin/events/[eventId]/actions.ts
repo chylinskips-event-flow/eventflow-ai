@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnEvent, parseLines } from "@/lib/events";
 import { parseDateTimeLocal, pluralizePl } from "@/lib/format";
-import { slugify, validateSlug } from "@/lib/slug";
+import { slugify, validateSlug, deletedEventSlug } from "@/lib/slug";
 import { checkEventSlug, recordEventSlugChange, suggestEventSlug, takenSlugMessage } from "@/lib/event-slug";
 import { addDomain, removeDomain, getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { getEventCustomDomain } from "@/lib/custom-domain";
@@ -361,14 +361,18 @@ export async function softDeleteEvent(
     };
   }
 
+  // Adres usuniętego wydarzenia zwalniamy (dopisek z id), żeby tę samą nazwę i adres
+  // można było użyć w nowym wydarzeniu. Dawne adresy z historii przekierowań też.
   const { error } = await supabase
     .from("events")
-    .update({ deleted_at: new Date().toISOString() })
+    .update({ deleted_at: new Date().toISOString(), slug: deletedEventSlug(event.slug, eventId) })
     .eq("id", eventId);
 
   if (error) {
+    console.error("[events/delete] update failed", JSON.stringify({ code: error.code, message: error.message }));
     return { status: "error", message: "Nie udało się usunąć eventu. Spróbuj ponownie." };
   }
+  await createAdminClient().from("event_slug_history").delete().eq("event_id", eventId);
 
   if (
     hasVercelConfig() &&

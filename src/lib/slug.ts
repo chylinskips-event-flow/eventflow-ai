@@ -90,3 +90,13 @@ export function slugCandidate(base: string, attempt: number): string {
   const suffix = `-${attempt}`;
   return `${base.slice(0, SLUG_MAX_LENGTH - suffix.length).replace(/-+$/g, "")}${suffix}`;
 }
+
+/**
+ * Adres usuniętego wydarzenia: zwalnia pierwotny adres do ponownego użycia, a wpis pozostaje
+ * unikalny (id) i poprawny (małe litery, cyfry, myślniki, do SLUG_MAX_LENGTH znaków).
+ */
+export function deletedEventSlug(slug: string, eventId: string): string {
+  const suffix = `-usuniete-${eventId.replace(/[^0-9a-f]/gi, "").slice(0, 8).toLowerCase()}`;
+  const base = slug.slice(0, SLUG_MAX_LENGTH - suffix.length).replace(/-+$/, "");
+  return `${base}${suffix}`;
+}
