@@ -59,6 +59,10 @@ describe("walidacja sekcji „Własny układ”", () => {
     expect(validateSectionContent("bloki", button("#register"))).toBeNull();
     expect(validateSectionContent("bloki", button("//evil.example"))).toMatch(/adres/);
     expect(validateSectionContent("bloki", button("#<x>"))).toMatch(/adres/);
+    // „/\\host” przeglądarka traktuje jak „//host” — inna domena.
+    expect(validateSectionContent("bloki", button("/\\evil.example"))).toMatch(/adres/);
+    expect(validateSectionContent("bloki", button("/rejestracja dla wszystkich"))).toMatch(/adres/);
+    expect(validateSectionContent("bloki", button("/e/konferencja/register"))).toBeNull();
   });
 
   it("film tylko z YouTube/Vimeo, nieznany blok odrzucony, pusta sekcja odrzucona", () => {

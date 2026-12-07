@@ -30,10 +30,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
   } = await supabase.auth.getUser();
   const limited = assistantRateLimit(user?.id ?? event.organization_id);
   if (!limited.ok) return json(429, `Za dużo wiadomości naraz. Spróbuj za ${limited.retryAfter} s.`);
-  if (!(await consumeDailyUsage(event.organization_id, "ai_assistant"))) {
-    return json(429, `Wykorzystano dzienny limit ${DAILY_LIMITS.ai_assistant} wiadomości do asystenta w tej organizacji. Spróbuj jutro.`);
-  }
-
   let body: unknown;
   try {
     body = await request.json();
@@ -42,6 +38,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
   }
   const parsed = parseAssistantRequest(body);
   if (!parsed.ok) return json(400, parsed.message);
+  // Dzienny limit liczymy dopiero dla poprawnego zapytania (błędne nie zużywają puli).
+  if (!(await consumeDailyUsage(event.organization_id, "ai_assistant"))) {
+    return json(429, `Wykorzystano dzienny limit ${DAILY_LIMITS.ai_assistant} wiadomości do asystenta w tej organizacji. Spróbuj jutro.`);
+  }
 
   const origin = getOrigin(await headers());
   const snapshot = await loadEventSnapshot(event, buildEventApexUrl(event.slug, origin));

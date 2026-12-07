@@ -21,6 +21,7 @@ export function MapCover({ address, label }: { address: string; label?: string }
           className="block aspect-[16/10] w-full border-0"
           loading="lazy"
           referrerPolicy="no-referrer-when-downgrade"
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         />
       ) : (
         <button
