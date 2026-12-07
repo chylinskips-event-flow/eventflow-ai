@@ -1,51 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // getOwnEvent: polityka „public can view published events” obejmuje authenticated,
-// więc sam odczyt przez RLS zwróciłby cudzy opublikowany event — wymagane jawne
-// sprawdzenie właściciela organizacji.
+// więc sam odczyt eventu nie wystarcza — wymagane jawne sprawdzenie organizacji i roli
+// zalogowanego (właściciel albo członek zespołu).
 vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T>(fn: T) => fn }));
-vi.mock("@/lib/suspension", () => ({ redirectIfSuspended: async () => {} }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 
 const state = {
   event: null as null | { id: string; organization_id: string },
-  ownerOrg: null as null | string,
-  user: "u1" as string | null,
-  /** Właściciel organizacji widocznej przez RLS (domyślnie zalogowany). */
-  orgOwner: null as null | string,
+  membership: null as null | { organization: { id: string }; role: "owner" | "organizer" | "reception" },
 };
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({
-    auth: {
-      // Podpis tokenu sprawdzony: claims.sub = zalogowany użytkownik.
-      getClaims: async () => ({ data: state.user ? { claims: { sub: state.user } } : null, error: null }),
-      getUser: async () => ({ data: { user: state.user ? { id: state.user } : null } }),
-    },
-    from: (table: string) => {
-      const filters: Record<string, unknown> = {};
-      const b = {
-        select: () => b,
-        is: () => b,
-        eq: (k: string, v: unknown) => ((filters[k] = v), b),
-        maybeSingle: async () => {
-          if (table === "events") return { data: state.event, error: null };
-          // RLS: organizacja widoczna tylko dla właściciela; kod porównuje owner_user_id jawnie.
-          const visible = filters.id === state.ownerOrg;
-          return { data: visible ? { id: filters.id, owner_user_id: state.orgOwner ?? state.user } : null, error: null };
-        },
-      };
-      return b;
-    },
-  }),
+vi.mock("@/lib/organizations", () => ({ getCurrentMembership: async () => state.membership }));
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => {
+    const b = {
+      from: () => b,
+      select: () => b,
+      eq: () => b,
+      is: () => b,
+      maybeSingle: async () => ({ data: state.event, error: null }),
+    };
+    return b;
+  },
 }));
 
-const { getOwnEvent } = await import("../events");
+const { getOwnEvent, isCurrentUserEventOwner } = await import("../events");
 
 beforeEach(() => {
   state.event = { id: "ev1", organization_id: "org1" };
-  state.ownerOrg = "org1";
-  state.user = "u1";
-  state.orgOwner = null;
+  state.membership = { organization: { id: "org1" }, role: "owner" };
 });
 
 describe("getOwnEvent", () => {
@@ -53,18 +35,25 @@ describe("getOwnEvent", () => {
     expect(await getOwnEvent("ev1")).toMatchObject({ id: "ev1" });
   });
 
-  it("cudzy opublikowany event widoczny przez RLS → null", async () => {
-    state.ownerOrg = "inna-org";
-    expect(await getOwnEvent("ev1")).toBeNull();
+  it("organizator z zespołu → event", async () => {
+    state.membership!.role = "organizer";
+    expect(await getOwnEvent("ev1")).toMatchObject({ id: "ev1" });
   });
 
-  it("organizacja widoczna, ale innego właściciela → null (jawne porównanie, nie tylko RLS)", async () => {
-    state.orgOwner = "u2";
+  it("recepcja: domyślnie brak dostępu, tylko gdy wywołujący dopuści recepcję", async () => {
+    state.membership!.role = "reception";
     expect(await getOwnEvent("ev1")).toBeNull();
+    expect(await getOwnEvent("ev1", "reception")).toMatchObject({ id: "ev1" });
   });
 
-  it("brak zalogowanego użytkownika → null", async () => {
-    state.user = null;
+  it("event innej organizacji → null", async () => {
+    state.membership!.organization.id = "inna-org";
+    expect(await getOwnEvent("ev1")).toBeNull();
+    expect(await isCurrentUserEventOwner({ organization_id: "org1" })).toBe(false);
+  });
+
+  it("brak zalogowanego albo organizacji → null", async () => {
+    state.membership = null;
     expect(await getOwnEvent("ev1")).toBeNull();
   });
 

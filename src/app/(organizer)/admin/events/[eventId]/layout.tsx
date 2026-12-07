@@ -2,6 +2,7 @@ import { getCurrentAuthUser } from "@/lib/auth-user";
 import { ExternalLink } from "lucide-react";
 import { headers } from "next/headers";
 import { getOwnEvent } from "@/lib/events";
+import { getCurrentMembership } from "@/lib/organizations";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { signOut } from "../../../actions";
@@ -38,11 +39,14 @@ export default async function EventLayout({
 }) {
   const { eventId } = await params;
 
-  const [event, user, origin] = await Promise.all([
-    getOwnEvent(eventId),
+  // Layout obejmuje też recepcję (strona recepcji); pozostałe strony same wymagają roli organizatora.
+  const [event, user, origin, membership] = await Promise.all([
+    getOwnEvent(eventId, "reception"),
     getCurrentAuthUser(),
     headers().then(getOrigin),
+    getCurrentMembership(),
   ]);
+  const receptionOnly = membership?.role === "reception";
 
   return (
     <div className="flex min-h-screen bg-muted/30">
@@ -57,6 +61,7 @@ export default async function EventLayout({
             event?.lottery_points_per_ticket != null
           }
           userEmail={user?.email ?? null}
+          receptionOnly={receptionOnly}
           signOut={signOut}
           event={
             event
@@ -92,7 +97,7 @@ export default async function EventLayout({
               </Badge>
             )}
           </div>
-          {event?.slug && (
+          {event?.slug && !receptionOnly && (
             <div data-tour="top-actions" className="flex shrink-0 items-center gap-2">
               <TourButton />
               <ShareEventDialog

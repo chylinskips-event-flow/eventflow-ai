@@ -26,6 +26,7 @@ vi.mock("@/lib/events", () => ({
     lottery_points_per_ticket: 10,
   }),
 }));
+vi.mock("@/lib/organizations", () => ({ getCurrentMembership: async () => ({ organization: { id: "org1" }, role: "owner" }) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/request-origin", () => ({ getOrigin: () => "https://eventro.pl" }));
 vi.mock("@/lib/supabase/server", () => ({

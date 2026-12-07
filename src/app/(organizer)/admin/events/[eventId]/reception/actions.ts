@@ -16,6 +16,14 @@ import {
   type CheckInResult,
 } from "@/lib/reception";
 
+/** Check-in i identyfikatory — także rola recepcji w zespole organizacji. */
+async function verifyReception(eventId: string) {
+  const event = await getOwnEvent(eventId, "reception");
+  if (!event) throw new Error("Brak dostępu");
+  return event;
+}
+
+/** Link recepcji (token) — tylko organizator. */
 async function verifyOrganizer(eventId: string) {
   const event = await getOwnEvent(eventId);
   if (!event) throw new Error("Brak dostępu");
@@ -26,7 +34,7 @@ export async function organizerBadgeLabel(
   eventId: string,
   attendeeId: string,
 ): Promise<BadgeLabelResult> {
-  const event = await getOwnEvent(eventId);
+  const event = await getOwnEvent(eventId, "reception");
   if (!event) return { ok: false, error: "Brak dostępu do wydarzenia." };
   const gate = await featureGate(event.organization_id, "badges");
   if (!gate.ok) return { ok: false, error: gate.message };
@@ -37,7 +45,7 @@ export async function organizerCheckInByQr(
   eventId: string,
   checkInToken: string,
 ): Promise<CheckInResult> {
-  await verifyOrganizer(eventId);
+  await verifyReception(eventId);
   const result = await checkInByQr(eventId, checkInToken, "organizer");
   revalidatePath(`/admin/events/${eventId}/reception`);
   return result;
@@ -47,7 +55,7 @@ export async function organizerCheckInById(
   eventId: string,
   attendeeId: string,
 ): Promise<CheckInResult> {
-  await verifyOrganizer(eventId);
+  await verifyReception(eventId);
   const result = await checkInById(eventId, attendeeId, "organizer");
   revalidatePath(`/admin/events/${eventId}/reception`);
   return result;
@@ -57,7 +65,7 @@ export async function organizerUndoCheckIn(
   eventId: string,
   attendeeId: string,
 ): Promise<void> {
-  await verifyOrganizer(eventId);
+  await verifyReception(eventId);
   await undoCheckIn(eventId, attendeeId);
   revalidatePath(`/admin/events/${eventId}/reception`);
 }

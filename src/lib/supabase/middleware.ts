@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { receptionCanOpen } from "@/lib/org-roles";
 import { aalFromAccessToken, needsSecondFactor, requiresSecondFactor, secondFactorPath } from "@/lib/mfa-core";
 
 export async function updateSession(request: NextRequest) {
@@ -58,21 +59,25 @@ export async function updateSession(request: NextRequest) {
 
   if (user && pathname.startsWith("/admin") && !isPlatformPanel) {
     // Organizacja i zawieszenie konta równolegle (oba zależą tylko od użytkownika).
-    const [{ data: organization }, { data: suspended, error: suspendedError }] = await Promise.all([
-      supabase
-        .from("organizations")
-        .select("id")
-        .eq("owner_user_id", user.id)
-        // limit(1): dwie organizacje jednego konta nie mogą odcinać od /admin (maybeSingle → błąd).
-        .limit(1)
-        .maybeSingle(),
+    // Organizacja: własna (właściciel) albo ta, do której konto należy jako członek zespołu.
+    const [{ data: orgRows }, { data: suspended, error: suspendedError }] = await Promise.all([
+      supabase.rpc("current_user_org_role"),
       // Zawieszone konto (panel operatora) — brak dostępu do panelu i akcji organizatora.
       supabase.rpc("is_current_user_suspended"),
     ]);
 
-    if (!organization) {
+    const membership = (orgRows as { organization_id: string; role: string }[] | null)?.[0];
+    if (!membership) {
       const url = request.nextUrl.clone();
       url.pathname = "/onboarding";
+      return NextResponse.redirect(url);
+    }
+
+    // Recepcja widzi tylko listę wydarzeń, recepcję i swoje konto (resztę i tak odcina kod stron).
+    if (membership.role === "reception" && !receptionCanOpen(pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/admin";
+      url.search = "";
       return NextResponse.redirect(url);
     }
 

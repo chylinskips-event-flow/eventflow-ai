@@ -71,9 +71,9 @@ describe("setPlatformBranding", () => {
     expect(updates).toEqual([{ table: "organizations", payload: { hide_platform_branding: false }, id: "org-1" }]);
   });
 
-  it("bez organizacji → onboarding", async () => {
+  it("bez organizacji albo nie właściciel → lista wydarzeń", async () => {
     state.org = null;
-    expect(await run(form("1"))).toBe("/onboarding");
+    expect(await run(form("1"))).toBe("/admin");
     expect(updates).toHaveLength(0);
   });
 });

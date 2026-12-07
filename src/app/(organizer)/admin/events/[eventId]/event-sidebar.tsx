@@ -142,6 +142,7 @@ export function EventSidebar({
   userEmail,
   signOut,
   event,
+  receptionOnly = false,
 }: {
   eventId: string;
   gamificationEnabled: boolean;
@@ -150,11 +151,15 @@ export function EventSidebar({
   signOut: () => Promise<void>;
   /** Karta bieżącego wydarzenia na górze menu (nazwa, kolor, logo, status). */
   event?: SidebarEvent | null;
+  /** Rola recepcji w zespole: w menu tylko Recepcja. */
+  receptionOnly?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
   const base = `/admin/events/${eventId}`;
-  const sections = buildNavSections(base, { gamificationEnabled, hasLottery });
+  const sections = receptionOnly
+    ? [{ id: "event-day", label: "Dzień eventu", items: [{ href: `${base}/reception`, icon: ScanLine, label: "Recepcja" }] }]
+    : buildNavSections(base, { gamificationEnabled, hasLottery });
 
   function isActive(href: string): boolean {
     if (href === base) return pathname === base;

@@ -57,13 +57,9 @@ export async function createOrganization(
   // Zapis idempotentny: konto, które ma już organizację (np. podwójne wysłanie formularza),
   // nie zakłada drugiej — wraca do panelu. Wyścig dwóch równoległych zapisów domyka
   // unikalność owner_user_id w bazie (isOwnerConflict niżej).
-  const { data: existing } = await supabase
-    .from("organizations")
-    .select("id")
-    .eq("owner_user_id", user.id)
-    .limit(1)
-    .maybeSingle();
-  if (existing) redirect("/admin");
+  // Członek zespołu innej organizacji też wraca do panelu (baza i tak nie pozwoli na drugą).
+  const { data: existing } = await supabase.rpc("current_user_org_role");
+  if ((existing as unknown[] | null)?.length) redirect("/admin");
 
   // Konto partnera (także dawnego) może założyć organizację — dostęp partnera (partner_access)
   // jest od niej niezależny. Wybór drogi pokazuje strona /onboarding.

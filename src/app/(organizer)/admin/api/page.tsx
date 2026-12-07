@@ -43,8 +43,9 @@ function formatDate(iso: string | null) {
 
 /** Klucze API organizacji i dokumentacja. */
 export default async function ApiPage() {
-  const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
-  if (!organization) redirect("/onboarding");
+  const [organization, supabase] = await Promise.all([getOwnOrganization("owner"), createClient()]);
+  // Klucze API — wyłącznie właściciel organizacji.
+  if (!organization) redirect("/admin");
   const [{ data: auth }, gate, requestHeaders] = await Promise.all([
     supabase.auth.getUser(),
     featureGate(organization.id, "api"),
