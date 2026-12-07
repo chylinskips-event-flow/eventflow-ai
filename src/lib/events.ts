@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentAuthUser } from "@/lib/auth-user";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redirectIfSuspended } from "@/lib/suspension";
 
@@ -113,23 +114,18 @@ export async function getOrganizationEvents(
 export async function isCurrentUserEventOwner(
   event: Pick<Event, "organization_id">,
 ): Promise<boolean> {
+  // Użytkownik (serwer Auth) i organizacja równolegle; właściciela porównujemy jawnie
+  // (RLS i tak pokazuje organizację tylko jej właścicielowi).
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [user, { data }] = await Promise.all([
+    getCurrentAuthUser(),
+    supabase.from("organizations").select("id, owner_user_id").eq("id", event.organization_id).maybeSingle(),
+  ]);
 
-  if (!user) {
+  if (!user || !data) {
     return false;
   }
-
-  const { data } = await supabase
-    .from("organizations")
-    .select("id")
-    .eq("id", event.organization_id)
-    .eq("owner_user_id", user.id)
-    .maybeSingle();
-
-  return data !== null;
+  return data.owner_user_id === user.id;
 }
 
 /**
@@ -140,14 +136,13 @@ export async function isCurrentUserEventOwner(
  */
 export const getOwnEvent = cache(async function (eventId: string): Promise<Event | null> {
   // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
-  await redirectIfSuspended();
+  // Zawieszenie, użytkownik i wydarzenie równolegle (wcześniej trzy zapytania jedno po drugim).
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("events")
-    .select("*")
-    .eq("id", eventId)
-    .is("deleted_at", null)
-    .maybeSingle();
+  const [, , { data, error }] = await Promise.all([
+    redirectIfSuspended(),
+    getCurrentAuthUser(),
+    supabase.from("events").select("*").eq("id", eventId).is("deleted_at", null).maybeSingle(),
+  ]);
 
   if (error || !data) {
     return null;
