@@ -22,7 +22,7 @@ export function BrandPreviewBridge() {
       const state = parseBrandPreviewMessage(event.data, origin);
       if (!state) return;
       const root = document.querySelector<HTMLElement>("[data-event-theme]");
-      if (root) {
+      if (root && state.color !== undefined) {
         if (state.color) {
           const vars = getEventColorVars(state.color);
           for (const key of COLOR_VARS) root.style.setProperty(key, vars[key]);
@@ -30,15 +30,23 @@ export function BrandPreviewBridge() {
           for (const key of COLOR_VARS) root.style.removeProperty(key);
         }
       }
-      document.querySelectorAll<HTMLImageElement>("img[data-brand-logo]").forEach((img) => {
-        const wrap = img.closest<HTMLElement>("[data-brand-logo-wrap]");
-        if (state.logoUrl) {
-          img.src = state.logoUrl;
-          if (wrap) wrap.hidden = false;
-        } else if (wrap) {
-          wrap.hidden = true;
-        }
-      });
+      if (state.logoUrl !== undefined) {
+        document.querySelectorAll<HTMLImageElement>("img[data-brand-logo]").forEach((img) => {
+          const wrap = img.closest<HTMLElement>("[data-brand-logo-wrap]");
+          if (state.logoUrl) {
+            img.src = state.logoUrl;
+            if (wrap) wrap.hidden = false;
+          } else if (wrap) {
+            wrap.hidden = true;
+          }
+        });
+      }
+      if (state.bannerUrl) {
+        const bannerUrl = state.bannerUrl;
+        document.querySelectorAll<HTMLImageElement>("img[data-brand-banner]").forEach((img) => {
+          img.src = bannerUrl;
+        });
+      }
     }
 
     window.addEventListener("message", onMessage);

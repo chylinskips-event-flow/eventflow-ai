@@ -69,3 +69,47 @@ test("Branding: kolor i logo na żywo w podglądzie strony, bez zapisu do bazy",
   await page.goto(`/e/${ev.slug}?preview=1`);
   await expect(page.locator("img[data-brand-logo]")).toBeHidden();
 });
+
+test("Strona wydarzenia: wybrany baner od razu w podglądzie (wydarzenie bez baneru)", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const db = admin();
+  const { data: open } = await db.from("events").select("organization_id, starts_at, ends_at").eq("id", state().events.open.id).single();
+  const { data: ev, error } = await db
+    .from("events")
+    .insert({
+      organization_id: open!.organization_id,
+      name: `E2E Baner ${RUN}`,
+      slug: `e2e-baner-${RUN}`,
+      status: "draft",
+      timezone: "Europe/Warsaw",
+      starts_at: open!.starts_at,
+      ends_at: open!.ends_at,
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+  const page = await ctx.newPage();
+  await loginWithMagicLink(page, "/login", state().organizerEmail);
+  await page.goto(`/admin/events/${ev.id}/content`);
+  await expect(page.locator('iframe[title="Podgląd strony wydarzenia"]')).toHaveCount(0);
+
+  await page.locator("#banner").setInputFiles({ name: "baner.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByText("Podgląd wybranego pliku. Wgraj baner, żeby zapisać zmianę.")).toBeVisible();
+  await expect(page.getByRole("img", { name: "Baner eventu" })).toHaveAttribute("src", /^blob:/);
+
+  const frame = page.frameLocator('iframe[title="Podgląd strony wydarzenia"]');
+  const banner = frame.locator("img[data-brand-banner]").first();
+  await expect(banner).toBeAttached({ timeout: 20_000 });
+  await expect.poll(async () => banner.getAttribute("src"), { timeout: 10_000 }).toMatch(/^blob:/);
+  expect(await banner.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBe(8);
+
+  const { data: saved } = await db.from("events").select("banner_url").eq("id", ev.id).single();
+  expect(saved?.banner_url).toBeNull();
+  // Bez podglądu organizatora parametr nie zmienia układu strony.
+  const anonPage = await (await browser.newContext()).newPage();
+  await db.from("events").update({ status: "published" }).eq("id", ev.id);
+  await anonPage.goto(`/e/e2e-baner-${RUN}?pv_banner=1`);
+  await expect(anonPage.locator("img[data-brand-banner]")).toHaveCount(0);
+});

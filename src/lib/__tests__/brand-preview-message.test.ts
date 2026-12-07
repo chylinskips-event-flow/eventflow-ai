@@ -29,3 +29,12 @@ describe("komunikaty podglądu Brandingu", () => {
     expect(isPreviewImageUrl("data:image/svg+xml,<svg/>", ORIGIN)).toBe(false);
   });
 });
+
+describe("pola pominięte", () => {
+  it("brak pola — bez zmian na stronie (undefined), baner jak logo", () => {
+    expect(parseBrandPreviewMessage({ type: BRAND_PREVIEW_UPDATE, bannerUrl: `blob:${ORIGIN}/b` }, ORIGIN)).toEqual({
+      bannerUrl: `blob:${ORIGIN}/b`,
+    });
+    expect(parseBrandPreviewMessage({ type: BRAND_PREVIEW_UPDATE, bannerUrl: "javascript:x" }, ORIGIN)).toEqual({ bannerUrl: null });
+  });
+});

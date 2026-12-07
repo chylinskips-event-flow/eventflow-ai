@@ -38,6 +38,7 @@ export async function sendPartnerLoginLink(
 
 export async function signOutPartner() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // Tylko ta przeglądarka — wylogowanie na telefonie nie kończy sesji na komputerze.
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/partner/login");
 }
