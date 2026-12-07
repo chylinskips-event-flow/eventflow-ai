@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { failedLoginRedirectPath, safeNextPath } from "@/lib/auth-callback";
+import { aalFromAccessToken, needsSecondFactor, secondFactorPath } from "@/lib/mfa-core";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
@@ -13,6 +14,14 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      // Konto z 2FA: najpierw kod z aplikacji, potem cel.
+      const [{ data: userData }, { data: session }] = await Promise.all([
+        supabase.auth.getUser(),
+        supabase.auth.getSession(),
+      ]);
+      if (needsSecondFactor(userData.user?.factors, aalFromAccessToken(session.session?.access_token))) {
+        return NextResponse.redirect(`${origin}${secondFactorPath(next)}`);
+      }
       return NextResponse.redirect(`${origin}${next}`);
     }
   }

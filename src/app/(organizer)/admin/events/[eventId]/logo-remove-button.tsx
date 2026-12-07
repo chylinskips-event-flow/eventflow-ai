@@ -63,7 +63,7 @@ export function LogoRemoveButton({
         <AlertDialogHeader>
           <AlertDialogTitle>Usunąć logo wydarzenia?</AlertDialogTitle>
           <AlertDialogDescription>
-            Logo zniknie ze strony wydarzenia i z identyfikatorów — w nagłówku zostanie sama nazwa. Plik logo
+            Logo zniknie ze strony wydarzenia i z identyfikatorów, a w nagłówku zostanie sama nazwa. Plik logo
             zostanie usunięty; żeby wrócić do niego, trzeba będzie wgrać go ponownie.
           </AlertDialogDescription>
         </AlertDialogHeader>

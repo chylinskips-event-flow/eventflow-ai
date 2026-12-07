@@ -27,11 +27,11 @@ export function buildPartnerInviteEmail(params: {
       emailButton("Przyjmij zaproszenie", url),
       emailFallbackLink(url),
       emailSmallPrint(
-        "Logowanie bez hasła — wyślemy jednorazowy link na ten adres e-mail. Zaproszenie jest ważne 14 dni. Jeśli nie spodziewasz się tej wiadomości, zignoruj ją.",
+        "Logowanie bez hasła: wyślemy jednorazowy link na ten adres e-mail. Zaproszenie jest ważne 14 dni. Jeśli nie spodziewasz się tej wiadomości, zignoruj ją.",
       ),
     ].join("\n      "),
   });
-  return { subject: `Zaproszenie do panelu partnera — ${params.eventName}`, html };
+  return { subject: `Zaproszenie do panelu partnera: ${params.eventName}`, html };
 }
 
 export async function sendPartnerInviteEmail(params: {

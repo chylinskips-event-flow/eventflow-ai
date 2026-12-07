@@ -87,7 +87,7 @@ export default async function EventReportPage({ params }: { params: Promise<{ ev
       description={
         ended
           ? "Podsumowanie wydarzenia: frekwencja, sprzedaż, sesje, networking i partnerzy."
-          : "Liczby aktualizują się na bieżąco — pełny obraz zobaczysz po zakończeniu wydarzenia."
+          : "Liczby aktualizują się na bieżąco. Pełny obraz zobaczysz po zakończeniu wydarzenia."
       }
       actions={
         <>

@@ -275,7 +275,7 @@ export async function testConnection(
       },
       cache: "no-store",
     });
-    if (!res.ok) return { ok: false, error: `P24 HTTP ${res.status} — sprawdź dane konfiguracji.` };
+    if (!res.ok) return { ok: false, error: `Błąd P24 (HTTP ${res.status}). Sprawdź dane konfiguracji.` };
     return { ok: true, data: { message: "Połączenie OK" } };
   } catch {
     return { ok: false, error: "Nie można połączyć się z P24." };

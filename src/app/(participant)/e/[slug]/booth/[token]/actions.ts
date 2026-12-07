@@ -57,7 +57,7 @@ export async function submitBoothVisit(
   const renderedQuestId = ((formData.get("quest_id") as string | null) ?? "").trim();
   const currentQuestId = (quest?.id as string | undefined) ?? "";
   if (renderedQuestId !== currentQuestId) {
-    return { status: "error", message: "Stoisko zmieniło zadanie — odśwież stronę." };
+    return { status: "error", message: "Stoisko zmieniło zadanie. Odśwież stronę." };
   }
 
   // Przy włączonej Fazie B (PARTNER_LEADS_ENABLED) lead powstaje WYŁĄCZNIE z osobnej zgody

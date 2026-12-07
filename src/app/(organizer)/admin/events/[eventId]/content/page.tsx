@@ -46,7 +46,7 @@ export default async function EventContentPage({
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="font-semibold">Sekcje opisu</h2>
           <p className="text-sm text-muted-foreground">
-            Bloki tekstu w części „O wydarzeniu” — np. dla kogo, co zyskasz. Kolejność zmienisz strzałkami, a miejsce całej części na stronie w zakładce „Sekcje strony”.
+            Bloki tekstu w części „O wydarzeniu”, np. dla kogo jest wydarzenie i co zyskasz. Kolejność zmienisz strzałkami, a miejsce całej części na stronie w zakładce „Sekcje strony”.
           </p>
         </div>
         <SectionFormDialog
@@ -64,7 +64,7 @@ export default async function EventContentPage({
         <EmptyList
           icon={FileText}
           title="Nie masz jeszcze żadnych sekcji opisu tego wydarzenia."
-          text="Dodaj choć jedną sekcję — opis to pierwsze, co uczestnicy czytają na stronie wydarzenia."
+          text="Dodaj choć jedną sekcję. Opis to pierwsze, co uczestnicy czytają na stronie wydarzenia."
         />
       ) : (
         <ol className="flex flex-col gap-2">

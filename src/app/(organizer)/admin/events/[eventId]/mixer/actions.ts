@@ -53,7 +53,7 @@ async function checkEditable(
   const s = await getOwnedMixerStatus(mixerId, eventId, supabase);
   if (s === null) return MIXER_NOT_FOUND;
   if (s === "locked" || s === "running" || s === "finished") {
-    return { status: "error", message: "Mixer jest zablokowany lub aktywny — odblokuj przed zmianami." };
+    return { status: "error", message: "Mixer jest zablokowany lub aktywny. Odblokuj go przed zmianami." };
   }
   return null;
 }
@@ -243,7 +243,7 @@ async function runGenerate(
 
   // Blokada edycji gdy mixer jest w trakcie biegu
   if (mixer.status === "running" || mixer.status === "finished") {
-    return { status: "error", message: "Mixer jest aktywny — zatrzymaj go przed zmianami." };
+    return { status: "error", message: "Mixer jest aktywny. Zatrzymaj go przed zmianami." };
   }
 
   const seed = overrideSeed ?? mixer.seed;
@@ -283,7 +283,7 @@ async function runGenerate(
   if (!result.quality.feasible) {
     return {
       status: "error",
-      message: result.quality.infeasibleReason ?? "Niewykonalne — zmień parametry stolików.",
+      message: result.quality.infeasibleReason ?? "Plan jest niewykonalny. Zmień parametry stolików.",
     };
   }
 
@@ -434,7 +434,7 @@ export async function replaceIcebreaker(
 
   const next = nextUnusedQuestion(usedQuestions);
   if (!next) {
-    return { status: "error", message: "Bank pytań wyczerpany — wszystkie pytania są już użyte." };
+    return { status: "error", message: "Bank pytań wyczerpany: wszystkie pytania są już użyte." };
   }
 
   const { error } = await supabase
@@ -635,7 +635,7 @@ export async function rotatePresentToken(
   if (!data?.length) return MIXER_NOT_FOUND;
 
   revalidateMixer(eventId, mixerId);
-  return { status: "success", message: "Nowy link rzutnika gotowy — stary już nie działa." };
+  return { status: "success", message: "Nowy link rzutnika gotowy. Stary już nie działa." };
 }
 
 // ── startMixer ───────────────────────────────────────────────────────────────
@@ -904,7 +904,7 @@ export async function recomputeRemaining(
     .map((r) => r.round_number);
 
   if (pendingRoundNumbers.length === 0) {
-    return { status: "error", message: "Brak rund do przeliczenia — wszystkie rundy są zakończone." };
+    return { status: "error", message: "Brak rund do przeliczenia, bo wszystkie są zakończone." };
   }
 
   const doneAndActiveRoundNumbers = (rounds as { round_number: number; status: string }[])

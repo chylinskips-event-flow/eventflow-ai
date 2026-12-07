@@ -914,7 +914,7 @@ export default async function ParticipantEventPage({
             <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-14 text-center md:py-20">
               <h2 className="text-2xl font-bold">Dołącz do nas!</h2>
               <p className="text-muted-foreground">
-                Miejsca są ograniczone – zarezerwuj swoje już teraz.
+                Miejsca są ograniczone. Zarezerwuj swoje już teraz.
               </p>
               <Button asChild size="lg" className="w-full sm:w-auto">
                 <Link href={buildEventInternalPath(slug, "/register", origin)}>Zarejestruj się</Link>
@@ -932,7 +932,7 @@ export default async function ParticipantEventPage({
       {deletedBanner}
       {showPreviewBanner && (
         <div className="bg-amber-500 px-4 py-2 text-center text-sm font-medium text-white">
-          Podgląd – wydarzenie nie jest jeszcze opublikowane. Widzisz je jako
+          Podgląd: wydarzenie nie jest jeszcze opublikowane. Widzisz je jako
           organizator; uczestnicy jeszcze go nie widzą.
         </div>
       )}

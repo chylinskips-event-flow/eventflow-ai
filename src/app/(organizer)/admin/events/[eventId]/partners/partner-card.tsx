@@ -183,7 +183,7 @@ export function PartnerCard({
                     download
                   >
                     <Download />
-                    {leadsV2 ? `Leady CSV — archiwum (${legacyLeadCount})` : "Leady CSV"}
+                    {leadsV2 ? `Leady CSV (archiwum, ${legacyLeadCount})` : "Leady CSV"}
                   </a>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />

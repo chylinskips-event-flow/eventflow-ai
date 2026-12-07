@@ -112,7 +112,7 @@ export function PartnerPanel({
 
   function select(key: TabKey) {
     if (key === active) return;
-    if (dirty.current && !window.confirm("Masz niezapisane zmiany — przejść bez zapisu?")) return;
+    if (dirty.current && !window.confirm("Masz niezapisane zmiany. Przejść bez zapisu?")) return;
     dirty.current = false;
     setActive(key);
     // Adres odzwierciedla zakładkę (odświeżenie i linki z maili), bez przeładowania strony.
@@ -406,7 +406,7 @@ function MaterialsCard({ partnerId, materials }: { partnerId: string; materials:
     <Card>
       <CardHeader>
         <CardTitle>Materiały do pobrania</CardTitle>
-        <CardDescription>Katalogi, cenniki, case studies — uczestnicy pobiorą je z Twojego profilu po akceptacji organizatora.</CardDescription>
+        <CardDescription>Katalogi, cenniki, case studies. Uczestnicy pobiorą je z Twojego profilu po akceptacji organizatora.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form
@@ -498,7 +498,7 @@ function ContactForm({ partnerId, contact }: { partnerId: string; contact: Partn
     <Card>
       <CardHeader>
         <CardTitle>Osoba kontaktowa</CardTitle>
-        <CardDescription>Tylko dla organizatora (sprawy organizacyjne) — uczestnicy jej nie widzą.</CardDescription>
+        <CardDescription>Tylko dla organizatora (sprawy organizacyjne). Uczestnicy jej nie widzą.</CardDescription>
       </CardHeader>
       <CardContent>
         <form action={formAction} className="flex flex-col gap-3">

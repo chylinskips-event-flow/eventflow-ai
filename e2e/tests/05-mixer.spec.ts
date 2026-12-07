@@ -137,7 +137,7 @@ test.describe("Business Mixer", () => {
     await expect(page).toHaveURL(new RegExp(`/mixer/${mixer.id}`));
     await expect(mixerHeader(page).getByText("Szkic", { exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Plan" })).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText("Brak uczestników — dodaj ich z listy zarejestrowanych.")).toBeVisible();
+    await expect(page.getByText("Brak uczestników. Dodaj ich z listy zarejestrowanych.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Generuj plan" })).toBeDisabled();
   });
 
@@ -179,7 +179,7 @@ test.describe("Business Mixer", () => {
     await params.getByLabel("Najwięcej osób przy stole").fill("5");
     await params.getByLabel("Liczba rund").fill(String(ROUNDS));
     await params.getByLabel("Przerwa po rundzie nr").fill("");
-    await expect(params.getByText("OK — 2×4 os./stół (2 stoliki aktywne)")).toBeVisible();
+    await expect(params.getByText("OK: 2×4 os./stół (2 stoliki aktywne)")).toBeVisible();
     await params.getByRole("button", { name: "Zapisz parametry" }).click();
     await expect(params.getByText("Parametry zapisane.")).toBeVisible();
 
@@ -232,7 +232,7 @@ test.describe("Business Mixer", () => {
     await expect(confirm.getByText("Zablokować plan?")).toBeVisible();
     await confirm.getByRole("button", { name: "Zablokuj" }).click();
     await expect(mixerHeader(page).getByText("Zablokowany", { exact: true })).toBeVisible();
-    await expect(page.getByText(/Plan zablokowany — edycja wyłączona/)).toBeVisible();
+    await expect(page.getByText(/Plan zablokowany, edycja wyłączona/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Generuj plan" })).toHaveCount(0);
     expect((await mixerRow()).status).toBe("locked");
 
@@ -313,7 +313,7 @@ test.describe("Business Mixer", () => {
 
     await expect(mixerHeader(page).getByText("Aktywny", { exact: true })).toBeVisible();
     await expect(page.getByText(/Runda 1\s*\/\s*3/)).toBeVisible();
-    await expect(page.getByText(/Mixer w trakcie biegu/)).toBeVisible();
+    await expect(page.getByText(/Mixer trwa, więc edycja/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Następna runda" })).toBeVisible();
 
     expect((await mixerRow()).status).toBe("running");

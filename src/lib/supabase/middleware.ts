@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { aalFromAccessToken, needsSecondFactor, requiresSecondFactor, secondFactorPath } from "@/lib/mfa-core";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -38,6 +39,16 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
+  }
+
+  // Weryfikacja dwuetapowa: konto z 2FA bez kodu w tej sesji (aal1) nie wejdzie do panelu ani akcji.
+  // Składniki z getUser (świeże z serwera Auth), poziom sesji z tokenu.
+  if (user && requiresSecondFactor(pathname)) {
+    // Token z ciasteczek właśnie sprawdził getUser — poziom sesji czytamy z niego bez kolejnego zapytania.
+    const { data: session } = await supabase.auth.getSession();
+    if (needsSecondFactor(user.factors, aalFromAccessToken(session.session?.access_token))) {
+      return NextResponse.redirect(new URL(secondFactorPath(pathname + request.nextUrl.search), request.url));
+    }
   }
 
   // Panel operatora: rola sprawdzana na każdej stronie/akcji (404 bez roli) — tu nie wymagamy

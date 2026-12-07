@@ -96,7 +96,7 @@ export default async function ContactsPage({
                 <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                   <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                   <span>
-                    {ended ? "Wydarzenie się zakończyło — " : ""}
+                    {ended ? "Wydarzenie się zakończyło. " : ""}
                     {`${toFollowUp} ${pluralizePl(toFollowUp, ["kontakt czeka", "kontakty czekają", "kontaktów czeka"])} na Twoją wiadomość.`}{" "}
                     Napisz, póki rozmowa jest świeża, i oznacz kontakt jako zrobiony.
                   </span>

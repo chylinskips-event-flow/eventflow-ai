@@ -108,8 +108,8 @@ const STATUS_LABELS: Record<Event["status"], string> = {
 
 const STATUS_HINTS: Record<Event["status"], string> = {
   draft: "Strona jest jeszcze niewidoczna dla uczestników. Opublikuj ją, gdy będzie gotowa.",
-  published: "Strona jest publiczna. W dniu wydarzenia rozpocznij je — uczestnicy zobaczą sekcję na żywo.",
-  live: "Wydarzenie trwa — uczestnicy widzą sekcję na żywo.",
+  published: "Strona jest publiczna. W dniu wydarzenia rozpocznij je, a uczestnicy zobaczą sekcję na żywo.",
+  live: "Wydarzenie trwa, uczestnicy widzą sekcję na żywo.",
   completed: "Wydarzenie zakończone. Uczestnicy zachowują dostęp do swoich danych.",
   archived: "Wydarzenie jest zarchiwizowane.",
 };
@@ -270,7 +270,7 @@ export function EventEditForm({
       try {
         await startEvent(event.id);
         setIsStartOpen(false);
-        toast.success("Wydarzenie rozpoczęte – uczestnicy widzą sekcję na żywo", {
+        toast.success("Wydarzenie rozpoczęte, uczestnicy widzą sekcję na żywo", {
           action: {
             label: "Zobacz stronę",
             onClick: () => window.open(`/e/${event.slug}?preview=1`, "_blank"),
@@ -320,7 +320,7 @@ export function EventEditForm({
         return;
       }
       setIsUnpublishOpen(false);
-      toast.success("Publikacja cofnięta — wydarzenie jest teraz szkicem.");
+      toast.success("Publikacja cofnięta. Wydarzenie jest teraz szkicem.");
     });
   }
 
@@ -642,12 +642,12 @@ export function EventEditForm({
                   placeholder={"Sala A\nSala B\nSala konferencyjna"}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Jedna nazwa sali w linii – przyda się przy planowaniu agendy.
+                  Jedna nazwa sali w linii. Przyda się przy planowaniu agendy.
                 </p>
                 <LinesPreview
                   text={roomNamesText}
                   forms={["sala", "sale", "sal"]}
-                  empty="Bez sal — w agendzie wpiszesz miejsce ręcznie."
+                  empty="Bez sal. W agendzie wpiszesz miejsce ręcznie."
                 />
               </div>
             </SectionCard>
@@ -695,7 +695,7 @@ export function EventEditForm({
                 <legend className="text-sm font-medium">Obowiązkowe dane uczestnika</legend>
                 <p className="text-xs text-muted-foreground">
                   Imię, nazwisko i e-mail są wymagane zawsze. Zaznacz, co jeszcze uczestnik musi podać przy
-                  rejestracji — np. firmę i stanowisko, jeśli partnerzy mają dostawać pełne kontakty. Przy biletach
+                  rejestracji, np. firmę i stanowisko, jeśli partnerzy mają dostawać pełne kontakty. Przy biletach
                   uczestnik uzupełni te dane w swoim panelu po zakupie.
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -729,7 +729,7 @@ export function EventEditForm({
                 <p className="text-xs text-muted-foreground" aria-live="polite">
                   Organizator i partnerzy (przy wymianie kontaktu na stoisku) dostają:{" "}
                   <span className="font-medium text-foreground">{collectedDataSummary(requiredFields)}</span>
-                  {requiredFields.length < OPTIONAL_ATTENDEE_FIELDS.length && " — pozostałe pola tylko, jeśli uczestnik je poda"}.
+                  {requiredFields.length < OPTIONAL_ATTENDEE_FIELDS.length && ". Pozostałe pola tylko, jeśli uczestnik je poda"}.
                 </p>
               </fieldset>
               <div className="flex flex-col gap-2">
@@ -750,7 +750,7 @@ export function EventEditForm({
                 <LinesPreview
                   text={interestOptionsText}
                   forms={["zainteresowanie", "zainteresowania", "zainteresowań"]}
-                  empty="Pusta lista — uczestnicy zobaczą domyślne zainteresowania."
+                  empty="Pusta lista: uczestnicy zobaczą domyślne zainteresowania."
                 />
               </div>
             </SectionCard>
@@ -821,7 +821,7 @@ export function EventEditForm({
         <SettingsSection
           id="branding"
           title="Branding"
-          description="Logo i kolor akcentu — podgląd obok pokazuje stronę wydarzenia i identyfikator przed zapisem."
+          description="Logo i kolor akcentu. Podgląd obok pokazuje stronę wydarzenia i identyfikator przed zapisem."
         >
           <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_13rem]">
             <div className="flex min-w-0 flex-col gap-4">
@@ -982,7 +982,7 @@ export function EventEditForm({
                         ? `Wydarzenie ma ${attendeeCount} ${pluralizePl(attendeeCount, ["zarejestrowanego uczestnika", "zarejestrowanych uczestników", "zarejestrowanych uczestników"])}. `
                         : ""}
                       Cofnięcie publikacji ukryje stronę publiczną i zdejmie
-                      subdomenę. Dane zostaną — możesz ponownie opublikować
+                      subdomenę. Dane zostaną, możesz ponownie opublikować
                       wydarzenie później.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
@@ -1028,7 +1028,7 @@ export function EventEditForm({
                   <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     Usuwanie zablokowane: wydarzenie ma {paidOrderCount}{" "}
-                    {pluralizePl(paidOrderCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])} — dane
+                    {pluralizePl(paidOrderCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])}, a dane
                     płatności muszą zostać. Możesz cofnąć publikację albo{" "}
                     <Link
                       href={`/admin/events/${event.id}/tickets?tab=zamowienia`}
@@ -1239,7 +1239,7 @@ function AccentColorField({
         <div className="flex flex-col">
           <span className="font-mono text-sm uppercase">{color}</span>
           <span className="text-xs text-muted-foreground">
-            {unsaved ? "Niezapisany — zapisz kolor" : "Zapisany"}
+            {unsaved ? "Niezapisany, zapisz kolor" : "Zapisany"}
           </span>
         </div>
       </div>
@@ -1435,7 +1435,7 @@ function DurationHint({ start, end }: { start: string; end: string }) {
   if (minutes <= 0) {
     return (
       <p role="alert" className="-mt-2 text-xs text-destructive">
-        Koniec jest przed początkiem albo w tej samej chwili — popraw daty.
+        Koniec jest przed początkiem albo w tej samej chwili. Popraw daty.
       </p>
     );
   }

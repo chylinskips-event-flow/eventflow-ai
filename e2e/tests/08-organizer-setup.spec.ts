@@ -269,7 +269,7 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       await expect(confirm.getByRole("heading", { name: "Cofnąć publikację?" })).toBeVisible();
       await confirm.getByRole("button", { name: "Cofnij publikację" }).click();
       await expect(confirm).toBeHidden();
-      await expect(page.getByText("Publikacja cofnięta — wydarzenie jest teraz szkicem.")).toBeVisible();
+      await expect(page.getByText("Publikacja cofnięta. Wydarzenie jest teraz szkicem.")).toBeVisible();
       await expect(page.locator("header[data-workspace-header]")).toContainText("Szkic");
 
       const { data } = await admin().from("events").select("status").eq("id", eventId).single();
@@ -324,8 +324,8 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       await card.getByRole("button", { name: "Edytuj" }).click();
 
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("heading", { name: "Edytuj szablon – Potwierdzenie rejestracji" })).toBeVisible();
-      await expect(dialog.locator("#subject")).toHaveValue("Potwierdzenie rejestracji – {nazwa_eventu}");
+      await expect(dialog.getByRole("heading", { name: "Edytuj szablon: Potwierdzenie rejestracji" })).toBeVisible();
+      await expect(dialog.locator("#subject")).toHaveValue("Potwierdzenie rejestracji: {nazwa_eventu}");
       await dialog.locator("#subject").fill("E2E08: masz miejsce na {nazwa_eventu}");
       await dialog.getByRole("button", { name: "Zapisz", exact: true }).click();
       await expect(dialog).toBeHidden();

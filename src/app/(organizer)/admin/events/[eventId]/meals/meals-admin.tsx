@@ -66,7 +66,7 @@ export function MealsAdmin({
           </span>
           <p className="text-sm font-medium">Nie ma jeszcze żadnego posiłku.</p>
           <p className="max-w-sm text-xs text-muted-foreground">
-            Dodaj np. lunch albo kolację — obsługa bufetu skanuje kod QR z biletu, a system pilnuje, by każdy odebrał
+            Dodaj np. lunch albo kolację. Obsługa bufetu skanuje kod QR z biletu, a system pilnuje, by każdy odebrał
             posiłek tylko raz.
           </p>
         </div>

@@ -42,7 +42,7 @@ export function StaffLinkStrip({
         <span className="font-medium whitespace-nowrap">Link dla obsługi</span>
         <span
           className="truncate text-muted-foreground"
-          title={staffUrl ? "Obsługa otwiera link na telefonie — bez zakładania konta." : undefined}
+          title={staffUrl ? "Obsługa otwiera link na telefonie, bez zakładania konta." : undefined}
         >
           {staffUrl ? "· aktywny" : "· wyłączony"}
         </span>
@@ -54,7 +54,7 @@ export function StaffLinkStrip({
               {copied ? <Check className="size-4 text-emerald-600" /> : <Copy className="size-4" />}
               {copied ? "Skopiowano" : "Kopiuj link obsługi"}
             </Button>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={onRenew} title="Nowy link — stary przestanie działać">
+            <Button size="sm" variant="ghost" disabled={pending} onClick={onRenew} title="Nowy link. Stary przestanie działać.">
               <RefreshCw className="size-4" />
               <span className="max-sm:sr-only">Nowy link</span>
             </Button>

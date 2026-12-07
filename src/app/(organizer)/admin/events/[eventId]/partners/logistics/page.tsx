@@ -99,7 +99,7 @@ export default async function BoothLogisticsPage({
   const boothsPanel = (
     <section className="flex flex-col gap-3">
       <h2 className="sr-only">Stoiska</h2>
-      <SectionIntro>Zatwierdzone pozycje, godziny montażu, rozładunek i liczba osób obsługi — dla każdego partnera, który złożył wniosek.</SectionIntro>
+      <SectionIntro>Zatwierdzone pozycje, godziny montażu, rozładunek i liczba osób obsługi dla każdego partnera, który złożył wniosek.</SectionIntro>
       <BoothList booths={booths} timezone={tz} />
     </section>
   );

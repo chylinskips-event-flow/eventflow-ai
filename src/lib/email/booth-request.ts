@@ -37,7 +37,7 @@ const SMALL = `display: block; margin-top: 4px; font-size: 13px; line-height: 19
 
 function itemLine(i: RequestItem, withDecision: boolean): string {
   const name = `<strong style="color: #111827;">${escapeHtml(i.label)}</strong>`;
-  const qty = i.label === OTHER_NEEDS_LABEL && !i.catalog_item_id ? "" : ` — ${i.qty} ${escapeHtml(i.unit)}`;
+  const qty = i.label === OTHER_NEEDS_LABEL && !i.catalog_item_id ? "" : `: ${i.qty} ${escapeHtml(i.unit)}`;
   const note = i.note ? `<span style="${SMALL} color: #6b7280;">${escapeHtml(i.note)}</span>` : "";
   if (!withDecision) return `${name}${qty}${note}`;
   const status = effectiveStatus(i);
@@ -64,20 +64,20 @@ export function buildBoothRequestSubmittedEmail(params: {
     title: event,
     eyebrow: "Zapotrzebowanie na stoisko",
     logo: params.logo,
-    heading: `Zapotrzebowanie na stoisko — ${partner}`,
+    heading: `Zapotrzebowanie na stoisko: ${partner}`,
     contentHtml: [
       emailText(`Partner <strong>${partner}</strong> wysłał do akceptacji zapotrzebowanie na stoisko (${event}).`),
       params.lateChange ? emailNotice("<strong>Zmiana zgłoszona po terminie składania wniosków.</strong>", "warning") : "",
       params.pendingItems.length
         ? `${emailSubheading("Pozycje do akceptacji")}${emailList(params.pendingItems.map((i) => itemLine(i, false)))}`
-        : emailText("Zmieniono informacje o stoisku (obsługa, montaż, rozładunek) — bez nowych pozycji do akceptacji."),
+        : emailText("Zmieniono informacje o stoisku (obsługa, montaż, rozładunek). Nie ma nowych pozycji do akceptacji."),
       emailButton("Przejdź do wniosku", url),
       emailFallbackLink(url),
     ]
       .filter(Boolean)
       .join("\n      "),
   });
-  return { subject: `Zapotrzebowanie na stoisko do akceptacji — ${params.partnerName}`, html };
+  return { subject: `Zapotrzebowanie na stoisko do akceptacji: ${params.partnerName}`, html };
 }
 
 export async function sendBoothRequestSubmittedEmail(
@@ -111,7 +111,7 @@ export function buildBoothDecisionEmail(params: {
       emailFallbackLink(url),
     ].join("\n      "),
   });
-  return { subject: `Zapotrzebowanie na stoisko rozpatrzone — ${params.eventName}`, html };
+  return { subject: `Zapotrzebowanie na stoisko rozpatrzone: ${params.eventName}`, html };
 }
 
 export async function sendBoothDecisionEmail(
@@ -143,7 +143,7 @@ export function buildBoothTimesNeedFixEmail(params: {
     heading: "Popraw godziny montażu / demontażu",
     contentHtml: [
       emailText(
-        `Organizator wydarzenia <strong>${event}</strong> zmienił godziny, w których można montować i demontować stoiska. Godziny wybrane we wniosku firmy <strong>${partner}</strong> są poza nowym zakresem — wybierz je ponownie w panelu partnera.`,
+        `Organizator wydarzenia <strong>${event}</strong> zmienił godziny, w których można montować i demontować stoiska. Godziny wybrane we wniosku firmy <strong>${partner}</strong> są poza nowym zakresem. Wybierz je ponownie w panelu partnera.`,
       ),
       list("Montaż", params.setupWindows),
       list("Demontaż", params.teardownWindows),
@@ -153,7 +153,7 @@ export function buildBoothTimesNeedFixEmail(params: {
       .filter(Boolean)
       .join("\n      "),
   });
-  return { subject: `Popraw godziny montażu — ${params.eventName}`, html };
+  return { subject: `Popraw godziny montażu: ${params.eventName}`, html };
 }
 
 export async function sendBoothTimesNeedFixEmail(

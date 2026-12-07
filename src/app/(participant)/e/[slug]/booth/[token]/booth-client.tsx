@@ -161,7 +161,7 @@ export function BoothClient({
                   </div>
                   {attemptsUsed === 1 && !attemptsExhausted && (
                     <p className="text-xs text-yellow-600 dark:text-yellow-400">
-                      Ostatnia próba — za poprawną odpowiedź otrzymasz {Math.floor(quest.points_value / 2)} pkt.
+                      Ostatnia próba: za poprawną odpowiedź otrzymasz {Math.floor(quest.points_value / 2)} pkt.
                     </p>
                   )}
                 </div>
@@ -181,7 +181,7 @@ export function BoothClient({
                   />
                   {attemptsUsed === 1 && !attemptsExhausted && (
                     <p className="text-xs text-yellow-600 dark:text-yellow-400">
-                      Ostatnia próba — za poprawne hasło otrzymasz {Math.floor(quest.points_value / 2)} pkt.
+                      Ostatnia próba: za poprawne hasło otrzymasz {Math.floor(quest.points_value / 2)} pkt.
                     </p>
                   )}
                 </div>

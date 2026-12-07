@@ -411,7 +411,7 @@ export function MixerDetail({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Zablokować plan?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Zablokowany plan nie może być edytowany — żadnych zamian uczestników, parametrów ani swapów. Możesz go odblokować w dowolnym momencie.
+                    Zablokowanego planu nie można edytować: żadnych zamian uczestników, parametrów ani swapów. Możesz go odblokować w dowolnym momencie.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -484,7 +484,7 @@ export function MixerDetail({
                 <AlertDialogHeader>
                   <AlertDialogTitle>Przeliczyć pozostałe rundy?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Zachowane rundy ({rounds.filter((r) => r.status === "done" || r.status === "active").length}) — w toku i zakończone — pozostają bez zmian.
+                    Zachowane rundy ({rounds.filter((r) => r.status === "done" || r.status === "active").length}, w toku i zakończone) pozostają bez zmian.
                     Zostaną przeliczone rundy jeszcze nierozegrane ({pendingCount}) dla {activeCount} aktywnych uczestników.
                     Rezygnacje: {droppedCount}.
                   </AlertDialogDescription>
@@ -520,17 +520,17 @@ export function MixerDetail({
 
         {mixer.status === "locked" && (
           <StateBanner icon={Lock}>
-            Plan zablokowany — edycja wyłączona. Użyj „Odblokuj” aby przywrócić możliwość zmian.
+            Plan zablokowany, edycja wyłączona. Użyj „Odblokuj” aby przywrócić możliwość zmian.
           </StateBanner>
         )}
         {mixer.status === "running" && (
           <StateBanner icon={Radio} tone="live" rounds={rounds}>
-            Mixer w trakcie biegu — edycja planu, uczestników i parametrów jest zablokowana.
+            Mixer trwa, więc edycja planu, uczestników i parametrów jest zablokowana.
           </StateBanner>
         )}
         {mixer.status === "finished" && (
           <StateBanner icon={CheckCircle2}>
-            Mixer zakończony — edycja jest zablokowana. Użyj „Resetuj” aby wrócić do stanu gotowości.
+            Mixer zakończony, edycja jest zablokowana. Użyj „Resetuj” aby wrócić do stanu gotowości.
           </StateBanner>
         )}
 
@@ -538,8 +538,8 @@ export function MixerDetail({
         {showRecomputeButton && (
           <div className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm text-foreground">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-            {droppedCount} {droppedCount === 1 ? "uczestnik zrezygnował" : "uczestników zrezygnowało"} —
-            rundy w toku i zakończone pozostają bez zmian; przelicz rundy jeszcze nierozegrane ({pendingCount}).
+            {droppedCount} {droppedCount === 1 ? "uczestnik zrezygnował" : "uczestników zrezygnowało"}.
+            Rundy w toku i zakończone pozostają bez zmian. Przelicz rundy jeszcze nierozegrane ({pendingCount}).
           </div>
         )}
       </div>

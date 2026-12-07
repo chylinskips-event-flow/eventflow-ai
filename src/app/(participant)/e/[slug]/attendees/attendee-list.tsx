@@ -119,7 +119,7 @@ export function AttendeeList({
       <Card>
         <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
           <p className="text-muted-foreground">
-            Jesteś tu pierwszy – gdy dołączą kolejni uczestnicy, zobaczysz ich
+            Jesteś tu pierwszy. Gdy dołączą kolejni uczestnicy, zobaczysz ich
             na tej liście.
           </p>
           <Button asChild>

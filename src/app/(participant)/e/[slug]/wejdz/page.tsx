@@ -40,7 +40,7 @@ export default async function AccessLinkPage({ params }: { params: Promise<{ slu
           {available ? (
             <>
               <p className="text-sm text-muted-foreground">
-                Podaj adres e-mail użyty przy rejestracji — wyślemy na niego link do Twojego panelu
+                Podaj adres e-mail użyty przy rejestracji, a wyślemy na niego link do Twojego panelu
                 uczestnika. Hasło nie jest potrzebne.
               </p>
               <AccessLinkForm slug={slug} />

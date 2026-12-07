@@ -148,7 +148,7 @@ export function AssistantChat({ eventId }: { eventId: string }) {
             answer += ev.text;
             update({});
           } else if (ev.type === "done") {
-            update(ev.truncated ? { notice: "Odpowiedź została ucięta — poproś o dokończenie." } : {});
+            update(ev.truncated ? { notice: "Odpowiedź została ucięta. Poproś o dokończenie." } : {});
           } else if (ev.type === "refusal") {
             answer = "";
             setMessages(base);
@@ -188,7 +188,7 @@ export function AssistantChat({ eventId }: { eventId: string }) {
   return (
     <section aria-label="Rozmowa z asystentem" className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        Asystent zna dane tego wydarzenia (bez danych osobowych uczestników — tylko liczby) i niczego sam nie
+        Asystent zna dane tego wydarzenia (bez danych osobowych uczestników, tylko liczby) i niczego sam nie
         zmienia. Sprawdź tekst, zanim go użyjesz.
       </p>
 
@@ -282,7 +282,7 @@ export function AssistantChat({ eventId }: { eventId: string }) {
         />
         <div className="flex items-center justify-between gap-2">
           {empty ? (
-            <span className="px-2 text-xs text-muted-foreground">Enter — wyślij, Shift+Enter — nowa linia</span>
+            <span className="px-2 text-xs text-muted-foreground">Enter: wyślij, Shift+Enter: nowa linia</span>
           ) : (
             <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={reset}>
               <RotateCcw className="size-3.5" aria-hidden="true" />

@@ -29,9 +29,9 @@ const TEMPLATE_META: {
   /** Kiedy uczestnik to dostaje / widzi. */
   when: string;
 }[] = [
-  { type: "registration_confirmed", label: "Potwierdzenie rejestracji", channel: "Email", when: "Po rejestracji lub opłaceniu biletu — z kodem QR" },
-  { type: "registration_pending",   label: "Zgłoszenie – oczekiwanie",  channel: "Email", when: "Po zgłoszeniu, gdy rejestracja wymaga akceptacji" },
-  { type: "registration_approved",  label: "Zatwierdzenie rejestracji", channel: "Email", when: "Po zatwierdzeniu zgłoszenia — z kodem QR" },
+  { type: "registration_confirmed", label: "Potwierdzenie rejestracji", channel: "Email", when: "Po rejestracji lub opłaceniu biletu, z kodem QR" },
+  { type: "registration_pending",   label: "Zgłoszenie oczekujące",    channel: "Email", when: "Po zgłoszeniu, gdy rejestracja wymaga akceptacji" },
+  { type: "registration_approved",  label: "Zatwierdzenie rejestracji", channel: "Email", when: "Po zatwierdzeniu zgłoszenia, z kodem QR" },
   { type: "registration_rejected",  label: "Odrzucenie rejestracji",    channel: "Email", when: "Po odrzuceniu zgłoszenia" },
   { type: "welcome_approved",       label: "Strona potwierdzenia",      channel: "UI",    when: "Ekran po udanej rejestracji" },
   { type: "welcome_pending",        label: "Strona oczekiwania",        channel: "UI",    when: "Ekran po zgłoszeniu czekającym na akceptację" },

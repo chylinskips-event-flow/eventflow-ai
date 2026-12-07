@@ -234,7 +234,7 @@ export function ParticipantsPanel({
       {participants.length === 0 ? (
         <EmptyList
           icon={Users}
-          title="Brak uczestników — dodaj ich z listy zarejestrowanych."
+          title="Brak uczestników. Dodaj ich z listy zarejestrowanych."
           text="Do mixera trafiają zatwierdzeni uczestnicy wydarzenia. Potrzeba co najmniej 2 aktywnych osób, by wygenerować plan."
         />
       ) : (

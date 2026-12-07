@@ -116,7 +116,7 @@ export function BadgeLabelDialog({
         await printBadgeLabel(canvas.current);
         setStatus({ ok: true, text: "Wydrukowano." });
       } else {
-        await printLabelWithSystemDialog(canvas.current, format, `Identyfikator — ${result.label.name}`);
+        await printLabelWithSystemDialog(canvas.current, format, `Identyfikator ${result.label.name}`);
         setStatus({ ok: true, text: "Otworzono okno drukowania. Wybierz drukarkę i rozmiar papieru jak etykieta." });
       }
     } catch (e) {

@@ -338,7 +338,7 @@ export function GalleryPhotosPanel({
             <AlertDialogTitle>
               {confirmIds && confirmIds.length > 1 ? `Usunąć ${confirmIds.length} zdjęć?` : "Usunąć zdjęcie?"}
             </AlertDialogTitle>
-            <AlertDialogDescription>Usunięcia nie można cofnąć — pliki zostaną skasowane.</AlertDialogDescription>
+            <AlertDialogDescription>Usunięcia nie można cofnąć. Pliki zostaną skasowane.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Anuluj</AlertDialogCancel>
@@ -599,7 +599,7 @@ export function GalleryLinksPanel({ eventId, links }: { eventId: string; links: 
   return (
     <div className="flex flex-col gap-4">
       <SectionIntro>
-        Fotograf wgrywa zdjęcia przez link — bez zakładania konta i bez dostępu do galerii. Link możesz
+        Fotograf wgrywa zdjęcia przez link. Nie zakłada konta i nie ma dostępu do galerii. Link możesz
         w każdej chwili unieważnić.
       </SectionIntro>
       <FormCard title="Nowy link dla fotografa">
@@ -629,7 +629,7 @@ export function GalleryLinksPanel({ eventId, links }: { eventId: string; links: 
         <EmptyList
           icon={Camera}
           title="Brak aktywnych linków."
-          text="Utwórz link i wyślij go fotografowi — wgra zdjęcia z telefonu albo komputera."
+          text="Utwórz link i wyślij go fotografowi. Wgra zdjęcia z telefonu albo komputera."
         />
       )}
       {active.length > 0 && (
@@ -665,7 +665,7 @@ function LinkRow({ eventId, link }: { eventId: string; link: LinkView }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Nie udało się skopiować — zaznacz link ręcznie.");
+      toast.error("Nie udało się skopiować. Zaznacz link ręcznie.");
     }
   };
 
@@ -804,8 +804,8 @@ export function GallerySettingsPanel({
                 <p className="text-sm text-muted-foreground">
                   {hasLogo
                     ? "Logo z zakładki Branding w prawym dolnym rogu zdjęcia."
-                    : "Dodaj logo w Ustawieniach → Branding — bez logo zdjęcia są bez znaku."}{" "}
-                  Zmiana dotyczy zdjęć wgranych od teraz — ustaw logo i znak wodny przed wydarzeniem.
+                    : "Dodaj logo w Ustawieniach → Branding. Bez logo zdjęcia są bez znaku."}{" "}
+                  Zmiana dotyczy zdjęć wgranych od teraz, więc ustaw logo i znak wodny przed wydarzeniem.
                 </p>
               </div>
               <Switch id="g-watermark" name="watermark_enabled" defaultChecked={settings.watermarkEnabled} />

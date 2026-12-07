@@ -91,7 +91,7 @@ export default async function ConnectPage({
       <Notice
         href={eventRoot}
         message="To Twój kod."
-        hint="Pokaż go innym uczestnikom — po zeskanowaniu trafisz do ich kontaktów."
+        hint="Pokaż go innym uczestnikom. Po zeskanowaniu trafisz do ich kontaktów."
         icon={QrCode}
       />
     );

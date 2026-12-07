@@ -50,7 +50,7 @@ export function PartnerQuestionsCard({ partnerId, questions }: { partnerId: stri
         )}
 
         {full ? (
-          <p className="text-sm text-muted-foreground">Osiągnięto limit aktywnych pytań — usuń jedno, aby dodać nowe.</p>
+          <p className="text-sm text-muted-foreground">Osiągnięto limit aktywnych pytań. Usuń jedno, aby dodać nowe.</p>
         ) : (
           <QuestionForm
             submitLabel="Wyślij do akceptacji"
@@ -207,7 +207,7 @@ function QuestionRow({ partnerId, question, canResubmit }: { partnerId: string; 
             variant="outline"
             className="mt-2"
             disabled={!canResubmit}
-            title={canResubmit ? undefined : "Limit aktywnych pytań — usuń jedno, aby wysłać to ponownie."}
+            title={canResubmit ? undefined : "Limit aktywnych pytań. Usuń jedno, aby wysłać to ponownie."}
             onClick={() => setEditing(true)}
           >
             <Pencil /> Popraw i wyślij ponownie
@@ -244,7 +244,7 @@ export function PartnerLeadsCard({ partnerId, leadCount, timezone }: { partnerId
       <CardHeader>
         <CardTitle>Kontakty ze stoiska</CardTitle>
         <CardDescription>
-          Osoby, które przy stoisku wyraziły zgodę na przekazanie Ci danych. Uczestnik może wycofać zgodę — wtedy
+          Osoby, które przy stoisku wyraziły zgodę na przekazanie Ci danych. Jeśli uczestnik wycofa zgodę,
           znika z listy. Każdy podgląd i eksport jest zapisywany w dzienniku, który widzi organizator.
         </CardDescription>
       </CardHeader>

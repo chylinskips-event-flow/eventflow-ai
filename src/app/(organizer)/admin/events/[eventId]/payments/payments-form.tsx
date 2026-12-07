@@ -101,7 +101,7 @@ export function PaymentsForm({
     });
   }
 
-  const keptPlaceholder = "Zostaw puste — bez zmian";
+  const keptPlaceholder = "Zostaw puste, aby nie zmieniać";
 
   return (
     <div className="flex flex-col gap-4">
@@ -139,7 +139,7 @@ export function PaymentsForm({
         <FormCard title="Klucze">
           <div className="flex items-start gap-2 text-xs text-muted-foreground">
             <KeyRound className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            Klucze są szyfrowane i nigdy nie wracają w odpowiedzi serwera — po zapisie zobaczysz tylko, że są ustawione.
+            Klucze są szyfrowane i nigdy nie wracają w odpowiedzi serwera. Po zapisie zobaczysz tylko, że są ustawione.
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -170,7 +170,7 @@ export function PaymentsForm({
             id="p24-sandbox"
             name="sandbox"
             title="Tryb Sandbox"
-            text="Transakcje testowe w sandbox.przelewy24.pl — bez prawdziwych pieniędzy."
+            text="Transakcje testowe w sandbox.przelewy24.pl, bez prawdziwych pieniędzy."
             defaultChecked={existing?.sandbox ?? true}
           />
           <SwitchRow

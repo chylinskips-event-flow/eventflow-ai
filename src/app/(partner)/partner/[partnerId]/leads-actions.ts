@@ -15,7 +15,7 @@ import type { PartnerActionState } from "./actions";
 // #10 Faza B — akcje partnera: pytania przy stoisku (do akceptacji organizatora) i leady.
 // Autoryzacja jak w Fazie A (getPartnerContext) + flaga PARTNER_LEADS_ENABLED.
 
-const NO_ACCESS = "Brak dostępu — zaloguj się ponownie albo poproś organizatora o zaproszenie.";
+const NO_ACCESS = "Brak dostępu. Zaloguj się ponownie albo poproś organizatora o zaproszenie.";
 const DISABLED = "Ta funkcja jest niedostępna.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -99,7 +99,7 @@ export async function resubmitPartnerQuestion(
   const existing = await getPartnerQuestions(partnerId);
   const current = existing.find((q) => q.id === questionId);
   if (!current || current.status !== "rejected") {
-    return { status: "error", message: "Poprawiać można tylko odrzucone pytanie — odśwież stronę." };
+    return { status: "error", message: "Poprawiać można tylko odrzucone pytanie. Odśwież stronę." };
   }
   if (existing.filter((q) => q.status !== "rejected").length >= MAX_QUESTIONS_PER_PARTNER) {
     return { status: "error", message: `Masz już ${MAX_QUESTIONS_PER_PARTNER} aktywne pytania. Usuń jedno, aby wysłać to ponownie.` };
@@ -121,7 +121,7 @@ export async function resubmitPartnerQuestion(
     .eq("status", "rejected")
     .select("id");
   if (error) return { status: "error", message: "Nie udało się zapisać pytania." };
-  if (!data?.length) return { status: "error", message: "Pytanie zmieniło się w międzyczasie — odśwież stronę." };
+  if (!data?.length) return { status: "error", message: "Pytanie zmieniło się w międzyczasie. Odśwież stronę." };
 
   await logLeadAudit({
     eventId: ctx.event.id,

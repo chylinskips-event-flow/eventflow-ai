@@ -39,7 +39,7 @@ export function ApiWorkbench({
             Wypróbuj
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Prawdziwe zapytanie do API bez terminala — tylko odczyt, nic nie zmienia w danych.
+            Prawdziwe zapytanie do API bez terminala. Tylko odczyt, nic nie zmienia w danych.
           </p>
         </div>
         <ApiTryIt apiKey={key} onKeyChange={setKey} events={events} baseUrl={baseUrl} />

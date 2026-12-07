@@ -98,7 +98,7 @@ export function BadgeBgUpload({
                 <AlertDialogTitle>Usunąć tło identyfikatora?</AlertDialogTitle>
                 <AlertDialogDescription>
                   Identyfikatory wrócą do nagłówka w kolorze akcentu z nazwą wydarzenia. Plik tła zostanie
-                  usunięty — żeby wrócić do niego, trzeba będzie wgrać go ponownie.
+                  usunięty. Żeby do niego wrócić, trzeba będzie wgrać go ponownie.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {removeState.status === "error" && <p className="text-sm text-destructive">{removeState.message}</p>}

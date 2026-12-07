@@ -134,7 +134,7 @@ export function EventAddressField({
             <XCircle className="size-3.5 shrink-0" /> Ten adres jest zajęty
             {current.suggestion && (
               <>
-                {" "}— spróbuj:{" "}
+                {". "}Spróbuj:{" "}
                 <button
                   type="button"
                   onClick={() => onChange(current.suggestion as string)}

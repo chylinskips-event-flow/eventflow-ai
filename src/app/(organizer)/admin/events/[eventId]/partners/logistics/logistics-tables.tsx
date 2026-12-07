@@ -145,11 +145,11 @@ export function BoothList({ booths, timezone }: { booths: BoothListRow[]; timezo
                         <span className="min-w-12 rounded-md bg-muted px-1.5 py-0.5 text-center text-xs text-muted-foreground">inne</span>
                         <span>
                           {i.label}
-                          {i.note && <span className="text-muted-foreground"> — {i.note}</span>}
+                          {i.note && <span className="text-muted-foreground">: {i.note}</span>}
                         </span>
                       </>
                     )}
-                    {i.catalog_item_id && i.note && <span className="text-muted-foreground">— {i.note}</span>}
+                    {i.catalog_item_id && i.note && <span className="text-muted-foreground">({i.note})</span>}
                   </li>
                 ))}
               </ul>

@@ -64,7 +64,7 @@ test("nowa osoba: strona główna → cennik → konto → organizacja → panel
   await page.getByRole("button", { name: "Utwórz organizację" }).click();
 
   await expect(page).toHaveURL(/\/admin\?pakiet=pro$/);
-  await expect(page.getByText("Konto gotowe — pakiet Pro jest aktywny")).toBeVisible();
+  await expect(page.getByText("Konto gotowe, pakiet Pro jest aktywny")).toBeVisible();
   await expect(page.getByRole("link", { name: "Utwórz wydarzenie" })).toBeVisible();
 
   const { data: org } = await admin().from("organizations").select("id").eq("name", "E2E21 Nowy Klient").single();
@@ -85,7 +85,7 @@ test.describe("panel organizatora", () => {
 
   test("wybór pakietu Free blokuje Business Mixera, powrót przywraca pełny dostęp", async ({ page }) => {
     const eventId = state().events.open.id;
-    const mixerLock = page.getByText("Business Mixer — dostępne w pakiecie Business i wyższych.");
+    const mixerLock = page.getByText("Business Mixer: dostępne w pakiecie Business i wyższych.");
 
     await page.goto("/admin/billing");
     await expect(page.getByRole("heading", { level: 1, name: "Pakiety" })).toBeVisible();
@@ -94,7 +94,7 @@ test.describe("panel organizatora", () => {
 
     await page.getByRole("button", { name: "Wybierz Free" }).click();
     await expect(page).toHaveURL(/selected=free/);
-    await expect(page.getByText("Pakiet Free jest aktywny — funkcje i limity działają od teraz.")).toBeVisible();
+    await expect(page.getByText("Pakiet Free jest aktywny. Funkcje i limity działają od teraz.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Wybierz Free" })).toHaveCount(0);
     await expect.poll(selectedPlan).toBe("free");
 

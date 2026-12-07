@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const state = await getQaProjectorState(token);
   const hidden = state ? await hidesPlatformBranding(state.organizationId) : false;
   return {
-    title: pageTitle(state ? `${state.sessionTitle} — Q&A` : "Q&A", hidden),
+    title: pageTitle(state ? `${state.sessionTitle} · Q&A` : "Q&A", hidden),
     robots: { index: false, follow: false },
   };
 }

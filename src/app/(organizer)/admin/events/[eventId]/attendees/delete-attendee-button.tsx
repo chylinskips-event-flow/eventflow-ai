@@ -61,7 +61,7 @@ export function DeleteAttendeeButton({
           <AlertDialogHeader>
             <AlertDialogTitle>Usunąć dane uczestnika?</AlertDialogTitle>
             <AlertDialogDescription>
-              Trwale usuniesz dane uczestnika {attendeeName} — profil, zdjęcie
+              Trwale usuniesz dane uczestnika {attendeeName}: profil, zdjęcie
               oraz wszystkie powiązane rekordy. Tej operacji nie można cofnąć.
             </AlertDialogDescription>
           </AlertDialogHeader>

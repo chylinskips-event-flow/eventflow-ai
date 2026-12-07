@@ -22,7 +22,7 @@ import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
 
 export type PartnerActionState = { status: "idle" | "success" | "error"; message?: string };
 
-const NO_ACCESS = "Brak dostępu — zaloguj się ponownie albo poproś organizatora o zaproszenie.";
+const NO_ACCESS = "Brak dostępu. Zaloguj się ponownie albo poproś organizatora o zaproszenie.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function revalidate(partnerId: string, eventId: string) {
@@ -182,7 +182,7 @@ export async function uploadPartnerMaterial(
   }
 
   revalidate(partnerId, ctx.event.id);
-  return { status: "success", message: "Materiał dodany — pojawi się po akceptacji organizatora." };
+  return { status: "success", message: "Materiał dodany. Pojawi się po akceptacji organizatora." };
 }
 
 export async function deletePartnerMaterial(partnerId: string, materialId: string): Promise<PartnerActionState> {

@@ -9,9 +9,9 @@ import { normalizeEmail } from "@/lib/access-link-core";
 // Odrzucony uczestnik może zarejestrować się ponownie, jak dotąd.
 
 export const DUPLICATE_REGISTRATION_MESSAGE =
-  "Ten adres jest już zarejestrowany na to wydarzenie. Wysłaliśmy link do Twojego panelu — sprawdź skrzynkę (także spam).";
+  "Ten adres jest już zarejestrowany na to wydarzenie. Wysłaliśmy link do Twojego panelu. Sprawdź skrzynkę (także spam).";
 export const DUPLICATE_REGISTRATION_ERROR_MESSAGE =
-  "Ten adres jest już zarejestrowany na to wydarzenie. Nie udało się teraz wysłać linku — spróbuj „Wejdź ponownie” za chwilę.";
+  "Ten adres jest już zarejestrowany na to wydarzenie. Nie udało się teraz wysłać linku. Spróbuj „Wejdź ponownie” za chwilę.";
 export const DUPLICATE_PENDING_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie, a zgłoszenie czeka na zatwierdzenie przez organizatora. Link do panelu wyślemy e-mailem po zatwierdzeniu.";
 

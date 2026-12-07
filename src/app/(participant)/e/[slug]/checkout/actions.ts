@@ -536,7 +536,7 @@ export async function startPaidCheckout(
   const p24Result = await registerTransaction(cfg, {
     sessionId,
     amount: totalAmount,
-    description: `${event.name} — ${tt.name}`,
+    description: `${event.name}: ${tt.name}`,
     email: trimmedEmail,
     urlReturn: `${returnBase}/checkout/return?sessionId=${encodeURIComponent(sessionId)}`,
     urlStatus: `${appUrl}/api/p24/webhook`,

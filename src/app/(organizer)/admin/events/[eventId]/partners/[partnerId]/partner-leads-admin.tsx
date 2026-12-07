@@ -77,7 +77,7 @@ export function PartnerLeadsAdmin({
                   <span className="text-muted-foreground">{AUDIT_ACTOR_LABELS[a.actor_type] ?? a.actor_type}:</span>{" "}
                   {AUDIT_ACTION_LABELS[a.action] ?? a.action}
                   {typeof a.metadata.count === "number" && ` (${a.metadata.count})`}
-                  {typeof a.metadata.prompt === "string" && <span className="text-muted-foreground"> — „{a.metadata.prompt}”</span>}
+                  {typeof a.metadata.prompt === "string" && <span className="text-muted-foreground">: „{a.metadata.prompt}”</span>}
                 </span>
                 <time className="text-xs text-muted-foreground tabular-nums">{formatDateTime(a.created_at, timezone)}</time>
               </li>

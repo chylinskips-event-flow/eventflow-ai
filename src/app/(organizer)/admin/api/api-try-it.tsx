@@ -89,7 +89,7 @@ export function ApiTryIt({
               {showKey ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">Klucz zostaje tylko w tej karcie przeglądarki — nie zapisujemy go.</p>
+          <p className="text-xs text-muted-foreground">Klucz zostaje tylko w tej karcie przeglądarki. Nie zapisujemy go.</p>
         </div>
 
         <div className="flex flex-col gap-2">
@@ -159,7 +159,7 @@ export function ApiTryIt({
         <Play className="size-4" aria-hidden="true" />
         {pending ? "Wysyłanie…" : "Wyślij zapytanie"}
       </Button>
-      {!apiKey.trim() && <p className="-mt-2 text-xs text-muted-foreground">Wklej klucz albo utwórz nowy powyżej — pole wypełni się samo.</p>}
+      {!apiKey.trim() && <p className="-mt-2 text-xs text-muted-foreground">Wklej klucz albo utwórz nowy powyżej, a pole wypełni się samo.</p>}
 
       {result && (
         <div className="flex flex-col gap-2" aria-live="polite">

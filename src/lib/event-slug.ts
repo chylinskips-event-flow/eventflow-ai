@@ -69,5 +69,5 @@ export async function checkEventSlug(slug: string, excludeEventId: string | null
 
 /** Komunikat dla zajętego adresu (z propozycją, jeśli jest). */
 export function takenSlugMessage(suggestion: string | null): string {
-  return suggestion ? `Ten adres jest zajęty — spróbuj: ${suggestion}` : "Ten adres jest zajęty — wybierz inny.";
+  return suggestion ? `Ten adres jest zajęty. Spróbuj: ${suggestion}` : "Ten adres jest zajęty. Wybierz inny.";
 }

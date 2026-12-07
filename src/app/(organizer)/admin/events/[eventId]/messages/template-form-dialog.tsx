@@ -83,7 +83,7 @@ export function TemplateFormDialog(props: TemplateFormDialogProps) {
       </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edytuj szablon – {label}</DialogTitle>
+          <DialogTitle>Edytuj szablon: {label}</DialogTitle>
         </DialogHeader>
         <TemplateFormContent
           key={epoch}
@@ -279,7 +279,7 @@ function TemplateFormContent({
           {/* Variable chips */}
           <div className="flex flex-col gap-1.5">
             <p className="text-xs text-muted-foreground">
-              Zmienne – kliknij aby wstawić w aktywne pole:
+              Zmienne (kliknij, aby wstawić w aktywne pole):
             </p>
             <div className="flex flex-wrap gap-1.5">
               {VARIABLES.map((v) => (

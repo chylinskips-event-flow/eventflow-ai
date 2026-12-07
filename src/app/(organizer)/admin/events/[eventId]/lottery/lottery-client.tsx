@@ -168,7 +168,7 @@ export function LotteryClient({
         </span>
         {poolSize === 0 ? (
           <p className="max-w-sm text-sm text-muted-foreground">
-            Pula losowania jest pusta — wszyscy kwalifikujący się uczestnicy
+            Pula losowania jest pusta. Wszyscy kwalifikujący się uczestnicy
             zostali wykluczeni lub nikt nie ma wystarczającej liczby punktów.
           </p>
         ) : (

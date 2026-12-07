@@ -209,7 +209,7 @@ export function CheckoutForm({
                 ? "Przetwarzanie..."
                 : isFree
                 ? "Zarejestruj się bezpłatnie"
-                : `Przejdź do płatności — ${formatPrice(ticket.price)}`}
+                : `Przejdź do płatności (${formatPrice(ticket.price)})`}
             </Button>
 
             {!isFree && (

@@ -41,8 +41,8 @@ export function SiteFooter() {
             <Logo variant="adaptive" />
           </Link>
           <p className="max-w-xs text-sm text-muted-foreground">
-            Platforma do organizacji konferencji, szkoleń i meetupów: rejestracja, bilety, agenda, partnerzy i networking
-            w jednym miejscu.
+            Platforma do organizacji konferencji, szkoleń i meetupów: rejestracja, bilety, agenda, partnerzy
+            i networking.
           </p>
         </div>
         {COLUMNS.map((col) => (

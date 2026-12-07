@@ -111,7 +111,7 @@ export function EventChecklist({ eventId, checklist }: { eventId: string; checkl
                   <p className="text-sm font-medium">
                     {s.title}
                     {s.optional && <span className="font-normal text-muted-foreground"> (opcjonalnie)</span>}
-                    <span className="sr-only">{s.done ? " — zrobione" : " — do zrobienia"}</span>
+                    <span className="sr-only">{s.done ? ", zrobione" : ", do zrobienia"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">{s.description}</p>
                 </div>

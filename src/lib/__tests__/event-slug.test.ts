@@ -77,8 +77,8 @@ describe("adres strony wydarzenia", () => {
   });
 
   it("komunikat dla zajętego adresu", async () => {
-    expect(takenSlugMessage("targi-3")).toBe("Ten adres jest zajęty — spróbuj: targi-3");
-    expect(takenSlugMessage(null)).toBe("Ten adres jest zajęty — wybierz inny.");
+    expect(takenSlugMessage("targi-3")).toBe("Ten adres jest zajęty. Spróbuj: targi-3");
+    expect(takenSlugMessage(null)).toBe("Ten adres jest zajęty. Wybierz inny.");
     expect(await suggestEventSlug("abc")).toBe("abc-2");
   });
 });

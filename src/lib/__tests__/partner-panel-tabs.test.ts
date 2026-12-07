@@ -101,7 +101,7 @@ describe("„Co dalej?”", () => {
       }),
     );
     expect(tasks.map((t) => [t.tab, t.title])).toEqual([
-      ["stoisko", "Zgłoś zapotrzebowanie na stoisko — do 10 lis 2026, 23:59"],
+      ["stoisko", "Zgłoś zapotrzebowanie na stoisko do 10 lis 2026, 23:59"],
       ["wizytowka", "Dodaj logo"],
     ]);
   });

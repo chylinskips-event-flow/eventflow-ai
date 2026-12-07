@@ -117,7 +117,7 @@ export default async function ProfilePage({
             className="rounded-lg border bg-background p-2"
           />
           <p className="max-w-xs text-sm text-muted-foreground">
-            Pokaż ten kod osobie, którą poznasz — po zeskanowaniu nawiążecie
+            Pokaż ten kod osobie, którą poznasz. Po zeskanowaniu nawiążecie
             kontakt.
           </p>
         </CardContent>

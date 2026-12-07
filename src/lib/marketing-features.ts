@@ -81,7 +81,7 @@ export const BENEFITS: Record<Audience, Benefit[]> = {
     { phase: "w-trakcie", text: "Grywalizacja: zadania, punkty i ranking", module: "grywalizacja", feature: "gamification" },
     { phase: "po", text: "Raport: frekwencja, sprzedaż, oceny sesji, networking", module: "raport", home: true },
     { phase: "po", text: "Eksport uczestników z obecnością i rozliczenia do CSV", module: "raport" },
-    { phase: "po", text: "Zdjęcia od fotografa w jednym miejscu", module: "zdjecia" },
+    { phase: "po", text: "Galeria zdjęć od fotografa", module: "zdjecia" },
   ],
   uczestnik: [
     { phase: "przed", text: "Zapis przez link, bez zakładania konta i aplikacji", module: "rejestracja" },
@@ -337,7 +337,7 @@ export const MODULES: MarketingModule[] = [
     points: [
       { text: "Zaproszenie mailem, logowanie bez hasła" },
       { text: "Wizytówka, oferta i materiały do pobrania, publikowane po akceptacji organizatora" },
-      { text: "Zapotrzebowanie na stoisko i godziny montażu w jednym miejscu" },
+      { text: "Zapotrzebowanie na stoisko i wybór godzin montażu" },
     ],
     feature: "partner_portal",
     image: { src: "/funkcje/partner.webp", alt: "Panel partnera z wizytówką firmy", kind: "desktop" },

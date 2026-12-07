@@ -86,7 +86,7 @@ export function ShareEventDialog({ url, eventName, slug, disabled, compactOnMobi
           <DialogHeader>
             <DialogTitle>Udostępnij wydarzenie</DialogTitle>
             <DialogDescription>
-              Wyślij link lub wydrukuj kod QR — uczestnicy zarejestrują się w 30 s.
+              Wyślij link lub wydrukuj kod QR. Uczestnicy zarejestrują się w 30 s.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-5">

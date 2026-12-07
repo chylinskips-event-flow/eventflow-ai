@@ -94,7 +94,7 @@ export async function createAlert(
   if (error) return { status: "error", message: "Nie udało się dodać komunikatu." };
 
   revalidate(eventId);
-  return { status: "success", message: "Komunikat dodany — prowadzący zobaczą go w panelu." };
+  return { status: "success", message: "Komunikat dodany. Prowadzący zobaczą go w panelu." };
 }
 
 export async function deleteAlert(eventId: string, alertId: string): Promise<ModeratorAdminState> {

@@ -195,7 +195,7 @@ export default async function ApiPage() {
   -d '{"email":"anna@firma.pl","first_name":"Anna","last_name":"Nowak","company":"Firma","send_ticket":true}'`}</code>
             </pre>
             <p className="text-xs text-muted-foreground">
-              Odpowiedź 201 z uczestnikiem (status „approved”). Gdy ten e-mail jest już zapisany — 200 i{" "}
+              Odpowiedź 201 z uczestnikiem (status „approved”). Gdy ten e-mail jest już zapisany: 200 i{" "}
               <code className="font-mono">created: false</code>. Uczestnik z API nie pojawia się w networkingu, dopóki sam nie
               uzupełni profilu.
             </p>
@@ -203,9 +203,9 @@ export default async function ApiPage() {
           <div className="flex flex-col gap-1 text-sm">
             <h3 className="font-medium">Błędy i limity</h3>
             <p className="text-muted-foreground">
-              Błąd to <code className="font-mono text-xs">{`{"error":{"code","message"}}`}</code>: 401 — zły klucz, 403 — brak
-              uprawnienia lub pakietu, 404 — brak wydarzenia, 400 — błędne dane, 422 — limit uczestników z pakietu, 429 — ponad 120
-              zapytań na minutę na klucz.
+              Błąd to <code className="font-mono text-xs">{`{"error":{"code","message"}}`}</code>. Kody: 401 (zły klucz), 403 (brak
+              uprawnienia lub pakietu), 404 (brak wydarzenia), 400 (błędne dane), 422 (limit uczestników z pakietu), 429 (ponad 120
+              zapytań na minutę na klucz).
             </p>
           </div>
         </section>

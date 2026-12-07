@@ -244,7 +244,7 @@ function AlertItem({ token, alert }: { token: string; alert: AlertView }) {
       <Bell className={cn("hidden size-5 shrink-0 sm:block", alert.is_important ? "text-amber-600" : "text-muted-foreground")} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {alert.is_important ? "Ważne — do ogłoszenia" : "Do ogłoszenia"}
+          {alert.is_important ? "Ważne: do ogłoszenia" : "Do ogłoszenia"}
           {alert.room ? ` · ${alert.room}` : ""}
         </p>
         <p className="whitespace-pre-line break-words text-base">{alert.content}</p>
@@ -635,7 +635,7 @@ function AgendaTab({
               </div>
               {s.speakers.length > 0 && (
                 <div className="pl-[6.75rem] text-sm text-muted-foreground">
-                  {s.speakers.map((sp) => `${sp.name}${sp.company ? ` (${sp.company})` : ""}${sp.role === "moderator" ? " — moderator" : ""}`).join(", ")}
+                  {s.speakers.map((sp) => { const extra = [sp.company, sp.role === "moderator" ? "moderator" : null].filter(Boolean).join(", "); return extra ? `${sp.name} (${extra})` : sp.name; }).join(", ")}
                 </div>
               )}
             </button>

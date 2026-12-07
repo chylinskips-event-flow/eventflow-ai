@@ -102,7 +102,7 @@ function PollsSection({
         <EmptyList
           icon={BarChart3}
           title="Brak ankiet."
-          text="Przygotuj ankietę wcześniej i otwórz ją w trakcie sesji — wyniki widać na żywo."
+          text="Przygotuj ankietę wcześniej i otwórz ją w trakcie sesji. Wyniki widać na żywo."
         />
       ) : (
         <ul className="flex flex-col gap-3">

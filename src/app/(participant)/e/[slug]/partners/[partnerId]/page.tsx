@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const loaded = await loadPartner(slug, partnerId);
   if (!loaded) return {};
   if (isDraftEvent(loaded.event)) return NEUTRAL_EVENT_METADATA;
-  return { title: `${loaded.partner.name} — ${loaded.event.name}` };
+  return { title: `${loaded.partner.name} · ${loaded.event.name}` };
 }
 
 function hostOf(url: string) {

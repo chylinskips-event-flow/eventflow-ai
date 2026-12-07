@@ -55,7 +55,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
       <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
         <Info className="mt-px size-3.5 shrink-0" />
         <span>
-          Dodatkowy adres (subdomena) nie jest aktywny – strona działa pod {apexLink}, a linki i
+          Dodatkowy adres (subdomena) nie jest aktywny. Strona działa pod {apexLink}, a linki i
           kody QR prowadzą na ten adres.
         </span>
       </p>
@@ -119,7 +119,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
         <p className="text-xs text-muted-foreground">
           {state === "activating"
             ? "Subdomena jeszcze nie działa. "
-            : "Subdomena nie jest aktywna — to tylko dodatkowy adres. "}
+            : "Subdomena nie jest aktywna (to tylko dodatkowy adres). "}
           Strona wydarzenia działa pod {apexLink}, a linki i kody QR prowadzą na ten adres.
         </p>
       )}

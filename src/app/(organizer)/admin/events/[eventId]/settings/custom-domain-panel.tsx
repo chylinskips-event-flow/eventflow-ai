@@ -129,7 +129,7 @@ export function CustomDomainPanel({
     <div className="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
       <p className="text-sm text-muted-foreground">
         Strona wydarzenia pod adresem Twojej firmy, np. <span className="font-mono text-foreground">konferencja.twojafirma.pl</span>.
-        Adres w eventro.pl działa dalej — linki w mailach i kody QR prowadzą na niego, więc nic się nie zepsuje.
+        Adres w eventro.pl działa dalej. Linki w mailach i kody QR prowadzą na niego, więc nic się nie zepsuje.
       </p>
 
       {unavailableMessage && !view && (
@@ -159,7 +159,7 @@ export function CustomDomainPanel({
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Najprościej użyć subdomeny (np. <span className="font-mono">konferencja.</span>…) — wtedy wystarczy jeden rekord CNAME.
+            Najprościej użyć subdomeny (np. <span className="font-mono">konferencja.</span>…). Wtedy wystarczy jeden rekord CNAME.
           </p>
           {state.status === "error" && (
             <p role="alert" className="text-sm text-destructive">
@@ -210,14 +210,14 @@ export function CustomDomainPanel({
               />
               {view.ownership && (
                 <p className="text-xs text-muted-foreground">
-                  Rekord TXT potwierdza, że domena należy do Ciebie — bez niego strona nie ruszy pod tym adresem. Po
+                  Rekord TXT potwierdza, że domena należy do Ciebie. Bez niego strona nie ruszy pod tym adresem. Po
                   potwierdzeniu możesz go usunąć.
                 </p>
               )}
               {view.verification.length > 0 && (
                 <>
                   <p className="text-sm">
-                    Domena jest używana gdzie indziej — potwierdź, że należy do Ciebie, dodając także rekord TXT:
+                    Domena jest używana gdzie indziej. Potwierdź, że należy do Ciebie, dodając także rekord TXT:
                   </p>
                   <RecordsTable records={view.verification} caption="Rekord TXT potwierdzenia własności" />
                 </>

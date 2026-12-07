@@ -83,7 +83,7 @@ export async function saveLogisticsSettings(
     status: "success",
     message:
       flagged > 0
-        ? `Ustawienia zapisane. ${flagged} ${pluralizePl(flagged, ["wniosek ma", "wnioski mają", "wniosków ma"])} godziny poza nowymi oknami — oznaczone „do poprawy”, partnerzy dostali e-mail.`
+        ? `Ustawienia zapisane. ${flagged} ${pluralizePl(flagged, ["wniosek ma", "wnioski mają", "wniosków ma"])} godziny poza nowymi oknami. Oznaczyliśmy je „do poprawy”, a partnerzy dostali e-mail.`
         : "Ustawienia zapisane.",
   };
 }
@@ -207,7 +207,7 @@ export async function deleteCatalogItem(eventId: string, itemId: string): Promis
   return {
     status: "success",
     message: used
-      ? "Pozycja jest w złożonych wnioskach — wyłączyliśmy ją zamiast usuwać (zamówienia zostają)."
+      ? "Pozycja jest w złożonych wnioskach, więc wyłączyliśmy ją zamiast usuwać (zamówienia zostają)."
       : "Pozycja usunięta.",
   };
 }

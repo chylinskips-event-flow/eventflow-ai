@@ -51,9 +51,9 @@ const STATUS_LABELS: Record<string, string> = {
 const ERROR_MESSAGES: Record<string, string> = {
   disabled: "Płatności za platformę są wyłączone.",
   invalid_plan: "Nieprawidłowy pakiet.",
-  has_subscription: "Masz już aktywną subskrypcję — zmień plan przez „Zarządzaj subskrypcją”.",
+  has_subscription: "Masz już aktywną subskrypcję. Plan zmienisz przez „Zarządzaj subskrypcją”.",
   price_missing: "Ten plan nie ma jeszcze skonfigurowanej ceny w Stripe.",
-  no_customer: "Nie masz jeszcze konta rozliczeniowego — najpierw wybierz plan.",
+  no_customer: "Nie masz jeszcze konta rozliczeniowego. Najpierw wybierz plan.",
   stripe: "Nie udało się połączyć ze Stripe. Spróbuj ponownie za chwilę.",
   selection_disabled: "Bezpłatny wybór pakietu jest dostępny tylko w okresie testów.",
   selection_failed: "Nie udało się zapisać wyboru pakietu. Spróbuj ponownie.",
@@ -107,12 +107,12 @@ function limitWarnings(plan: PublicPlan, usage: Usage): string[] {
   const maxAttendees = plan.limits?.max_attendees_per_event;
   if (maxEvents != null && usage.activeEvents >= maxEvents) {
     out.push(
-      `Masz ${usage.activeEvents} ${pluralizePl(usage.activeEvents, ["aktywne wydarzenie", "aktywne wydarzenia", "aktywnych wydarzeń"])} — w tym pakiecie nie utworzysz kolejnego.`,
+      `Masz ${usage.activeEvents} ${pluralizePl(usage.activeEvents, ["aktywne wydarzenie", "aktywne wydarzenia", "aktywnych wydarzeń"])}, więc w tym pakiecie nie utworzysz kolejnego.`,
     );
   }
   if (maxAttendees != null && usage.biggestEvent && usage.biggestEvent.attendees >= maxAttendees) {
     out.push(
-      `„${usage.biggestEvent.name}” ma ${usage.biggestEvent.attendees} uczestników — nowe rejestracje zostaną zamknięte.`,
+      `„${usage.biggestEvent.name}” ma ${usage.biggestEvent.attendees} uczestników, więc nowe rejestracje zostaną zamknięte.`,
     );
   }
   return out;
@@ -233,24 +233,24 @@ export default async function BillingPage({
         {selectedName && (
           <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
             <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Pakiet {selectedName} jest aktywny — funkcje i limity działają od teraz.
+            Pakiet {selectedName} jest aktywny. Funkcje i limity działają od teraz.
           </p>
         )}
         {selected === "pilot" && (
           <p role="status" className="flex items-start gap-2 rounded-xl border bg-card p-3 text-sm">
             <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            Przywrócono pełny dostęp pilotażu — wszystkie funkcje bez limitów.
+            Przywrócono pełny dostęp pilotażu: wszystkie funkcje bez limitów.
           </p>
         )}
         {awaitingWebhook && (
           <p role="status" className="rounded-xl border bg-card p-3 text-sm">
-            Płatność przyjęta przez Stripe — aktywujemy plan po potwierdzeniu (zwykle kilka sekund).
+            Stripe przyjął płatność. Aktywujemy plan po potwierdzeniu (zwykle kilka sekund).
             Odśwież stronę za chwilę.
           </p>
         )}
         {checkout === "cancel" && (
           <p role="status" className="rounded-xl border bg-card p-3 text-sm">
-            Płatność anulowana — plan bez zmian.
+            Płatność anulowana, plan bez zmian.
           </p>
         )}
 
@@ -258,7 +258,7 @@ export default async function BillingPage({
           <div className="flex items-start gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm">
             <FlaskConical className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="flex flex-col gap-1">
-              <p className="font-semibold">Okres testów — wybór pakietu jest bezpłatny</p>
+              <p className="font-semibold">Okres testów: wybór pakietu jest bezpłatny</p>
               <p className="text-muted-foreground">
                 Wybrany pakiet działa od razu: funkcje i limity są takie jak w opisie poniżej, bez opłat i bez
                 prowizji od biletów. Pakiet możesz zmienić w każdej chwili albo wrócić do pełnego dostępu.
@@ -297,13 +297,13 @@ export default async function BillingPage({
             <p className="text-sm text-muted-foreground">
               {testMode
                 ? selection
-                  ? "Pakiet wybrany na czas testów — działa jak docelowy, ale bez opłat."
+                  ? "Pakiet wybrany na czas testów. Działa jak docelowy, ale bez opłat."
                   : "Wszystkie funkcje bez opłat i bez limitów. Wybierz pakiet poniżej, żeby sprawdzić, jak działa."
                 : entitlements.source === "override"
                   ? "Plan przyznany indywidualnie."
                   : entitlements.source === "subscription"
                     ? "Plan z subskrypcji opłacanej przez Stripe."
-                    : "Brak subskrypcji — plan podstawowy."}
+                    : "Brak subskrypcji, plan podstawowy."}
             </p>
             {subscription && (
               <ul className="flex flex-col gap-1 text-sm">
@@ -319,7 +319,7 @@ export default async function BillingPage({
                 )}
                 {subscription.status === "past_due" && (
                   <li className="text-destructive">
-                    Ostatnia płatność nie powiodła się — zaktualizuj kartę w „Zarządzaj subskrypcją”.
+                    Ostatnia płatność nie powiodła się. Zaktualizuj kartę w „Zarządzaj subskrypcją”.
                   </li>
                 )}
               </ul>
@@ -377,7 +377,7 @@ export default async function BillingPage({
             <div className="flex items-start gap-3 rounded-xl bg-primary/5 p-4 text-sm">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
               <p>
-                W czasie pilotażu masz dostęp do wszystkich funkcji — biletów płatnych, identyfikatorów,
+                W czasie pilotażu masz dostęp do wszystkich funkcji: biletów płatnych, identyfikatorów,
                 grywalizacji, Business Mixera, panelu partnera i galerii.
               </p>
             </div>
@@ -403,18 +403,18 @@ export default async function BillingPage({
                 )}
               </h2>
               <p className="text-sm text-muted-foreground">
-                White-label: uczestnicy i partnerzy widzą tylko Twoją markę — tytuły stron wydarzenia bez „Eventro”,
+                White-label: uczestnicy i partnerzy widzą tylko Twoją markę: tytuły stron wydarzenia bez „Eventro”,
                 logo wydarzenia w panelu partnera i na stronie fotografa, maile z nazwą wydarzenia jako nadawcą i bez
                 stopki Eventro.
               </p>
               {branding === "hidden" && (
                 <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-                  Zapisano — oznaczenia Eventro są ukryte.
+                  Zapisano. Oznaczenia Eventro są ukryte.
                 </p>
               )}
               {branding === "shown" && (
                 <p role="status" className="text-sm font-medium text-muted-foreground">
-                  Zapisano — oznaczenia Eventro są widoczne.
+                  Zapisano. Oznaczenia Eventro są widoczne.
                 </p>
               )}
               {brandingHidden && !whiteLabelAllowed && (
@@ -508,7 +508,7 @@ export default async function BillingPage({
                           <input type="hidden" name="interval" value="monthly" />
                           <Button type="submit" className={`w-full ${planButtonClass(plan.key)}`}>
                             Wybierz {plan.name}
-                            {planPrices.monthly.info ? ` — ${formatStripePrice(planPrices.monthly.info)}` : ""}
+                            {planPrices.monthly.info ? ` (${formatStripePrice(planPrices.monthly.info)})` : ""}
                           </Button>
                         </form>
                       )}
@@ -518,7 +518,7 @@ export default async function BillingPage({
                           <input type="hidden" name="interval" value="yearly" />
                           <Button type="submit" variant="outline" className="w-full">
                             Rocznie
-                            {planPrices.yearly.info ? ` — ${formatStripePrice(planPrices.yearly.info)}` : ""}
+                            {planPrices.yearly.info ? ` (${formatStripePrice(planPrices.yearly.info)})` : ""}
                           </Button>
                         </form>
                       )}
@@ -527,7 +527,7 @@ export default async function BillingPage({
                   {!testMode && purchasable && hasLiveSubscription && !isCurrent && (
                     <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
                       <Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />
-                      Zmiana planu — przez „Zarządzaj subskrypcją”.
+                      Plan zmienisz przez „Zarządzaj subskrypcją”.
                     </p>
                   )}
                   </PlanCard>
@@ -593,7 +593,7 @@ function UsageRow({
         </div>
       )}
       <p className="line-clamp-2 text-xs text-muted-foreground">
-        {full ? "Limit wykorzystany — przejdź na wyższy pakiet, aby dodać więcej." : hint}
+        {full ? "Limit wykorzystany. Przejdź na wyższy pakiet, aby dodać więcej." : hint}
       </p>
     </div>
   );

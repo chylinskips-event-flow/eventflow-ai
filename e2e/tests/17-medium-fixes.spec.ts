@@ -405,7 +405,7 @@ test("stoisko przy wyłączonej grywalizacji: zwykła wizyta, bez punktów i bez
   await expect(second.page.getByText("+70 pkt")).toBeVisible();
   await db.from("events").update({ gamification_enabled: false }).eq("id", ev.id);
   await second.page.getByRole("button", { name: "Zarejestruj odwiedziny" }).click();
-  await expect(second.page.getByText("Stoisko zmieniło zadanie — odśwież stronę.")).toBeVisible();
+  await expect(second.page.getByText("Stoisko zmieniło zadanie. Odśwież stronę.")).toBeVisible();
   await second.ctx.close();
   const { data: me2 } = await db.from("attendees").select("points").eq("id", att2.id).single();
   expect(me2?.points).toBe(0);
@@ -526,7 +526,7 @@ test("panel partnera: plik i logo ponad 4 MB odrzucone z komunikatem po polsku",
   await p.locator("#m-title").fill("Katalog za duży");
   await p.locator("#m-file").setInputFiles({ name: "katalog.pdf", mimeType: "application/pdf", buffer: big });
   await p.getByRole("button", { name: "Dodaj materiał" }).click();
-  await expect(p.getByText("Plik jest za duży — maksymalny rozmiar to 4 MB.")).toBeVisible();
+  await expect(p.getByText("Plik jest za duży. Maksymalny rozmiar to 4 MB.")).toBeVisible();
 
   // Logo 4,5 MB w wizytówce.
   await p.goto(`/partner/${partner.id}?tab=wizytowka`);

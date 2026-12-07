@@ -31,7 +31,7 @@ export default async function PlatformOrganizationsPage() {
         description={
           billingEnabled
             ? "Efektywny plan: override → subskrypcja Stripe → Free. Wybory pakietów z okresu testów nie obowiązują."
-            : "Billing wyłączony: obowiązuje pakiet wybrany przez organizatora (bezpłatnie), a bez wyboru — pełny dostęp pilotażu. „Plan (billing)” to plan po włączeniu płatności."
+            : "Billing wyłączony: obowiązuje pakiet wybrany przez organizatora (bezpłatnie), a bez wyboru pełny dostęp pilotażu. „Plan (billing)” to plan po włączeniu płatności."
         }
       />
 

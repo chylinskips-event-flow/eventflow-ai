@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  UserCog,
   LayoutDashboard,
   Settings,
   Mic,
@@ -267,6 +268,13 @@ export function EventSidebar({
         >
           <ChevronLeft className="size-4 shrink-0" />
           Wszystkie wydarzenia
+        </Link>
+        <Link
+          href="/admin/konto"
+          className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-ev-sidebar-muted transition-colors hover:bg-ev-sidebar-hover hover:text-ev-sidebar-fg"
+        >
+          <UserCog className="size-4 shrink-0" aria-hidden="true" />
+          Konto i bezpieczeństwo
         </Link>
         <div className="mt-2 flex items-center gap-2.5 rounded-lg px-2.5 py-1.5">
           <span

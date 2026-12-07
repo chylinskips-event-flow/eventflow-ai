@@ -118,19 +118,19 @@ export function nextTasks(s: PanelState, limit = 2): NextTask[] {
       out.push({
         tab: "stoisko",
         title: "Popraw godziny montażu / demontażu",
-        description: "Organizator zmienił dostępne godziny — wybierz je ponownie.",
+        description: "Organizator zmienił dostępne godziny. Wybierz je ponownie.",
       });
     } else if (!b.hasRequest && !b.locked) {
       out.push({
         tab: "stoisko",
-        title: b.deadlineLabel ? `Zgłoś zapotrzebowanie na stoisko — do ${b.deadlineLabel}` : "Zgłoś zapotrzebowanie na stoisko",
+        title: b.deadlineLabel ? `Zgłoś zapotrzebowanie na stoisko do ${b.deadlineLabel}` : "Zgłoś zapotrzebowanie na stoisko",
         description: "Stoły, krzesła, prąd, internet, godziny montażu i rozładunek.",
       });
     }
   }
   const p = s.profile;
   if (p.draftStatus === "rejected") {
-    out.push({ tab: "wizytowka", title: "Popraw wizytówkę", description: "Organizator odrzucił ostatnie zmiany — zobacz uwagę." });
+    out.push({ tab: "wizytowka", title: "Popraw wizytówkę", description: "Organizator odrzucił ostatnie zmiany. Zobacz uwagę." });
   } else if (p.draftStatus !== "pending") {
     if (!p.hasLogo) out.push({ tab: "wizytowka", title: "Dodaj logo", description: "Logo pokaże się przy Twojej firmie na stronie wydarzenia." });
     if (!p.hasDescription) out.push({ tab: "wizytowka", title: "Dodaj opis firmy", description: "Kilka zdań o tym, czym się zajmujecie." });

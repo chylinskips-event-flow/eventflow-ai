@@ -45,7 +45,7 @@ export default async function ModeratorAdminPage({
         <>
           Panel dla prowadzących i moderatorów sal: agenda z prelegentami, Q&amp;A i ankiety,
           komunikaty do ogłoszenia, scenariusz oraz sponsorzy i partnerzy. Każdy prowadzący
-          dostaje własny link — bez zakładania konta.
+          dostaje własny link i nie musi zakładać konta.
         </>
       }
     >

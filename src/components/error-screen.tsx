@@ -49,7 +49,7 @@ export function ErrorScreen({
       note={error.digest ? <>Kod błędu: <code className="font-mono">{error.digest}</code></> : undefined}
     >
       <p>
-        Nie udało się wyświetlić tej strony. Spróbuj ponownie za chwilę — jeśli problem się powtarza,
+        Nie udało się wyświetlić tej strony. Spróbuj ponownie za chwilę. Jeśli problem się powtarza,
         przekaż nam kod błędu podany poniżej.
       </p>
     </StatusScreen>

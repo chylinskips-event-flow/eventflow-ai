@@ -111,7 +111,7 @@ describe("connectCustomDomain", () => {
     expect((await connectCustomDomain("e1", idle, form("konferencja.firma.pl"))).message).toContain("innego wydarzenia");
     state.taken = null;
     state.row = { event_id: "e1", domain: "a.firma.pl", created_at: "", verified_at: null, last_checked_at: null };
-    expect((await connectCustomDomain("e1", idle, form("konferencja.firma.pl"))).message).toContain("odłącz");
+    expect((await connectCustomDomain("e1", idle, form("konferencja.firma.pl"))).message).toContain("Odłącz");
     expect(addDomain).not.toHaveBeenCalled();
   });
 

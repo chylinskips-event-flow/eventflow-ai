@@ -46,7 +46,7 @@ export default async function PartnerHomePage() {
       >
         <p>
           Ten adres nie ma aktywnego dostępu do żadnego panelu partnera. Jeśli dostałeś(-aś)
-          zaproszenie, mogło wygasnąć albo zostać unieważnione — poproś organizatora o nowe.
+          zaproszenie, mogło wygasnąć albo zostać unieważnione. Poproś organizatora o nowe.
         </p>
       </StatusScreen>
     );

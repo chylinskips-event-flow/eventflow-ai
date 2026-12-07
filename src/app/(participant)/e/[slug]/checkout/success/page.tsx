@@ -46,7 +46,7 @@ export default async function CheckoutSuccessPage({
               <Mail className="size-4" aria-hidden="true" />
             </span>
             <p className="pt-1.5 text-muted-foreground">
-              Sprawdź skrzynkę e-mail — znajdziesz tam bilet z kodem QR.
+              Sprawdź skrzynkę e-mail. Znajdziesz tam bilet z kodem QR.
             </p>
           </li>
           <li className="flex items-start gap-3">

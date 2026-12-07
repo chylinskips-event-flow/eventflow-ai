@@ -43,12 +43,12 @@ export default async function EngagementPage({
     <PageShell
       icon={MessageCircleQuestion}
       title="Q&A i ankiety"
-      description="Pytania uczestników, ankiety na żywo i oceny — osobno dla każdej sesji agendy. Uczestnicy znajdą je po kliknięciu sesji w agendzie."
+      description="Pytania uczestników, ankiety na żywo i oceny, osobno dla każdej sesji agendy. Uczestnicy znajdą je po kliknięciu sesji w agendzie."
     >
       {sessions.length === 0 ? (
         <EmptyList
           icon={CalendarDays}
-          title="Dodaj sesje w zakładce Agenda — Q&A działa dla każdej z nich."
+          title="Dodaj sesje w zakładce Agenda. Q&A działa dla każdej z nich."
           text="Każda sesja dostaje własne pytania, ankiety i oceny oraz ekran rzutnika."
         >
           <Button asChild variant="outline" size="sm">

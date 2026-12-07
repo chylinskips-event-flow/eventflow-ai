@@ -350,7 +350,7 @@ export async function uploadGaleriaImage(
       .webp({ quality: 80 })
       .toBuffer();
   } catch {
-    return { ok: false, error: "Nie udało się odczytać obrazu. Plik może być uszkodzony — wybierz inny plik JPG, PNG lub WebP." };
+    return { ok: false, error: "Nie udało się odczytać obrazu. Plik może być uszkodzony. Wybierz inny plik JPG, PNG lub WebP." };
   }
 
   const path = `${eventId}/${sectionId}/${Date.now()}.webp`;

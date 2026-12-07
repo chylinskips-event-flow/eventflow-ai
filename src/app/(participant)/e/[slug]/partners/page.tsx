@@ -29,7 +29,7 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
         backgroundSrc={event.banner_url}
         headline="Partnerzy"
         headlineAccent="wydarzenia"
-        subtitle="Firmy, które współtworzą wydarzenie — sprawdź ich oferty i materiały."
+        subtitle="Firmy, które współtworzą wydarzenie. Sprawdź ich oferty i materiały."
         media={<SectionHeroMedia icon={Handshake} />}
         backHref={eventRoot}
       />

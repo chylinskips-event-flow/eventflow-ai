@@ -48,7 +48,7 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo, logo: Email
       emailText(`<strong>Co zrobić:</strong> ${action} i poinformuj kupującego.`, { margin: "0" }),
     ].join("\n      "),
   });
-  return { subject: `Płatność bez wolnego miejsca — ${info.eventName}`, html };
+  return { subject: `Płatność bez wolnego miejsca: ${info.eventName}`, html };
 }
 
 export async function sendOrderOverbookedEmail(to: string, info: OverbookedOrderInfo, eventId?: string | null) {

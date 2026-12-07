@@ -69,7 +69,7 @@ export function NewEventForm() {
         </Link>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Nowe wydarzenie</h1>
         <p className="text-sm text-muted-foreground">
-          Wystarczą nazwa, adres strony oraz początek i koniec — strefę czasową ustawiliśmy za Ciebie.
+          Wystarczą nazwa, adres strony oraz początek i koniec. Strefę czasową ustawiliśmy za Ciebie.
           Wydarzenie powstanie jako szkic, a opublikujesz je, kiedy będzie gotowe. Pola oznaczone{" "}
           <span className="text-destructive">*</span> są wymagane.
         </p>
@@ -152,7 +152,7 @@ export function NewEventForm() {
         <FormSection
           icon={SlidersHorizontal}
           title="Szczegóły"
-          description="Opcjonalne — możesz je uzupełnić lub zmienić później w ustawieniach."
+          description="Opcjonalne. Możesz je uzupełnić lub zmienić później w ustawieniach."
         >
           <div className="flex flex-col gap-2">
             <Label htmlFor="event_type">Typ wydarzenia (opcjonalnie)</Label>
@@ -185,7 +185,7 @@ export function NewEventForm() {
               placeholder={"Sala A\nSala B\nSala konferencyjna"}
             />
             <p className="text-xs text-muted-foreground">
-              Jedna nazwa sali w linii – przyda się przy planowaniu agendy.
+              Jedna nazwa sali w linii. Przyda się przy planowaniu agendy.
             </p>
           </div>
           <div className="flex flex-col gap-2">

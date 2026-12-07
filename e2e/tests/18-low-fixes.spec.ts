@@ -301,7 +301,7 @@ test.describe("zalogowany organizator", () => {
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText("Usuń typ biletu")).toBeVisible();
     await dialog.getByRole("button", { name: "Usuń", exact: true }).click();
-    await expect(page.getByText("Nie można usunąć typu biletu, który ma zamówienia — wyłącz sprzedaż.")).toBeVisible();
+    await expect(page.getByText("Nie można usunąć typu biletu, który ma zamówienia. Wyłącz sprzedaż.")).toBeVisible();
     const { data: still } = await db.from("ticket_types").select("id").eq("id", ticketId);
     expect(still).toHaveLength(1);
   });
@@ -326,7 +326,7 @@ test.describe("zalogowany organizator", () => {
     // Partner usuwa pytanie, gdy organizator ma otwartą stronę.
     await db.from("partner_questions").update({ status: "rejected", review_note: "Usunięte przez partnera." }).eq("id", q.id);
     await item.getByRole("button", { name: "Akceptuj" }).click();
-    await expect(page.getByText("Partner wycofał to pytanie — odśwież stronę.")).toBeVisible();
+    await expect(page.getByText("Partner wycofał to pytanie. Odśwież stronę.")).toBeVisible();
     const { data: after } = await db.from("partner_questions").select("status, review_note").eq("id", q.id).single();
     expect(after).toEqual({ status: "rejected", review_note: "Usunięte przez partnera." });
   });

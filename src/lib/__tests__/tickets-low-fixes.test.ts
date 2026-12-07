@@ -94,7 +94,7 @@ describe("usuwanie typu biletu", () => {
     const res = await actions.deleteTicketType("ev1", "tt1");
     expect(res).toEqual({
       ok: false,
-      message: "Nie można usunąć typu biletu, który ma zamówienia — wyłącz sprzedaż.",
+      message: "Nie można usunąć typu biletu, który ma zamówienia. Wyłącz sprzedaż.",
     });
     expect(db.calls.some((c) => c.table === "ticket_types" && c.op === "delete")).toBe(false);
   });
@@ -103,7 +103,7 @@ describe("usuwanie typu biletu", () => {
     db.results["ticket_types:delete"] = () => ({ data: null, error: { code: "23503", message: "fk" } });
     const res = await actions.deleteTicketType("ev1", "tt1");
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.message).toContain("wyłącz sprzedaż");
+    if (!res.ok) expect(res.message).toContain("Wyłącz sprzedaż");
   });
 
   it("typ bez zamówień: usunięty w obrębie wydarzenia", async () => {

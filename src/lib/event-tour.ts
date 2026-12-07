@@ -35,7 +35,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: "nav:/",
     title: "Pulpit",
-    text: "Najważniejsze liczby, sprawy do decyzji i checklista „Przygotuj wydarzenie” — zacznij od niej.",
+    text: "Najważniejsze liczby, sprawy do decyzji i checklista „Przygotuj wydarzenie”. Zacznij od niej.",
     mobileHint: MENU,
   },
   {
@@ -82,7 +82,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: "nav:/asystent",
     title: "Asystent AI",
-    text: "Gdy nie wiesz, jak coś zrobić, zapytaj asystenta — zna dane tego wydarzenia i napisze też opis, mail czy post.",
+    text: "Gdy nie wiesz, jak coś zrobić, zapytaj asystenta. Zna dane tego wydarzenia i napisze też opis, mail czy post.",
     mobileHint: MENU,
   },
 ];
@@ -114,7 +114,7 @@ const STRONA_STEPS: TourStep[] = [
   {
     selector: "#content-tab-opis",
     title: "Sekcje opisu",
-    text: "Baner i bloki tekstu części „O wydarzeniu” — dla kogo, co zyskasz, dlaczego warto.",
+    text: "Baner i bloki tekstu części „O wydarzeniu”: dla kogo, co zyskasz, dlaczego warto.",
   },
   {
     selector: "#content-tab-strona",
@@ -124,7 +124,7 @@ const STRONA_STEPS: TourStep[] = [
   {
     target: "top-actions",
     title: "Zobacz efekt",
-    text: "„Podgląd” otwiera stronę tak, jak zobaczą ją goście — także szkic przed publikacją.",
+    text: "„Podgląd” otwiera stronę tak, jak zobaczą ją goście, także szkic przed publikacją.",
   },
 ];
 
@@ -137,17 +137,17 @@ const RECEPCJA_STEPS: TourStep[] = [
   {
     target: "reception-search",
     title: "Szukaj po nazwisku",
-    text: "Gdy ktoś nie ma biletu przy sobie — znajdź go na liście i kliknij „Zamelduj”. Przy osobie wydrukujesz też identyfikator.",
+    text: "Gdy ktoś nie ma biletu przy sobie, znajdź go na liście i kliknij „Zamelduj”. Przy osobie wydrukujesz też identyfikator.",
   },
   {
     target: "reception-filter",
     title: "Kto już jest",
-    text: "Filtr: „Wszyscy”, „Obecni” albo „Jeszcze nie” — kto jeszcze nie dotarł.",
+    text: "Filtr: „Wszyscy”, „Obecni” albo „Jeszcze nie” (kto jeszcze nie dotarł).",
   },
   {
     target: "reception-link",
     title: "Link dla obsługi",
-    text: "Osobny link do recepcji dla wolontariuszy — bez dostępu do reszty panelu. Nowy link unieważnia stary.",
+    text: "Osobny link do recepcji dla wolontariuszy, bez dostępu do reszty panelu. Nowy link unieważnia stary.",
   },
 ];
 
