@@ -13,6 +13,7 @@ import { buildEventBasePath } from "@/lib/event-url";
 import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
 import { PageVisitBeacon } from "./page-visit-beacon";
+import { BrandPreviewBridge } from "./brand-preview-bridge";
 import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
 
@@ -52,7 +53,7 @@ export default async function ParticipantEventLayout({
 
   if (!attendee) {
     return (
-      <div style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>
+      <div data-event-theme style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>
         <div className="flex-1">
           <PendingContent scope={basePath} skeleton={<ParticipantPageSkeleton />}>
             {children}
@@ -60,6 +61,7 @@ export default async function ParticipantEventLayout({
         </div>
         <LegalFooter baseUrl={legalBaseUrl} />
         <PageVisitBeacon basePath={basePath} />
+        <BrandPreviewBridge />
       </div>
     );
   }

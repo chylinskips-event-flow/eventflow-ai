@@ -44,6 +44,7 @@ import { BadgesSettings } from "./badges/badges-settings";
 import { BadgePreview } from "./badges/badge-preview";
 import { BrandPagePreview } from "./brand-preview";
 import { LogoRemoveButton } from "./logo-remove-button";
+import { BrandLivePreview } from "./brand-live-preview";
 import { TIMEZONES } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -196,6 +197,17 @@ export function EventEditForm({
   const savedAccent = hasCustomEventColor(event.primary_color) ? event.primary_color! : BRAND_PRIMARY;
   // Kolor z pola (jeszcze niezapisany) — dla podglądu strony i identyfikatora obok.
   const [accent, setAccent] = useState(savedAccent.toLowerCase());
+  // Wybrany, jeszcze niewgrany plik logo — od razu w podglądach (miniatura, identyfikator, strona).
+  // Plik jest związany z zapisanym logo, przy którym go wybrano: po wgraniu albo usunięciu logo
+  // podgląd wraca do stanu z bazy.
+  const [logoPick, setLogoPick] = useState<{ url: string; savedLogo: string | null } | null>(null);
+  const logoPreviewUrl = logoPick && logoPick.savedLogo === (event.logo_url ?? null) ? logoPick.url : null;
+  useEffect(() => {
+    return () => {
+      if (logoPick) URL.revokeObjectURL(logoPick.url);
+    };
+  }, [logoPick]);
+  const previewLogoUrl = logoPreviewUrl ?? event.logo_url ?? null;
   const [prevSavedAccent, setPrevSavedAccent] = useState(savedAccent);
   if (prevSavedAccent !== savedAccent) {
     setPrevSavedAccent(savedAccent);
@@ -821,7 +833,7 @@ export function EventEditForm({
         <SettingsSection
           id="branding"
           title="Branding"
-          description="Logo i kolor akcentu. Podgląd obok pokazuje stronę wydarzenia i identyfikator przed zapisem."
+          description="Logo i kolor akcentu. Podgląd obok i pełna strona poniżej pokazują zmiany przed zapisem."
         >
           <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_13rem]">
             <div className="flex min-w-0 flex-col gap-4">
@@ -842,7 +854,18 @@ export function EventEditForm({
                   <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <div className="flex flex-col gap-2">
                       <Label htmlFor="logo">Plik logo</Label>
-                      <FileInput id="logo" name="logo" accept="image/jpeg,image/png,image/webp" />
+                      <FileInput
+                        id="logo"
+                        name="logo"
+                        accept="image/jpeg,image/png,image/webp"
+                        onFileChange={(file) =>
+                          setLogoPick(
+                            file && file.type.startsWith("image/")
+                              ? { url: URL.createObjectURL(file), savedLogo: event.logo_url ?? null }
+                              : null,
+                          )
+                        }
+                      />
                       <p className="text-xs text-muted-foreground">
                         Najlepiej PNG z przezroczystym tłem, w poziomie lub kwadrat. Widoczne w nagłówku strony i na identyfikatorach.
                       </p>
@@ -895,14 +918,14 @@ export function EventEditForm({
               <p className="self-start text-xs font-semibold uppercase tracking-wide text-muted-foreground">Podgląd</p>
               <BrandPagePreview
                 eventName={name || event.name}
-                logoUrl={event.logo_url ?? null}
+                logoUrl={previewLogoUrl}
                 color={accent}
                 when={formatDateTimeRange(event.starts_at, event.ends_at, event.timezone)}
                 location={event.location}
               />
               <BadgePreview
                 eventName={name || event.name}
-                logoUrl={event.logo_url ?? null}
+                logoUrl={previewLogoUrl}
                 primaryColor={normalizeEventColorInput(accent) ?? null}
                 badgeBgUrl={event.badge_bg_url ?? null}
                 className="w-44"
@@ -910,6 +933,7 @@ export function EventEditForm({
               />
             </div>
           </div>
+          <BrandLivePreview slug={event.slug} color={normalizeEventColorInput(accent) ?? null} logoUrl={previewLogoUrl} />
         </SettingsSection>
           ),
           domena: (
