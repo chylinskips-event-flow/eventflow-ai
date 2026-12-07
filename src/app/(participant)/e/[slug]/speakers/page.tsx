@@ -36,8 +36,8 @@ export default async function SpeakersPage({
         headline="Poznaj"
         headlineAccent="prelegentów"
         subtitle="Eksperci, którzy dzielą się wiedzą i doświadczeniem."
-        imageSrc="/hero/hero-prelegenci.webp"
-        imageAlt="Prelegentka przemawiająca z mikrofonem"
+        imageSrc="/hero/prelegenci-scena.webp"
+        imageAlt="Prelegent na scenie przed publicznością"
         backHref={eventRoot}
       />
 

@@ -89,8 +89,8 @@ export default async function AgendaPage({
         headline="Twój plan na"
         headlineAccent="wyjątkowy dzień"
         subtitle="Prelekcje, panele, warsztaty i networking. Sprawdź, co Cię czeka!"
-        imageSrc="/hero/hero-agenda.webp"
-        imageAlt="Uczestniczka przeglądająca agendę wydarzenia"
+        imageSrc="/hero/agenda-sala.webp"
+        imageAlt="Uczestniczka sprawdza agendę w telefonie podczas wystąpienia"
         backHref={eventRoot}
       />
 
