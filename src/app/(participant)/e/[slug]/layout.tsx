@@ -12,6 +12,7 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventBasePath } from "@/lib/event-url";
 import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
+import { PageVisitBeacon } from "./page-visit-beacon";
 import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
 
@@ -58,6 +59,7 @@ export default async function ParticipantEventLayout({
           </PendingContent>
         </div>
         <LegalFooter baseUrl={legalBaseUrl} />
+        <PageVisitBeacon basePath={basePath} />
       </div>
     );
   }
@@ -80,6 +82,7 @@ export default async function ParticipantEventLayout({
         hasGallery={hasGallery}
         basePath={basePath}
       />
+      <PageVisitBeacon basePath={basePath} />
     </div>
   );
 }

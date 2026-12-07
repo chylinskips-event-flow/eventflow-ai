@@ -22,11 +22,11 @@ export type OrgMembership = { organization: Organization; role: OrgRole };
  * raz na żądanie. Konto należy najwyżej do jednej organizacji (pilnuje baza).
  */
 export const getCurrentMembership = cache(async (): Promise<OrgMembership | null> => {
-  // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
-  const [, supabase, user] = await Promise.all([redirectIfSuspended(), createClient(), getCurrentAuthUser()]);
+  const [supabase, user] = await Promise.all([createClient(), getCurrentAuthUser()]);
   if (!user) return null;
 
-  const { data: rows } = await supabase.rpc("current_user_org_role");
+  // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
+  const [, { data: rows }] = await Promise.all([redirectIfSuspended(), supabase.rpc("current_user_org_role")]);
   const row = (rows as { organization_id: string; role: string }[] | null)?.[0];
   if (!row || !isOrgRole(row.role)) return null;
 
