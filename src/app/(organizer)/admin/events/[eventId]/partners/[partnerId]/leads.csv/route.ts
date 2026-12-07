@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import Papa from "papaparse";
-import { createClient } from "@/lib/supabase/server";
+import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(
@@ -9,33 +9,10 @@ export async function GET(
 ) {
   const { eventId, partnerId } = await params;
 
-  // 1. Weryfikacja własności eventu przez session client
-  const sessionClient = await createClient();
-  const { data: { user } } = await sessionClient.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { data: event } = await sessionClient
-    .from("events")
-    .select("id, organization_id")
-    .eq("id", eventId)
-    .maybeSingle();
-
+  // 1. Wydarzenie organizacji zalogowanego (właściciel albo organizator z zespołu).
+  const event = await getOwnEvent(eventId);
   if (!event) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
-  }
-
-  // Sprawdź własność organizacji
-  const { data: org } = await sessionClient
-    .from("organizations")
-    .select("id")
-    .eq("id", (event as { id: string; organization_id: string }).organization_id)
-    .eq("owner_user_id", user.id)
-    .maybeSingle();
-
-  if (!org) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   // 2. Weryfikacja że partner należy do tego eventu (zapobiega podmiance partnerId w URL)

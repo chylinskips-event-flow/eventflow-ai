@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, CalendarPlus, Layers, MapPin, Plus, Users } f
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
+import { eventHomePath, roleAtLeast } from "@/lib/org-roles";
 import { getOrganizationEvents, type Event } from "@/lib/events";
 import { getSeriesNames } from "@/lib/event-series";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
@@ -59,7 +60,8 @@ export default async function OrganizerAdminPage({
 }: {
   searchParams: Promise<{ pakiet?: string }>;
 }) {
-  const [organization, supabase, { pakiet }] = await Promise.all([getOwnOrganization(), createClient(), searchParams]);
+  const [organization, supabase, { pakiet }] = await Promise.all([getOwnOrganization("reception"), createClient(), searchParams]);
+  const canEdit = organization ? roleAtLeast(organization.role, "organizer") : false;
 
   if (!organization) {
     redirect("/onboarding");
@@ -102,12 +104,14 @@ export default async function OrganizerAdminPage({
             <p className="truncate text-sm font-medium text-muted-foreground">{organization.name}</p>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Twoje wydarzenia</h1>
           </div>
-          <Button asChild size="lg" className="rounded-full">
-            <Link href="/admin/events/new">
-              <Plus className="size-4" aria-hidden="true" />
-              Nowe wydarzenie
-            </Link>
-          </Button>
+          {canEdit && (
+            <Button asChild size="lg" className="rounded-full">
+              <Link href="/admin/events/new">
+                <Plus className="size-4" aria-hidden="true" />
+                Nowe wydarzenie
+              </Link>
+            </Button>
+          )}
         </div>
 
         {welcome && (
@@ -135,7 +139,11 @@ export default async function OrganizerAdminPage({
         )}
 
         {rows.length === 0 ? (
-          <EmptyState />
+          canEdit ? (
+            <EmptyState />
+          ) : (
+            <p className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">Organizacja nie ma jeszcze wydarzeń.</p>
+          )
         ) : (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {rows.map(({ event, attendees }) => (
@@ -144,9 +152,11 @@ export default async function OrganizerAdminPage({
                   event={event}
                   attendees={attendees}
                   seriesName={event.series_id ? (seriesNames.get(event.series_id) ?? null) : null}
+                  href={eventHomePath(event.id, organization.role)}
                 />
               </li>
             ))}
+            {canEdit && (
             <li>
               <Link
                 href="/admin/events/new"
@@ -156,6 +166,7 @@ export default async function OrganizerAdminPage({
                 Dodaj kolejne wydarzenie
               </Link>
             </li>
+            )}
           </ul>
         )}
       </main>
@@ -167,12 +178,13 @@ function EventCard({
   event,
   attendees,
   seriesName,
+  href,
 }: {
   event: Event;
   attendees: number;
   seriesName: string | null;
+  href: string;
 }) {
-  const href = `/admin/events/${event.id}`;
   const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone) ?? "Termin nieustalony";
   const timing = event.status === "draft" ? null : eventTimingLabel(event);
 

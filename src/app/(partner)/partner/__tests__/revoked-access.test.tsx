@@ -18,7 +18,7 @@ vi.mock("@/lib/partner-portal", () => ({
   getMyPartnerMemberships: async () => ctx.memberships,
   getPartnerAccountStatus: async () => ctx.status,
 }));
-vi.mock("@/lib/organizations", () => ({ getOwnOrganization: async () => null }));
+vi.mock("@/lib/organizations", () => ({ getOwnOrganization: async () => null, getCurrentMembership: async () => null }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user } }) } }),
 }));

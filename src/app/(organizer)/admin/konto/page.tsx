@@ -3,6 +3,10 @@ import { redirect } from "next/navigation";
 import { ChevronLeft, UserCog } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { hasVerifiedTotp } from "@/lib/mfa-core";
+import { getCurrentMembership } from "@/lib/organizations";
+import { ORG_ROLE_DESCRIPTION, ORG_ROLE_LABEL } from "@/lib/org-roles";
+import { Badge } from "@/components/ui/badge";
+import { LeaveTeamButton } from "./leave-team-button";
 import { OrganizerTopBar } from "../organizer-top-bar";
 import { TwoFactorPanel } from "./two-factor-panel";
 
@@ -11,9 +15,12 @@ export const metadata = { title: "Konto i bezpieczeństwo" };
 /** Konto organizatora: adres logowania i weryfikacja dwuetapowa (2FA). */
 export default async function AccountPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const [
+    {
+      data: { user },
+    },
+    membership,
+  ] = await Promise.all([supabase.auth.getUser(), getCurrentMembership()]);
   if (!user) redirect("/login");
   const enabled = hasVerifiedTotp(user.factors);
 
@@ -47,6 +54,18 @@ export default async function AccountPage() {
             Na ten adres wysyłamy linki logowania. Ten sam adres obowiązuje przy logowaniu kontem Google lub Microsoft.
           </p>
         </section>
+
+        {membership && (
+          <section className="flex flex-col gap-2 rounded-2xl border bg-card p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Organizacja</h2>
+              <Badge variant={membership.role === "owner" ? "default" : "secondary"}>{ORG_ROLE_LABEL[membership.role]}</Badge>
+            </div>
+            <p className="text-sm font-medium">{membership.organization.name}</p>
+            <p className="text-sm text-muted-foreground">{ORG_ROLE_DESCRIPTION[membership.role]}</p>
+            {membership.role !== "owner" && <LeaveTeamButton organizationName={membership.organization.name} />}
+          </section>
+        )}
 
         <TwoFactorPanel enabled={enabled} />
       </main>

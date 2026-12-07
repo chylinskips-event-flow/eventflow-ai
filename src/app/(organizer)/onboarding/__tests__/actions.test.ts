@@ -18,14 +18,9 @@ vi.mock("@/lib/partner-portal", () => ({ getPartnerAccountStatus: async () => pa
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1", email: "anna@firma.pl" } } }) },
+    // Organizacja konta: własna albo członkostwo w zespole (current_user_org_role).
+    rpc: async () => ({ data: state.existingOrg ? [{ organization_id: "org1", role: "owner" }] : [], error: null }),
     from: () => ({
-      select: () => ({
-        eq: () => ({
-          limit: () => ({
-            maybeSingle: async () => ({ data: state.existingOrg ? { id: "org1" } : null, error: null }),
-          }),
-        }),
-      }),
       insert: async (row: { slug: string }) => {
         inserts.push(row);
         if (state.failOther) return { error: { code: "42501", message: "permission denied" } };

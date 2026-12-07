@@ -1,47 +1,63 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Konto z dwiema organizacjami (dawny podwójny zapis onboardingu) nie może tracić dostępu do
-// panelu: getOwnOrganization wybiera deterministycznie najstarszą zamiast błędu maybeSingle().
-
-const calls: [string, ...unknown[]][] = [];
-
+// Organizacja i rola zalogowanego: właściciel albo członek zespołu (funkcja current_user_org_role).
+vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), cache: <T>(fn: T) => fn }));
 vi.mock("@/lib/suspension", () => ({ redirectIfSuspended: async () => {} }));
+
+const state = { user: "u1" as string | null, rows: [] as { organization_id: string; role: string }[] };
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => {
-    const q: Record<string, (...args: unknown[]) => unknown> = {};
-    for (const m of ["from", "select", "eq", "order", "limit"]) {
-      q[m] = (...args: unknown[]) => {
-        calls.push([m, ...args]);
-        return q;
-      };
-    }
-    q.maybeSingle = async () => {
-      calls.push(["maybeSingle"]);
-      // maybeSingle() zwraca błąd przy >1 wierszu — tu symulujemy wynik po limit(1).
-      const limited = calls.some(([m, n]) => m === "limit" && n === 1);
-      return limited
-        ? { data: { id: "org-old" }, error: null }
-        : { data: null, error: { code: "PGRST116", message: "multiple rows" } };
+    const filters: Record<string, unknown> = {};
+    const q = {
+      from: () => q,
+      select: () => q,
+      eq: (k: string, v: unknown) => ((filters[k] = v), q),
+      maybeSingle: async () => ({ data: { id: filters.id, name: "Org" }, error: null }),
     };
     return {
       auth: {
-        getClaims: async () => ({ data: { claims: { sub: "u1" } }, error: null }),
-        getUser: async () => ({ data: { user: { id: "u1" } } }),
+        getClaims: async () => ({ data: state.user ? { claims: { sub: state.user } } : null, error: null }),
+        getUser: async () => ({ data: { user: state.user ? { id: state.user } : null } }),
       },
+      rpc: async () => ({ data: state.rows, error: null }),
       ...q,
     };
   },
 }));
 
-const { getOwnOrganization } = await import("../organizations");
+const { getOwnOrganization, getCurrentMembership } = await import("../organizations");
+
+beforeEach(() => {
+  state.user = "u1";
+  state.rows = [{ organization_id: "org1", role: "owner" }];
+});
 
 describe("getOwnOrganization", () => {
-  it("dwie organizacje jednego konta → najstarsza (created_at, id), bez błędu", async () => {
-    const org = await getOwnOrganization();
-    expect(org).toEqual({ id: "org-old" });
-    expect(calls).toContainEqual(["eq", "owner_user_id", "u1"]);
-    expect(calls).toContainEqual(["order", "created_at", { ascending: true }]);
-    expect(calls).toContainEqual(["order", "id", { ascending: true }]);
-    expect(calls).toContainEqual(["limit", 1]);
+  it("właściciel → organizacja z rolą", async () => {
+    expect(await getOwnOrganization("owner")).toMatchObject({ id: "org1", role: "owner" });
+  });
+
+  it("organizator z zespołu: panel tak, plan i zespół nie", async () => {
+    state.rows = [{ organization_id: "org1", role: "organizer" }];
+    expect(await getOwnOrganization()).toMatchObject({ id: "org1", role: "organizer" });
+    expect(await getOwnOrganization("owner")).toBeNull();
+  });
+
+  it("recepcja: domyślnie brak, tylko jawnie dopuszczona", async () => {
+    state.rows = [{ organization_id: "org1", role: "reception" }];
+    expect(await getOwnOrganization()).toBeNull();
+    expect(await getOwnOrganization("reception")).toMatchObject({ role: "reception" });
+  });
+
+  it("bez organizacji albo bez sesji → null", async () => {
+    state.rows = [];
+    expect(await getCurrentMembership()).toBeNull();
+    state.user = null;
+    expect(await getCurrentMembership()).toBeNull();
+  });
+
+  it("nieznana rola z bazy → null", async () => {
+    state.rows = [{ organization_id: "org1", role: "admin" }];
+    expect(await getCurrentMembership()).toBeNull();
   });
 });

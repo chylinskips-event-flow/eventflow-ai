@@ -1,8 +1,7 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentAuthUser } from "@/lib/auth-user";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { redirectIfSuspended } from "@/lib/suspension";
+import { getCurrentMembership } from "@/lib/organizations";
+import { roleAtLeast, type OrgRole } from "@/lib/org-roles";
 
 export type EventStatus =
   | "draft"
@@ -94,7 +93,9 @@ export function getRegistrationUnavailableReason(
 export async function getOrganizationEvents(
   organizationId: string,
 ): Promise<Event[]> {
-  const supabase = await createClient();
+  // Wywołujący podaje organizację zalogowanego (getOwnOrganization) — service_role, bo rola
+  // recepcji nie ma dostępu przez RLS, a listę wydarzeń widzi.
+  const supabase = createAdminClient();
   const { data } = await supabase
     .from("events")
     .select("*")
@@ -106,53 +107,41 @@ export async function getOrganizationEvents(
 }
 
 /**
- * Czy zalogowany użytkownik (Supabase Auth) jest właścicielem organizacji
- * tego eventu. Używane przez tryb podglądu strony publicznej — wchodzi w grę
- * tylko przy jawnym ?preview=1. Zwykli odwiedzający nie są zalogowani, więc
- * getUser() zwróci null i funkcja szybko odda false.
+ * Czy zalogowany użytkownik ma w organizacji tego eventu co najmniej rolę `minRole`
+ * (właściciel albo członek zespołu). Tryb podglądu strony publicznej (?preview=1) i getOwnEvent.
+ * Zwykli odwiedzający nie są zalogowani — funkcja szybko odda false.
  */
 export async function isCurrentUserEventOwner(
   event: Pick<Event, "organization_id">,
+  minRole: OrgRole = "organizer",
 ): Promise<boolean> {
-  // Użytkownik (serwer Auth) i organizacja równolegle; właściciela porównujemy jawnie
-  // (RLS i tak pokazuje organizację tylko jej właścicielowi).
-  const supabase = await createClient();
-  const [user, { data }] = await Promise.all([
-    getCurrentAuthUser(),
-    supabase.from("organizations").select("id, owner_user_id").eq("id", event.organization_id).maybeSingle(),
-  ]);
-
-  if (!user || !data) {
-    return false;
-  }
-  return data.owner_user_id === user.id;
+  const membership = await getCurrentMembership();
+  return Boolean(
+    membership && membership.organization.id === event.organization_id && roleAtLeast(membership.role, minRole),
+  );
 }
 
 /**
- * Event zalogowanego organizatora. UWAGA: sama polityka RLS na events NIE wystarcza —
- * „public can view published events” obejmuje też rolę authenticated, więc zapytanie
- * po id zwróciłoby cudzy opublikowany event. Dlatego jawnie sprawdzamy właściciela
- * organizacji (wywołujący dalej czytają/zapisują service_role po tym sprawdzeniu).
+ * Event organizacji zalogowanego użytkownika, o ile ma w niej co najmniej rolę `minRole`
+ * (domyślnie organizator; recepcja tylko tam, gdzie wywołujący jawnie poda "reception").
+ * UWAGA: sama polityka RLS na events NIE wystarcza — „public can view published events”
+ * obejmuje też rolę authenticated, więc zapytanie po id zwróciłoby cudzy opublikowany event.
+ * Dlatego jawnie sprawdzamy organizację i rolę (wywołujący dalej czytają/zapisują service_role).
  */
-export const getOwnEvent = cache(async function (eventId: string): Promise<Event | null> {
-  // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
-  // Zawieszenie, użytkownik i wydarzenie równolegle (wcześniej trzy zapytania jedno po drugim).
-  const supabase = await createClient();
-  const [, , { data, error }] = await Promise.all([
-    redirectIfSuspended(),
-    getCurrentAuthUser(),
-    supabase.from("events").select("*").eq("id", eventId).is("deleted_at", null).maybeSingle(),
+export const getOwnEvent = cache(async function (
+  eventId: string,
+  minRole: OrgRole = "organizer",
+): Promise<Event | null> {
+  // Członkostwo (z kontrolą zawieszenia) i wydarzenie równolegle.
+  const admin = createAdminClient();
+  const [membership, { data, error }] = await Promise.all([
+    getCurrentMembership(),
+    admin.from("events").select("*").eq("id", eventId).is("deleted_at", null).maybeSingle(),
   ]);
 
-  if (error || !data) {
-    return null;
-  }
-
-  if (!(await isCurrentUserEventOwner(data))) {
-    return null;
-  }
-
-  return data;
+  if (error || !data || !membership) return null;
+  if (membership.organization.id !== data.organization_id || !roleAtLeast(membership.role, minRole)) return null;
+  return data as Event;
 });
 
 /**

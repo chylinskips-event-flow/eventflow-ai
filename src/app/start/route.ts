@@ -14,13 +14,9 @@ export async function GET(request: NextRequest) {
 
   let hasOrganization = false;
   if (user) {
-    const { data } = await supabase
-      .from("organizations")
-      .select("id")
-      .eq("owner_user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-    hasOrganization = Boolean(data);
+    // Własna organizacja albo członkostwo w zespole.
+    const { data } = await supabase.rpc("current_user_org_role");
+    hasOrganization = Boolean((data as unknown[] | null)?.length);
   }
 
   const path = startRedirectPath({ planKey: plan?.key ?? null, loggedIn: Boolean(user), hasOrganization });

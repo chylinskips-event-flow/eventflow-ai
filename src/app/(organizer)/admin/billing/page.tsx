@@ -123,8 +123,9 @@ export default async function BillingPage({
 }: {
   searchParams: Promise<{ checkout?: string; error?: string; selected?: string; plan?: string; branding?: string }>;
 }) {
-  const [organization, supabase] = await Promise.all([getOwnOrganization(), createClient()]);
-  if (!organization) redirect("/onboarding");
+  const [organization, supabase] = await Promise.all([getOwnOrganization("owner"), createClient()]);
+  // Plan i płatności — wyłącznie właściciel organizacji.
+  if (!organization) redirect("/admin");
 
   const { checkout, error, selected, plan: requestedPlan, branding } = await searchParams;
   const billingEnabled = isBillingEnabled();

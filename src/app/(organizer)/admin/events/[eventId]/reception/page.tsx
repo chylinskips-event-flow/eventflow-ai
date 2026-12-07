@@ -2,6 +2,7 @@ import { ScanLine } from "lucide-react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
+import { getCurrentMembership } from "@/lib/organizations";
 import { hasFeature } from "@/lib/entitlements";
 import { getReceptionList } from "@/lib/reception";
 import { getOrigin } from "@/lib/request-origin";
@@ -23,13 +24,16 @@ export default async function ReceptionPage({
 }) {
   const { eventId } = await params;
 
-  const [event, attendees, origin] = await Promise.all([
-    getOwnEvent(eventId),
-    getReceptionList(eventId),
+  // Strona dostępna także dla roli recepcji (zespół organizacji).
+  const [event, origin, membership] = await Promise.all([
+    getOwnEvent(eventId, "reception"),
     headers().then(getOrigin),
+    getCurrentMembership(),
   ]);
 
   if (!event) notFound();
+  const attendees = await getReceptionList(eventId);
+  const receptionOnly = membership?.role === "reception";
 
   const checkInByQr = organizerCheckInByQr.bind(null, eventId);
   const checkInById = organizerCheckInById.bind(null, eventId);
@@ -45,9 +49,9 @@ export default async function ReceptionPage({
       icon={ScanLine}
       title="Recepcja"
       description="Wpuszczanie na wydarzenie: skan kodu QR z biletu albo wyszukanie po nazwisku."
-      actions={<TourButton tour="recepcja" label="Jak to działa?" />}
+      actions={receptionOnly ? undefined : <TourButton tour="recepcja" label="Jak to działa?" />}
     >
-      <PageTour id="recepcja" />
+      {!receptionOnly && <PageTour id="recepcja" />}
       <div className="-mx-4">
         <ReceptionPanel
           attendees={attendees}
@@ -58,7 +62,7 @@ export default async function ReceptionPage({
           stickyTopClass="top-14"
           stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
           receptionLinkSlot={
-            <ReceptionTokenSection
+            receptionOnly ? undefined : <ReceptionTokenSection
               compact
               eventId={eventId}
               receptionToken={event.reception_token}

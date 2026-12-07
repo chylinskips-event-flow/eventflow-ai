@@ -31,9 +31,9 @@ function fail(code: string): never {
 export async function startCheckout(formData: FormData): Promise<void> {
   if (!isBillingEnabled() || !isStripeConfigured()) fail("disabled");
 
-  // getOwnOrganization zwraca wyłącznie organizację zalogowanego właściciela (RLS).
-  const organization = await getOwnOrganization();
-  if (!organization) redirect("/onboarding");
+  // Plan i płatności — wyłącznie właściciel organizacji.
+  const organization = await getOwnOrganization("owner");
+  if (!organization) redirect("/admin");
 
   const planKey = formData.get("plan");
   const interval: BillingInterval =
@@ -97,8 +97,8 @@ export async function startCheckout(formData: FormData): Promise<void> {
 export async function openPortal(): Promise<void> {
   if (!isBillingEnabled() || !isStripeConfigured()) fail("disabled");
 
-  const organization = await getOwnOrganization();
-  if (!organization) redirect("/onboarding");
+  const organization = await getOwnOrganization("owner");
+  if (!organization) redirect("/admin");
 
   const customerId = await getStripeCustomerId(organization.id);
   if (!customerId) fail("no_customer");
@@ -129,8 +129,8 @@ export async function openPortal(): Promise<void> {
  */
 export async function selectTestPlan(formData: FormData): Promise<void> {
   if (isBillingEnabled()) fail("selection_disabled");
-  const organization = await getOwnOrganization();
-  if (!organization) redirect("/onboarding");
+  const organization = await getOwnOrganization("owner");
+  if (!organization) redirect("/admin");
 
   const planKey = formData.get("plan");
   if (typeof planKey !== "string" || !planKey) fail("invalid_plan");
@@ -166,8 +166,8 @@ export async function selectTestPlan(formData: FormData): Promise<void> {
 /** Powrót do pełnego dostępu pilotażu — usuwa wybór pakietu. */
 export async function clearTestPlan(): Promise<void> {
   if (isBillingEnabled()) fail("selection_disabled");
-  const organization = await getOwnOrganization();
-  if (!organization) redirect("/onboarding");
+  const organization = await getOwnOrganization("owner");
+  if (!organization) redirect("/admin");
   const { error } = await createAdminClient()
     .from("plan_selections")
     .delete()
@@ -185,8 +185,8 @@ export async function clearTestPlan(): Promise<void> {
  * Ukrycie wymaga funkcji white_label w pakiecie; przywrócenie działa zawsze.
  */
 export async function setPlatformBranding(formData: FormData): Promise<void> {
-  const organization = await getOwnOrganization();
-  if (!organization) redirect("/onboarding");
+  const organization = await getOwnOrganization("owner");
+  if (!organization) redirect("/admin");
   const hide = formData.get("hide") === "1";
   if (hide && !(await hasFeature(organization.id, "white_label"))) fail("white_label_unavailable");
 

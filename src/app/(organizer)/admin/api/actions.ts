@@ -19,8 +19,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Nowy klucz API organizacji (pokazywany raz). */
 export async function createApiKey(_prev: ApiKeyState, form: FormData): Promise<ApiKeyState> {
-  const organization = await getOwnOrganization();
-  if (!organization) return { status: "error", message: "Brak organizacji." };
+  const organization = await getOwnOrganization("owner");
+  if (!organization) return { status: "error", message: "Klucze API może zmieniać tylko właściciel organizacji." };
   const gate = await featureGate(organization.id, "api");
   if (!gate.ok) return { status: "error", message: gate.message };
 
@@ -58,8 +58,8 @@ export async function createApiKey(_prev: ApiKeyState, form: FormData): Promise<
 
 /** Unieważnienie klucza — działa od razu, nie da się go przywrócić. */
 export async function revokeApiKey(keyId: string): Promise<ApiKeyState> {
-  const organization = await getOwnOrganization();
-  if (!organization) return { status: "error", message: "Brak organizacji." };
+  const organization = await getOwnOrganization("owner");
+  if (!organization) return { status: "error", message: "Klucze API może zmieniać tylko właściciel organizacji." };
   if (!UUID.test(keyId)) return { status: "error", message: "Nieprawidłowy klucz." };
   const { error } = await createAdminClient()
     .from("organization_api_keys")

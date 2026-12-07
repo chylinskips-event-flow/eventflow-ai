@@ -56,8 +56,9 @@ export async function submitInquiry(_prev: InquiryState, form: FormData): Promis
     const { data } = await supabase.auth.getUser();
     if (data.user) {
       userId = data.user.id;
-      const { data: org } = await admin.from("organizations").select("id").eq("owner_user_id", data.user.id).maybeSingle();
-      organizationId = (org?.id as string | undefined) ?? null;
+      // Organizacja konta: własna albo ta, w której zespole jest.
+      const { data: org } = await supabase.rpc("current_user_org_role");
+      organizationId = (org as { organization_id: string }[] | null)?.[0]?.organization_id ?? null;
     }
   } catch {
     // brak sesji — zapytanie anonimowe

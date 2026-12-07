@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { isOrgRole, roleAtLeast, type OrgRole } from "@/lib/org-roles";
 import { getCurrentAuthUser } from "@/lib/auth-user";
 import { redirectIfSuspended } from "@/lib/suspension";
 
@@ -13,24 +15,38 @@ export type Organization = {
   updated_at: string;
 };
 
-export async function getOwnOrganization(): Promise<Organization | null> {
+export type OrgMembership = { organization: Organization; role: OrgRole };
+
+/**
+ * Organizacja zalogowanego użytkownika i jego rola (właściciel albo członek zespołu) —
+ * raz na żądanie. Konto należy najwyżej do jednej organizacji (pilnuje baza).
+ */
+export const getCurrentMembership = cache(async (): Promise<OrgMembership | null> => {
   // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
   const [, supabase, user] = await Promise.all([redirectIfSuspended(), createClient(), getCurrentAuthUser()]);
+  if (!user) return null;
 
-  if (!user) {
-    return null;
-  }
+  const { data: rows } = await supabase.rpc("current_user_org_role");
+  const row = (rows as { organization_id: string; role: string }[] | null)?.[0];
+  if (!row || !isOrgRole(row.role)) return null;
 
-  const { data } = await supabase
+  const { data: organization } = await supabase
     .from("organizations")
     .select("*")
-    .eq("owner_user_id", user.id)
-    // Konto ma jedną organizację; gdyby istniały dwie (np. dawny podwójny zapis), wybieramy
-    // deterministycznie najstarszą zamiast błędu maybeSingle() i odcięcia od panelu.
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(1)
+    .eq("id", row.organization_id)
     .maybeSingle();
+  if (!organization) return null;
+  return { organization, role: row.role };
+});
 
-  return data;
+/**
+ * Organizacja zalogowanego użytkownika, o ile ma w niej co najmniej rolę `minRole`
+ * (domyślnie organizator: recepcja nie widzi reszty panelu; plan, API i zespół — tylko właściciel).
+ */
+export async function getOwnOrganization(
+  minRole: OrgRole = "organizer",
+): Promise<(Organization & { role: OrgRole }) | null> {
+  const membership = await getCurrentMembership();
+  if (!membership || !roleAtLeast(membership.role, minRole)) return null;
+  return { ...membership.organization, role: membership.role };
 }

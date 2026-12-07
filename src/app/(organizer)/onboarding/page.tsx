@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOwnOrganization } from "@/lib/organizations";
+import { getCurrentMembership } from "@/lib/organizations";
 import { getPartnerAccountStatus } from "@/lib/partner-portal";
 import { Building2, ChevronRight, Handshake } from "lucide-react";
 import { AuthShell } from "@/components/auth-shell";
@@ -19,7 +19,8 @@ export default async function OnboardingPage({
 }: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 } = {}) {
-  const organization = await getOwnOrganization();
+  // Konto z organizacją (własną albo jako członek zespołu) idzie do panelu.
+  const organization = await getCurrentMembership();
 
   if (organization) {
     redirect("/admin");
