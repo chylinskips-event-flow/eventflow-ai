@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { isOrgRole, roleAtLeast, type OrgRole } from "@/lib/org-roles";
+import { isOrgRole, roleAtLeast, type EventScope, type OrgRole } from "@/lib/org-roles";
 import { getCurrentAuthUser } from "@/lib/auth-user";
 import { redirectIfSuspended } from "@/lib/suspension";
 
@@ -15,7 +15,7 @@ export type Organization = {
   updated_at: string;
 };
 
-export type OrgMembership = { organization: Organization; role: OrgRole };
+export type OrgMembership = { organization: Organization; role: OrgRole; eventIds: EventScope };
 
 /**
  * Organizacja zalogowanego użytkownika i jego rola (właściciel albo członek zespołu) —
@@ -27,7 +27,7 @@ export const getCurrentMembership = cache(async (): Promise<OrgMembership | null
 
   // Zawieszone konto (panel operatora) — brak dostępu do danych organizatora.
   const [, { data: rows }] = await Promise.all([redirectIfSuspended(), supabase.rpc("current_user_org_role")]);
-  const row = (rows as { organization_id: string; role: string }[] | null)?.[0];
+  const row = (rows as { organization_id: string; role: string; event_ids: string[] | null }[] | null)?.[0];
   if (!row || !isOrgRole(row.role)) return null;
 
   const { data: organization } = await supabase
@@ -36,7 +36,7 @@ export const getCurrentMembership = cache(async (): Promise<OrgMembership | null
     .eq("id", row.organization_id)
     .maybeSingle();
   if (!organization) return null;
-  return { organization, role: row.role };
+  return { organization, role: row.role, eventIds: Array.isArray(row.event_ids) ? row.event_ids : null };
 });
 
 /**
@@ -45,8 +45,12 @@ export const getCurrentMembership = cache(async (): Promise<OrgMembership | null
  */
 export async function getOwnOrganization(
   minRole: OrgRole = "organizer",
-): Promise<(Organization & { role: OrgRole }) | null> {
+  { allEvents = true }: { allEvents?: boolean } = {},
+): Promise<(Organization & { role: OrgRole; eventIds: EventScope }) | null> {
   const membership = await getCurrentMembership();
   if (!membership || !roleAtLeast(membership.role, minRole)) return null;
-  return { ...membership.organization, role: membership.role };
+  // Domyślnie zmiany całej organizacji (nowe wydarzenie itd.) — osoba z dostępem tylko do
+  // wybranych wydarzeń dostaje organizację wyłącznie tam, gdzie wywołujący poda allEvents: false.
+  if (allEvents && membership.role !== "owner" && membership.eventIds !== null) return null;
+  return { ...membership.organization, role: membership.role, eventIds: membership.eventIds };
 }

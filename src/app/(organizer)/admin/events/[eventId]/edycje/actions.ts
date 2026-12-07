@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getOwnEvent } from "@/lib/events";
+import { getOwnEventOrgWide } from "@/lib/events";
 import { featureGate, getLimit } from "@/lib/entitlements";
 import { parseDateTimeLocal } from "@/lib/format";
 import { slugify, validateSlug } from "@/lib/slug";
@@ -20,7 +20,7 @@ export type EditionFormState = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function ownEventWithFeature(eventId: string) {
-  const event = await getOwnEvent(eventId);
+  const event = await getOwnEventOrgWide(eventId);
   if (!event) return { error: "Brak dostępu do wydarzenia." } as const;
   const gate = await featureGate(event.organization_id, "multi_edition");
   if (!gate.ok) return { error: gate.message } as const;
@@ -186,7 +186,7 @@ export async function attachEventToSeries(eventId: string, _prev: EditionFormSta
 
 /** Odłączenie tego wydarzenia od serii; pusta seria jest usuwana. */
 export async function leaveSeries(eventId: string): Promise<EditionFormState> {
-  const event = await getOwnEvent(eventId);
+  const event = await getOwnEventOrgWide(eventId);
   if (!event) return { status: "error", message: "Brak dostępu do wydarzenia." };
   if (!event.series_id) return { status: "success" };
   const admin = createAdminClient();

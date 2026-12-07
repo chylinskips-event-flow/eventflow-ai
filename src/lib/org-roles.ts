@@ -17,7 +17,7 @@ export const ORG_ROLE_LABEL: Record<OrgRole, string> = {
 export const ORG_ROLE_DESCRIPTION: Record<OrgRole, string> = {
   owner: "Wszystko, także plan i płatności, klucze API i zespół.",
   organizer: "Pełna praca na wydarzeniach: strona, agenda, bilety, uczestnicy, partnerzy. Bez planu, API i zespołu.",
-  reception: "Tylko recepcja: wpuszczanie uczestników i druk identyfikatorów we wszystkich wydarzeniach.",
+  reception: "Tylko recepcja: wpuszczanie uczestników i druk identyfikatorów.",
 };
 
 export function isOrgRole(value: unknown): value is OrgRole {
@@ -42,4 +42,27 @@ export function eventHomePath(eventId: string, role: OrgRole): string {
 export function receptionCanOpen(pathname: string): boolean {
   if (pathname === "/admin" || pathname === "/admin/konto") return true;
   return /^\/admin\/events\/[^/]+\/reception\/?$/.test(pathname);
+}
+
+/** Zakres członka: null = wszystkie wydarzenia organizacji, lista = tylko te. */
+export type EventScope = string[] | null;
+
+/** Czy zakres obejmuje wydarzenie. */
+export function scopeIncludes(scope: EventScope, eventId: string): boolean {
+  return scope === null || scope.includes(eventId);
+}
+
+/**
+ * Zmiany całej organizacji (nowe wydarzenie, edycje, płatności): właściciel albo organizator
+ * z dostępem do wszystkich wydarzeń.
+ */
+export function hasOrgWideAccess(role: OrgRole | null | undefined, scope: EventScope): boolean {
+  return role === "owner" || (role === "organizer" && scope === null);
+}
+
+/** Lista identyfikatorów wydarzeń z formularza: tylko UUID z listy dozwolonych, bez powtórzeń. */
+export function parseEventScope(values: unknown[], allowed: string[]): EventScope | "empty" {
+  const set = new Set(allowed);
+  const picked = [...new Set(values.filter((v): v is string => typeof v === "string" && set.has(v)))];
+  return picked.length ? picked : "empty";
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { Copy, Mail, RotateCw, Trash2, UserPlus, X } from "lucide-react";
+import { useState, useTransition } from "react";
+import { CalendarRange, Copy, Mail, RotateCw, Trash2, UserPlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,18 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { INVITABLE_ROLES, ORG_ROLE_DESCRIPTION, ORG_ROLE_LABEL, type InvitableRole } from "@/lib/org-roles";
-import type { TeamInvitation, TeamMember } from "@/lib/team";
+import type { OrgEventOption, TeamInvitation, TeamMember } from "@/lib/team";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  changeTeamMemberAccess,
   changeTeamMemberRole,
   inviteTeamMember,
   removeTeamMember,
@@ -44,14 +54,16 @@ export function TeamPanel({
   ownerEmail,
   members,
   invitations,
+  events,
 }: {
   ownerEmail: string | null;
   members: TeamMember[];
   invitations: TeamInvitation[];
+  events: OrgEventOption[];
 }) {
   return (
     <>
-      <InviteForm />
+      <InviteForm events={events} />
 
       <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm" aria-labelledby="members-title">
         <h2 id="members-title" className="text-base font-semibold">
@@ -63,7 +75,7 @@ export function TeamPanel({
             <Badge>{ORG_ROLE_LABEL.owner}</Badge>
           </li>
           {members.map((m) => (
-            <MemberRow key={m.userId} member={m} />
+            <MemberRow key={m.userId} member={m} events={events} />
           ))}
         </ul>
         {members.length === 0 && (
@@ -78,7 +90,7 @@ export function TeamPanel({
           </h2>
           <ul className="flex flex-col divide-y overflow-hidden rounded-xl border">
             {invitations.map((inv) => (
-              <InvitationRow key={inv.id} invitation={inv} />
+              <InvitationRow key={inv.id} invitation={inv} events={events} />
             ))}
           </ul>
         </section>
@@ -101,10 +113,25 @@ export function TeamPanel({
   );
 }
 
-function InviteForm() {
-  const [state, formAction, isPending] = useActionState(inviteTeamMember, idle);
+function InviteForm({ events }: { events: OrgEventOption[] }) {
+  // Wysyłka przez onSubmit (nie action), żeby po błędzie formularz zachował wpisany adres i wybór.
+  const [state, setState] = useState<TeamActionState>(idle);
+  const [isPending, startTransition] = useTransition();
   const [role, setRole] = useState<InvitableRole>("organizer");
+  const [formKey, setFormKey] = useState(0);
   const error = state.status === "error" ? state.message : null;
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const result = await inviteTeamMember(idle, formData);
+      setState(result);
+      if (result.status === "success") {
+        setRole("organizer");
+        setFormKey((k) => k + 1);
+      }
+    });
+  };
 
   return (
     <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm" aria-labelledby="invite-title">
@@ -112,7 +139,7 @@ function InviteForm() {
         <UserPlus className="size-5 text-primary" aria-hidden="true" />
         Zaproś osobę
       </h2>
-      <form action={formAction} className="flex flex-col gap-4">
+      <form key={formKey} onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor="invite-email">E-mail</Label>
           <Input
@@ -152,6 +179,7 @@ function InviteForm() {
             ))}
           </div>
         </fieldset>
+        <EventScopePicker events={events} idPrefix="invite" />
         {error && (
           <p id="invite-error" role="alert" className="text-sm text-destructive">
             {error}
@@ -189,16 +217,20 @@ function InviteLink({ url }: { url: string }) {
   );
 }
 
-function MemberRow({ member }: { member: TeamMember }) {
+function MemberRow({ member, events }: { member: TeamMember; events: OrgEventOption[] }) {
   const [isPending, startTransition] = useTransition();
   const name = member.email ?? "Konto bez adresu";
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      {/* Na telefonie adres w całej szerokości, przyciski w wierszu pod nim. */}
+      <div className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
         <span className="break-all font-medium">{name}</span>
-        <span className="text-xs text-muted-foreground">W zespole od {formatDate(member.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">
+          {scopeSummary(member.eventIds, events)} · w zespole od {formatDate(member.createdAt)}
+        </span>
       </div>
+      <AccessDialog member={member} events={events} name={name} />
       <label className="sr-only" htmlFor={`role-${member.userId}`}>
         Rola: {name}
       </label>
@@ -246,7 +278,7 @@ function MemberRow({ member }: { member: TeamMember }) {
   );
 }
 
-function InvitationRow({ invitation }: { invitation: TeamInvitation }) {
+function InvitationRow({ invitation, events }: { invitation: TeamInvitation; events: OrgEventOption[] }) {
   const [isPending, startTransition] = useTransition();
   const [link, setLink] = useState<string | null>(null);
   const expired = invitation.expired;
@@ -254,10 +286,11 @@ function InvitationRow({ invitation }: { invitation: TeamInvitation }) {
   return (
     <li className="flex flex-col gap-2 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
           <span className="break-all font-medium">{invitation.email}</span>
           <span className="text-xs text-muted-foreground">
-            {ORG_ROLE_LABEL[invitation.role]} · {expired ? "wygasło" : `ważne do ${formatDate(invitation.expiresAt)}`}
+            {ORG_ROLE_LABEL[invitation.role]} · {scopeSummary(invitation.eventIds, events)} ·{" "}
+            {expired ? "wygasło" : `ważne do ${formatDate(invitation.expiresAt)}`}
           </span>
         </div>
         {expired ? <Badge variant="outline">Wygasło</Badge> : <Badge variant="secondary">Czeka</Badge>}
@@ -291,5 +324,127 @@ function InvitationRow({ invitation }: { invitation: TeamInvitation }) {
       </div>
       {link && <InviteLink url={link} />}
     </li>
+  );
+}
+
+function scopeSummary(eventIds: string[] | null, events: OrgEventOption[]): string {
+  if (!eventIds) return "wszystkie wydarzenia";
+  const names = events.filter((e) => eventIds.includes(e.id)).map((e) => e.name);
+  if (names.length === 0) return "brak dostępnych wydarzeń";
+  return names.length <= 2 ? names.join(", ") : `${names.length} wydarzenia`;
+}
+
+/** Zakres dostępu: wszystkie wydarzenia (także przyszłe) albo wybrane z listy. */
+function EventScopePicker({
+  events,
+  idPrefix,
+  initial = null,
+}: {
+  events: OrgEventOption[];
+  idPrefix: string;
+  initial?: string[] | null;
+}) {
+  const [selected, setSelected] = useState(initial !== null);
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium">Dostęp do wydarzeń</legend>
+      <div className="flex flex-col gap-2 text-sm">
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="radio"
+            name="scope"
+            value="all"
+            checked={!selected}
+            onChange={() => setSelected(false)}
+            className="mt-0.5 size-4 accent-[var(--primary)]"
+          />
+          <span>
+            <span className="font-medium">Wszystkie wydarzenia</span>
+            <span className="block text-muted-foreground">Także te, które dodasz później.</span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="radio"
+            name="scope"
+            value="selected"
+            checked={selected}
+            onChange={() => setSelected(true)}
+            disabled={events.length === 0}
+            className="mt-0.5 size-4 accent-[var(--primary)]"
+          />
+          <span>
+            <span className="font-medium">Wybrane wydarzenia</span>
+            <span className="block text-muted-foreground">
+              Bez dodawania nowych wydarzeń, edycji i ustawień płatności.
+            </span>
+          </span>
+        </label>
+      </div>
+      {selected && (
+        <ul className="ml-7 flex max-h-56 flex-col gap-1.5 overflow-y-auto rounded-xl border p-3 text-sm">
+          {events.map((e) => (
+            <li key={e.id}>
+              <label className="flex cursor-pointer items-center gap-2" htmlFor={`${idPrefix}-ev-${e.id}`}>
+                <input
+                  id={`${idPrefix}-ev-${e.id}`}
+                  type="checkbox"
+                  name="event_ids"
+                  value={e.id}
+                  defaultChecked={initial?.includes(e.id) ?? false}
+                  className="size-4 accent-[var(--primary)]"
+                />
+                <span className="min-w-0 break-words">{e.name}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}
+
+function AccessDialog({ member, events, name }: { member: TeamMember; events: OrgEventOption[]; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<TeamActionState>(idle);
+  const [isPending, startTransition] = useTransition();
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const result = await changeTeamMemberAccess(member.userId, idle, formData);
+      setState(result);
+      report(result);
+      if (result.status === "success") setOpen(false);
+    });
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" aria-label={`Zmień dostęp: ${name}`}>
+          <CalendarRange className="size-4" aria-hidden="true" />
+          <span className="max-sm:sr-only">Dostęp</span>
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Dostęp do wydarzeń</DialogTitle>
+          <DialogDescription className="break-all">{name}</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <EventScopePicker events={events} idPrefix={`m-${member.userId}`} initial={member.eventIds} />
+          {state.status === "error" && (
+            <p role="alert" className="text-sm text-destructive">
+              {state.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? "Zapisywanie..." : "Zapisz dostęp"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -24,7 +24,7 @@ const EVENT = {
 };
 const state = { event: { ...EVENT } as typeof EVENT | null, gate: true, maxEvents: null as number | null, slugTaken: false };
 
-vi.mock("@/lib/events", () => ({ getOwnEvent: async () => state.event }));
+vi.mock("@/lib/events", () => ({ getOwnEvent: async () => state.event, getOwnEventOrgWide: async () => state.event }));
 vi.mock("@/lib/entitlements", () => ({
   featureGate: async () => (state.gate ? { ok: true } : { ok: false, message: "Serie — dostępne w pakiecie Enterprise." }),
   getLimit: async () => state.maxEvents,

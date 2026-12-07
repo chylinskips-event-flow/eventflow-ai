@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { admin, latestAuthLink, loginWithMagicLink, waitForAppMail } from "../helpers";
+import { admin, anon, latestAuthLink, loginWithMagicLink, waitForAppMail } from "../helpers";
 
 // Zespół organizacji: właściciel zaprasza organizatora i recepcję, zaproszenie z maila przyjmuje się
 // po zalogowaniu linkiem, role ograniczają panel (recepcja tylko recepcja; plan i zespół tylko właściciel),
@@ -147,4 +147,96 @@ test("właściciel zaprasza, organizator i recepcja dołączają z ograniczeniam
   await otherPage.goto(otherLink);
   await otherPage.getByRole("button", { name: "Dołącz do zespołu" }).click();
   await expect(otherPage.getByRole("alert").filter({ hasText: "należy już do organizacji" })).toBeVisible();
+});
+
+test("dostęp do wybranych wydarzeń: panel i baza (RLS) tylko dla nich", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const db = admin();
+  const owner = `wlasciciel2.${RUN}.33@e2e.test`;
+  const member = `wybrane.${RUN}.33@e2e.test`;
+  const { data: created } = await db.auth.admin.createUser({ email: owner, email_confirm: true });
+  const { data: org } = await db
+    .from("organizations")
+    .insert({ name: `Zakres ${RUN}`, slug: `e2e-zakres-${RUN}`, owner_user_id: created.user!.id, billing_email: owner })
+    .select("id")
+    .single();
+  const mkEvent = async (name: string, slug: string) =>
+    (
+      await db
+        .from("events")
+        .insert({ organization_id: org!.id, name, slug, status: "draft", timezone: "Europe/Warsaw", starts_at: "2027-03-10T09:00:00Z", ends_at: "2027-03-10T17:00:00Z" })
+        .select("id")
+        .single()
+    ).data!.id as string;
+  const allowedName = `Dozwolone ${RUN}`;
+  const otherName = `Inne ${RUN}`;
+  const allowed = await mkEvent(allowedName, `e2e-dozwolone-${RUN}`);
+  const other = await mkEvent(otherName, `e2e-inne-${RUN}`);
+
+  // Zaproszenie z wybranym jednym wydarzeniem.
+  const ownerPage = await (await browser.newContext(NO_SESSION)).newPage();
+  await loginWithMagicLink(ownerPage, "/login", owner);
+  await expect(ownerPage).toHaveURL(/\/admin\/?$/);
+  await ownerPage.goto("/admin/zespol");
+  await ownerPage.getByLabel("E-mail").fill(member);
+  await ownerPage.getByRole("radio", { name: /^Wybrane wydarzenia/ }).check();
+  await ownerPage.getByRole("button", { name: "Wyślij zaproszenie" }).click();
+  await expect(ownerPage.getByRole("alert").filter({ hasText: "Zaznacz co najmniej jedno wydarzenie" })).toBeVisible();
+  await ownerPage.getByLabel(allowedName).check();
+  await ownerPage.getByRole("button", { name: "Wyślij zaproszenie" }).click();
+  await expect(ownerPage.getByText(`Zaproszenie wysłane na ${member}.`)).toBeVisible();
+  const mail = await waitForAppMail(member, /Zaproszenie do zespołu/);
+  expect(mail.html).toContain(allowedName);
+  expect(mail.html).not.toContain(otherName);
+  const link = [...mail.html.matchAll(/href="([^"]*\/zaproszenie\/[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"))[0];
+  const page = await accept(browser, link, member);
+
+  // Panel: tylko dozwolone wydarzenie, bez nowych wydarzeń, edycji i płatności.
+  await expect(page.getByText(allowedName)).toBeVisible();
+  await expect(page.getByText(otherName)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Nowe wydarzenie" })).toHaveCount(0);
+  await page.goto(`/admin/events/${allowed}`);
+  const menu = page.getByRole("navigation", { name: "Menu wydarzenia" }).first();
+  await expect(menu.getByRole("link", { name: "Uczestnicy" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Edycje" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Płatności" })).toHaveCount(0);
+  const res = await page.goto(`/admin/events/${other}`);
+  expect(res?.status()).toBe(404);
+  await page.goto("/admin/events/new");
+  await expect(page).toHaveURL(/\/admin\/?$/);
+
+  // Baza: własna sesja członka (jak z konsoli przeglądarki) widzi i zmienia tylko dozwolone wydarzenie.
+  // Sesja z linku logowania (zmiana hasła wylogowałaby członka z przeglądarki).
+  const { data: magic } = await db.auth.admin.generateLink({ type: "magiclink", email: member });
+  const client = anon();
+  const { error: otpError } = await client.auth.verifyOtp({ token_hash: magic.properties!.hashed_token, type: "magiclink" });
+  expect(otpError).toBeNull();
+  const { data: visible } = await client.from("events").select("id").in("id", [allowed, other]);
+  expect(visible?.map((e) => e.id)).toEqual([allowed]);
+  const { data: updated } = await client.from("events").update({ name: "Przejęte" }).eq("id", other).select("id");
+  expect(updated ?? []).toHaveLength(0);
+  const { error: insertError } = await client
+    .from("events")
+    .insert({ organization_id: org!.id, name: "Nowe", slug: `e2e-nowe-${RUN}`, status: "draft", timezone: "Europe/Warsaw", starts_at: "2027-03-10T09:00:00Z", ends_at: "2027-03-10T17:00:00Z" });
+  expect(insertError, "dodawanie wydarzeń bez dostępu do całej organizacji").not.toBeNull();
+  const { error: sessionError } = await client
+    .from("sessions")
+    .insert({ event_id: other, title: "Obca sesja", starts_at: "2027-03-10T10:00:00Z", ends_at: "2027-03-10T11:00:00Z" });
+  expect(sessionError).not.toBeNull();
+  const { error: ownSessionError } = await client
+    .from("sessions")
+    .insert({ event_id: allowed, title: "Własna sesja", starts_at: "2027-03-10T10:00:00Z", ends_at: "2027-03-10T11:00:00Z" });
+  expect(ownSessionError).toBeNull();
+
+  // Właściciel rozszerza dostęp do wszystkich wydarzeń — drugie wydarzenie od razu dostępne.
+  await ownerPage.goto("/admin/zespol");
+  await expect(ownerPage.getByText(allowedName).first()).toBeVisible();
+  await ownerPage.getByRole("button", { name: `Zmień dostęp: ${member}` }).click();
+  const dialog = ownerPage.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /^Wszystkie wydarzenia/ }).check();
+  await dialog.getByRole("button", { name: "Zapisz dostęp" }).click();
+  await expect(ownerPage.getByText("Dostęp do wszystkich wydarzeń.")).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByText(otherName)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nowe wydarzenie" })).toBeVisible();
 });

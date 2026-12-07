@@ -79,3 +79,35 @@ describe("zaproszenia", () => {
     expect(html).toContain("https://eventro.pl/zaproszenie/abc");
   });
 });
+
+describe("dostęp do wybranych wydarzeń", () => {
+  it("zakres i zmiany całej organizacji", async () => {
+    const { hasOrgWideAccess, parseEventScope, scopeIncludes } = await import("@/lib/org-roles");
+    expect(scopeIncludes(null, "e1")).toBe(true);
+    expect(scopeIncludes(["e1"], "e1")).toBe(true);
+    expect(scopeIncludes(["e1"], "e2")).toBe(false);
+    expect(hasOrgWideAccess("owner", ["e1"])).toBe(true);
+    expect(hasOrgWideAccess("organizer", null)).toBe(true);
+    expect(hasOrgWideAccess("organizer", ["e1"])).toBe(false);
+    expect(hasOrgWideAccess("reception", null)).toBe(false);
+  });
+
+  it("z formularza tylko wydarzenia organizacji, bez powtórzeń", async () => {
+    const { parseEventScope } = await import("@/lib/org-roles");
+    expect(parseEventScope(["e1", "e1", "obce", 5], ["e1", "e2"])).toEqual(["e1"]);
+    expect(parseEventScope(["obce"], ["e1"])).toBe("empty");
+    expect(parseEventScope([], ["e1"])).toBe("empty");
+  });
+
+  it("mail wymienia wydarzenia z zakresu", () => {
+    const { html } = buildTeamInviteEmail({
+      organizationName: "Org",
+      inviterEmail: null,
+      role: "organizer",
+      inviteUrl: "https://eventro.pl/zaproszenie/x",
+      eventNames: ["Forum <2027>"],
+    });
+    expect(html).toContain("Forum &lt;2027&gt;");
+    expect(html).toContain("Zapraszamy Cię");
+  });
+});
