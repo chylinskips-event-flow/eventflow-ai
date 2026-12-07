@@ -45,7 +45,7 @@ export const PLAN_CATALOG: CatalogGroup[] = [
       {
         key: "page_builder", short: "Kreator strony",
         title: "Kreator strony",
-        description: "Własny układ strony wydarzenia: kolejność i widoczność bloków oraz sekcje — tekst ze zdjęciem, wideo, odliczanie, liczby, opinie, logotypy, miejsca, FAQ, dojazd, noclegi i wezwanie do działania.",
+        description: "Własny układ strony wydarzenia: kolejność i widoczność bloków oraz sekcje: tekst ze zdjęciem, wideo, odliczanie, liczby, opinie, logotypy, miejsca, FAQ, dojazd, noclegi i wezwanie do działania.",
         ready: true,
       },
       {

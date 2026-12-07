@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Funkcje",
   description:
-    "Funkcje Eventro dla organizatora, uczestnika i partnera — przed wydarzeniem, w trakcie i po nim: strona i bilety, recepcja z QR, Q&A, networking z dopasowaniem AI, panel partnera i raport.",
+    "Funkcje Eventro dla organizatora, uczestnika i partnera przed wydarzeniem, w trakcie i po nim: strona i bilety, recepcja z QR, Q&A, networking z dopasowaniem AI, panel partnera i raport.",
   alternates: { canonical: "/funkcje" },
 };
 
@@ -44,11 +44,11 @@ export default async function FeaturesPage() {
               Funkcje
             </span>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-              Jedno wydarzenie, trzy perspektywy
+              Funkcje dla organizatora, uczestnika i partnera
             </h1>
             <p className="max-w-2xl text-lg text-muted-foreground text-balance">
-              Organizator prowadzi wydarzenie, uczestnik poznaje właściwe osoby, partner zbiera kontakty — przed
-              wydarzeniem, w trakcie i po nim. Wszyscy w przeglądarce, bez instalowania aplikacji.
+              Organizator prowadzi wydarzenie, uczestnik poznaje nowe osoby, a partner zbiera kontakty. Każdy
+              korzysta z przeglądarki, przed wydarzeniem, w trakcie i po nim, bez instalowania aplikacji.
             </p>
             <nav aria-label="Dla kogo" className="flex flex-wrap justify-center gap-2">
               {AUDIENCES.map((a) => (
@@ -168,7 +168,7 @@ export default async function FeaturesPage() {
         <section className="mx-auto flex max-w-3xl flex-col items-center gap-5 px-4 py-20 text-center">
           <h2 className="text-3xl font-semibold tracking-tight text-balance">Wybierz pakiet i zacznij</h2>
           <p className="text-muted-foreground">
-            Porównaj pakiety i limity{!isBillingEnabled() && " — w okresie testów wybór pakietu jest bezpłatny"}.
+            Porównaj pakiety i limity{!isBillingEnabled() && ". W okresie testów wybór pakietu jest bezpłatny"}.
           </p>
           <Button asChild size="lg">
             <Link href="/cennik">

@@ -23,7 +23,7 @@ import { MarketingHeader } from "@/components/marketing-header";
 // tagline) dziedziczy z root layoutu.
 export const metadata: Metadata = {
   description:
-    "Platforma eventowa z networkingiem opartym na AI — rejestracja, agenda i inteligentne dopasowania kontaktów w jednym miejscu.",
+    "Platforma do organizacji wydarzeń: rejestracja, bilety, agenda i networking, w którym AI podpowiada uczestnikom kontakty.",
 };
 
 // Jak to działa — trzy kroki od utworzenia wydarzenia do kontaktów po evencie.
@@ -49,11 +49,11 @@ const steps = [
 const FAQ = [
   {
     q: "Czy uczestnicy muszą instalować aplikację?",
-    a: "Nie. Uczestnicy, obsługa recepcji i partnerzy korzystają z przeglądarki w telefonie lub komputerze — wystarczy link.",
+    a: "Nie. Uczestnicy, obsługa recepcji i partnerzy korzystają z przeglądarki w telefonie lub komputerze. Wystarczy link.",
   },
   {
     q: "Jak przyjmuję płatności za bilety?",
-    a: "Przez Przelewy24 — pieniądze trafiają bezpośrednio na konto organizatora.",
+    a: "Przez Przelewy24. Pieniądze trafiają bezpośrednio na konto organizatora.",
   },
   {
     q: "Czy partnerzy dostają dane uczestników?",
@@ -61,7 +61,7 @@ const FAQ = [
   },
   {
     q: "Ile to kosztuje?",
-    a: "Zależy od pakietu — od Free bez opłat po Enterprise z wyceną indywidualną. Szczegóły i porównanie funkcji znajdziesz w cenniku.",
+    a: "Zależy od pakietu: od bezpłatnego Free po Enterprise z wyceną indywidualną. Szczegóły i porównanie funkcji znajdziesz w cenniku.",
   },
 ];
 
@@ -81,7 +81,7 @@ export default async function Home() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/hero/home-powitanie.webp"
-            alt="Uczestnicy wydarzenia witają się — on pokazuje kod QR w telefonie"
+            alt="Dwoje uczestników wydarzenia wita się, mężczyzna pokazuje kod QR w telefonie"
             fetchPriority="high"
             className="pointer-events-none absolute right-0 top-0 -z-10 hidden h-full w-[58vw] object-cover object-[60%_center] lg:block [-webkit-mask-image:linear-gradient(to_right,transparent_0%,transparent_4%,#000_34%,#000_100%)] [mask-image:linear-gradient(to_right,transparent_0%,transparent_4%,#000_34%,#000_100%)]"
           />
@@ -90,20 +90,20 @@ export default async function Home() {
             <div className="flex max-w-xl flex-col items-center gap-6 text-center lg:items-start lg:text-left">
               <span className="inline-flex items-center gap-2 rounded-full border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
                 <Sparkles className="size-3.5" />
-                Networking napędzany AI
+                Networking z AI
               </span>
               <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
                 Wydarzenia, które łączą właściwych ludzi
               </h1>
               <p className="text-lg text-muted-foreground text-balance">
-                Rejestracja w 30 sekund bez aplikacji, agenda na żywo i networking
-                z AI, który podpowiada uczestnikom, z kim naprawdę warto
-                porozmawiać — i dlaczego.
+                Rejestracja przez link bez instalowania aplikacji, agenda na żywo
+                i networking z AI. Uczestnicy widzą, z kim warto porozmawiać
+                i dlaczego.
               </p>
               <div className="flex flex-col gap-3 sm:flex-row">
                 <Button asChild size="lg">
                   <Link href="/cennik">
-                    Zacznij — wybierz pakiet <ArrowRight className="size-4" />
+                    Wybierz pakiet <ArrowRight className="size-4" />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="outline">
@@ -115,7 +115,7 @@ export default async function Home() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/hero/home-powitanie.webp"
-                alt="Uczestnicy wydarzenia witają się — on pokazuje kod QR w telefonie"
+                alt="Dwoje uczestników wydarzenia wita się, mężczyzna pokazuje kod QR w telefonie"
                 className="mt-8 block h-[260px] w-full object-cover object-[60%_center] lg:hidden [-webkit-mask-image:linear-gradient(to_bottom,#000_34%,transparent_97%)] [mask-image:linear-gradient(to_bottom,#000_34%,transparent_97%)]"
               />
             </div>
@@ -127,10 +127,10 @@ export default async function Home() {
           <div className="mx-auto max-w-6xl px-4 py-20">
             <div className="mx-auto mb-12 max-w-2xl text-center">
               <h2 id="audiences-heading" className="text-3xl font-semibold tracking-tight">
-                Jedno wydarzenie, trzy perspektywy
+                Dla organizatora, uczestnika i partnera
               </h2>
               <p className="mt-3 text-muted-foreground">
-                Organizator, uczestnik i partner — każdy ma w Eventro swoje miejsce przed wydarzeniem, w trakcie i po nim.
+                Każda z tych osób ma w Eventro własne narzędzia przed wydarzeniem, w trakcie i po nim.
               </p>
             </div>
             <ul className="grid gap-4 lg:grid-cols-3">
@@ -213,7 +213,7 @@ export default async function Home() {
                 Jak to działa
               </h2>
               <p className="mt-3 text-muted-foreground">
-                Trzy kroki od pomysłu na wydarzenie do wartościowych kontaktów.
+                Od utworzenia wydarzenia do kontaktów, które zostają po nim.
               </p>
             </div>
             <div className="grid gap-8 sm:grid-cols-3">
@@ -311,16 +311,16 @@ export default async function Home() {
                 <CalendarClock className="size-6" aria-hidden="true" />
               </span>
               <h2 id="cta-heading" className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-                Gotowy na wydarzenie, które łączy ludzi?
+                Przygotuj swoje wydarzenie w Eventro
               </h2>
               <p className="max-w-md text-primary-foreground/85">
-                Uruchom rejestrację i networking z AI już dziś — bez wdrożeń, bez
-                aplikacji dla uczestników.
+                Rejestrację i networking z AI uruchomisz od razu, bez wdrożenia.
+                Uczestnicy nie instalują żadnej aplikacji.
               </p>
               <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
                 <Button asChild size="lg" className="bg-white text-primary shadow-sm hover:bg-white/90">
                   <Link href="/cennik">
-                    Zacznij — wybierz pakiet <ArrowRight className="size-4" />
+                    Wybierz pakiet <ArrowRight className="size-4" />
                   </Link>
                 </Button>
                 <Button

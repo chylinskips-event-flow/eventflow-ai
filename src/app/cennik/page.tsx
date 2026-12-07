@@ -12,13 +12,13 @@ import { getPublicPlans } from "@/lib/plans-public";
 export const metadata: Metadata = {
   title: "Cennik",
   description:
-    "Pakiety Eventro: Free, Pro, Business i Enterprise — limity, funkcje i ceny w jednym miejscu. Wybierz pakiet i załóż konto w kilka minut.",
+    "Pakiety Eventro Free, Pro, Business i Enterprise: limity, funkcje i ceny. Wybierz pakiet i załóż konto w kilka minut.",
   alternates: { canonical: "/cennik" },
 };
 
 const STEPS = [
   { icon: Package, title: "Wybierz pakiet", text: "Porównaj limity i funkcje poniżej." },
-  { icon: Mail, title: "Załóż konto", text: "Podaj e-mail — wyślemy link logowania, bez hasła." },
+  { icon: Mail, title: "Załóż konto", text: "Podaj e-mail, a wyślemy link do logowania. Hasło nie jest potrzebne." },
   { icon: Building2, title: "Nazwij organizację", text: "Nazwa firmy lub marki widoczna dla uczestników." },
   { icon: CalendarPlus, title: "Utwórz wydarzenie", text: "Strona wydarzenia i rejestracja od razu." },
 ];
@@ -32,26 +32,26 @@ export default async function PricingPage() {
       ? [
           {
             q: "Czy w okresie testów coś płacę?",
-            a: "Nie. Wybór pakietu jest bezpłatny i nie pobieramy prowizji od sprzedanych biletów. Pakiet działa od razu — z funkcjami i limitami jak w opisie.",
+            a: "Nie. Wybór pakietu jest bezpłatny i nie pobieramy prowizji od sprzedanych biletów. Pakiet działa od razu, z funkcjami i limitami jak w opisie.",
           },
         ]
       : []),
     {
       q: "Jak założyć konto?",
-      a: "Kliknij „Wybierz” przy pakiecie i podaj adres e-mail. Wyślemy link logowania — bez hasła. Potem nazwiesz organizację i możesz tworzyć pierwsze wydarzenie.",
+      a: "Kliknij „Wybierz” przy pakiecie i podaj adres e-mail. Wyślemy link do logowania, hasło nie jest potrzebne. Potem nazwiesz organizację i możesz tworzyć pierwsze wydarzenie.",
     },
     {
       q: "Czy mogę zmienić pakiet później?",
       a: testMode
         ? "Tak, w każdej chwili w panelu organizatora, w zakładce „Pakiety”. Zmiana działa od razu."
-        : "Tak — w panelu organizatora, w zakładce „Plan i płatności”.",
+        : "Tak, w panelu organizatora, w zakładce „Plan i płatności”.",
     },
     {
       q: "Co się stanie, gdy dojdę do limitu?",
       a: "Istniejące wydarzenia i uczestnicy zostają. Po osiągnięciu limitu nie utworzysz kolejnego wydarzenia, a rejestracja na wydarzenie, które ma komplet uczestników z limitu, zostanie zamknięta.",
     },
     {
-      q: "Mam już konto — jak zmienić pakiet?",
+      q: "Mam już konto. Jak zmienić pakiet?",
       a: "Zaloguj się i wybierz pakiet tutaj albo w panelu, w zakładce „Pakiety”.",
     },
   ];
@@ -86,7 +86,7 @@ export default async function PricingPage() {
                 <FlaskConical className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 <span>
                   <strong className="font-semibold">Okres testów:</strong> wybór pakietu jest bezpłatny. Pakiet działa
-                  od razu po założeniu konta — bez płatności i bez prowizji od biletów.
+                  od razu po założeniu konta, bez płatności i bez prowizji od biletów.
                 </span>
               </p>
             )}

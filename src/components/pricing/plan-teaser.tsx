@@ -88,7 +88,7 @@ export function PlanTeaserCard({
             ))}
             {more > 0 && (
               <li className={cn("pl-6.5 text-xs", featured ? "text-primary-foreground/75" : "text-muted-foreground")}>
-                i {more} więcej — w porównaniu pakietów
+                i {more} więcej w porównaniu pakietów
               </li>
             )}
           </ul>

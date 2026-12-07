@@ -54,8 +54,8 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
               </h1>
               <p className="text-lg text-muted-foreground text-balance">
                 {plan
-                  ? "Opowiedz o swoich wydarzeniach — ustalimy zakres, warunki i cenę dopasowaną do skali."
-                  : "Napisz, czego potrzebujesz — odpowiemy mailowo."}
+                  ? "Opowiedz o swoich wydarzeniach, a ustalimy zakres, warunki i cenę dopasowaną do skali."
+                  : "Napisz, czego potrzebujesz. Odpowiemy mailowo."}
               </p>
             </div>
 
@@ -96,7 +96,7 @@ export default async function ContactPage({ searchParams }: { searchParams: Prom
                       W przygotowaniu
                     </p>
                     <p className="text-muted-foreground">
-                      {planned.map((f) => f.title).join(", ")}. Zaznacz w formularzu, czego potrzebujesz — ustalimy termin.
+                      {planned.map((f) => f.title).join(", ")}. Zaznacz w formularzu, czego potrzebujesz, a ustalimy termin.
                     </p>
                   </div>
                 )}
