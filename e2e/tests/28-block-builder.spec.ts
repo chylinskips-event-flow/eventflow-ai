@@ -147,4 +147,55 @@ test.describe("organizator", () => {
       })
       .toEqual([after.content.images[0].storage_path]);
   });
+  test("przeciąganie myszą do drugiej kolumny; lista z ikonami, cytat i mapa na stronie", async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 1500 });
+    await page.goto(`/admin/events/${event.id}/content?tab=strona`);
+    await page.getByRole("button", { name: "Edytuj sekcję: Własny układ" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Układ kolumn").selectOption("2");
+    const right = dialog.locator("fieldset").filter({ has: page.getByText("Prawa kolumna", { exact: true }) });
+    await expect(right.getByText(/Pusta kolumna/)).toBeVisible();
+
+    // Zdjęcie z lewej kolumny przeciągnięte myszą (za uchwyt) do pustej prawej.
+    const handle = dialog.getByRole("button", { name: /^Przeciągnij blok: zdjęcie/ });
+    await handle.scrollIntoViewIfNeeded();
+    const from = (await handle.boundingBox())!;
+    const to = (await right.getByText(/Pusta kolumna/).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y + 20, { steps: 5 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 20 });
+    await expect(right.locator("[data-drop-target]")).toHaveCount(1);
+    await page.mouse.up();
+    await expect(right.locator('[data-block-kind="obraz"]')).toHaveCount(1);
+
+    const leftAdd = dialog.getByRole("group", { name: "Dodaj blok: lewa kolumna" });
+    const rightAdd = dialog.getByRole("group", { name: "Dodaj blok: prawa kolumna" });
+    await leftAdd.getByRole("button", { name: "Lista z ikonami" }).click();
+    await dialog.getByLabel("Punkty listy").fill("Warsztaty w małych grupach\nNetworking przy kawie");
+    await dialog.getByLabel("Ikona przy punktach").selectOption("star");
+    await rightAdd.getByRole("button", { name: "Cytat" }).click();
+    await dialog.getByLabel("Treść cytatu").fill("Najlepszy dzień w roku dla naszego zespołu.");
+    await dialog.getByLabel("Autor cytatu").fill("Anna Nowak");
+    await rightAdd.getByRole("button", { name: "Mapa" }).click();
+    await dialog.getByLabel("Adres na mapie").fill("Targowa 1, Łódź");
+    await dialog.getByLabel("Nazwa miejsca").fill("EC1");
+    await dialog.getByRole("button", { name: "Zapisz" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const row = await blokiRow();
+    expect(row.content.layout).toBe("2");
+    expect(row.content.columns[0].map((b) => b.kind)).toEqual(["naglowek", "tekst", "przycisk", "lista"]);
+    expect(row.content.columns[1].map((b) => b.kind)).toEqual(["obraz", "cytat", "mapa"]);
+
+    await page.goto(`/e/${event.slug}`);
+    const section = page.locator("[data-section-bloki]");
+    await expect(section.getByText("Networking przy kawie")).toBeVisible();
+    await expect(section.locator("blockquote")).toHaveText("Najlepszy dzień w roku dla naszego zespołu.");
+    await expect(section.getByText("Anna Nowak")).toBeVisible();
+    await expect(section.locator("iframe")).toHaveCount(0);
+    await section.getByRole("button", { name: "Pokaż mapę: EC1" }).click();
+    await expect(section.locator('iframe[src^="https://www.google.com/maps?q=Targowa"]')).toHaveCount(1);
+    await expect(section.getByRole("link", { name: /Otwórz w Mapach Google/ })).toHaveAttribute("href", /maps\/search/);
+  });
 });

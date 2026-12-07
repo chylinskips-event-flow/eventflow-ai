@@ -19,7 +19,7 @@ import { isBillingEnabled } from "@/lib/entitlements";
 import { SiteFooter } from "@/components/site-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 
-// Feather dla sekcji CTA (hero-nagrody) — radial, wtapia krawędzie w tło.
+// Feather dla sekcji CTA (cta-networking) — radial, wtapia krawędzie w tło.
 const ctaFeatherStyle = {
   maskImage:
     "radial-gradient(78% 82% at 54% 44%, #000 38%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0) 82%)",
@@ -88,8 +88,8 @@ export default async function Home() {
           {/* Desktop: zdjęcie full-bleed po prawej (hidden na mobile) */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/hero/hero-home.webp"
-            alt="Uczestnik wydarzenia z telefonem podczas networkingu"
+            src="/hero/home-powitanie.webp"
+            alt="Uczestnicy wydarzenia witają się — on pokazuje kod QR w telefonie"
             fetchPriority="high"
             className="pointer-events-none absolute right-0 top-0 -z-10 hidden h-full w-[58vw] object-cover object-[60%_center] lg:block [-webkit-mask-image:linear-gradient(to_right,transparent_0%,transparent_4%,#000_34%,#000_100%)] [mask-image:linear-gradient(to_right,transparent_0%,transparent_4%,#000_34%,#000_100%)]"
           />
@@ -122,8 +122,8 @@ export default async function Home() {
               {/* Mobile: zdjęcie baner pod CTA (hidden na desktop) */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/hero/hero-home.webp"
-                alt="Uczestnik wydarzenia z telefonem podczas networkingu"
+                src="/hero/home-powitanie.webp"
+                alt="Uczestnicy wydarzenia witają się — on pokazuje kod QR w telefonie"
                 className="mt-8 block h-[260px] w-full object-cover object-[60%_center] lg:hidden [-webkit-mask-image:linear-gradient(to_bottom,#000_34%,transparent_97%)] [mask-image:linear-gradient(to_bottom,#000_34%,transparent_97%)]"
               />
             </div>
@@ -318,8 +318,8 @@ export default async function Home() {
             {/* Zdjęcie */}
             <div className="w-full max-w-lg lg:max-w-none">
               <Image
-                src="/hero/hero-nagrody.webp"
-                alt="Uczestniczka wydarzenia świętująca z pucharem — owacje na sali"
+                src="/hero/cta-networking.webp"
+                alt="Uczestnicy wydarzenia rozmawiają przy kawie w przerwie"
                 width={1000}
                 height={1000}
                 sizes="(min-width:1024px) 42vw, 90vw"

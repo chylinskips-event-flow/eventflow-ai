@@ -121,8 +121,8 @@ export default async function RewardsPage({
         headline="Nagrody"
         subtitle="Wymień zebrane punkty na nagrody u organizatora."
         callout="Małe punkty. Wielkie możliwości."
-        imageSrc="/hero/hero-nagrody.webp"
-        imageAlt="Uczestniczka z trofeum i medalem"
+        imageSrc="/hero/nagrody-odbior.webp"
+        imageAlt="Uczestniczka odbiera nagrodę przy stoisku"
         backHref={eventRoot}
       />
 
