@@ -17,5 +17,6 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(`${origin}${failedLoginRedirectPath(rawNext)}`);
+  const providerError = searchParams.has("error") || searchParams.has("error_description");
+  return NextResponse.redirect(`${origin}${failedLoginRedirectPath(rawNext, providerError)}`);
 }

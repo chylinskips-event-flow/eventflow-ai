@@ -9,12 +9,24 @@ import { STEPS_WITH_PLAN, SelectedPlanNote, SignupSteps } from "@/components/sig
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { OAuthProvider } from "@/lib/oauth-providers";
+import { OAuthButtons } from "./oauth-buttons";
 
 const initialState: MagicLinkState = { status: "idle" };
 
 export type LoginPlan = { key: string; name: string; price: string };
 
-export function LoginForm({ plan = null }: { plan?: LoginPlan | null }) {
+export function LoginForm({
+  plan = null,
+  providers = [],
+  providerError = false,
+}: {
+  plan?: LoginPlan | null;
+  /** Włączone logowanie przez Google / Microsoft. */
+  providers?: OAuthProvider[];
+  /** Powrót od dostawcy z błędem (odmowa zgody, dostawca niedostępny). */
+  providerError?: boolean;
+}) {
   // Nowy klucz = świeży stan akcji (powrót z ekranu „Sprawdź skrzynkę” do formularza).
   const [attempt, setAttempt] = useState(0);
   const [email, setEmail] = useState("");
@@ -22,6 +34,8 @@ export function LoginForm({ plan = null }: { plan?: LoginPlan | null }) {
     <LoginStep
       key={attempt}
       plan={plan}
+      providers={providers}
+      providerError={providerError}
       email={email}
       onEmailChange={setEmail}
       onRetry={() => setAttempt((n) => n + 1)}
@@ -31,11 +45,15 @@ export function LoginForm({ plan = null }: { plan?: LoginPlan | null }) {
 
 function LoginStep({
   plan,
+  providers,
+  providerError,
   email,
   onEmailChange,
   onRetry,
 }: {
   plan: LoginPlan | null;
+  providers: OAuthProvider[];
+  providerError: boolean;
   email: string;
   onEmailChange: (value: string) => void;
   onRetry: () => void;
@@ -53,9 +71,10 @@ function LoginStep({
             Kliknij go na tym urządzeniu, żeby wejść do panelu.
           </>
         ) : (
-          plan
-            ? "Bez hasła — wyślemy Ci jednorazowy link na e-mail. Masz już konto? Ten sam link Cię zaloguje."
-            : "Bez hasła — wyślemy Ci jednorazowy link na e-mail. Nie masz jeszcze konta? Założymy je przy pierwszym logowaniu."
+          (providers.length
+            ? "Kontem Google lub Microsoft albo jednorazowym linkiem na e-mail, bez hasła."
+            : "Bez hasła: wyślemy Ci jednorazowy link na e-mail.") +
+          (plan ? " Masz już konto? Zalogujesz się tak samo." : " Nie masz jeszcze konta? Założymy je przy pierwszym logowaniu.")
         )
       }
       footer={
@@ -85,6 +104,22 @@ function LoginStep({
           </Button>
         </div>
       ) : (
+        <div className="flex flex-col gap-5">
+        {providerError && (
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            Nie udało się zalogować przez Google ani Microsoft. Spróbuj ponownie albo wyślij link na e-mail.
+          </p>
+        )}
+        {providers.length > 0 && (
+          <>
+            <OAuthButtons providers={providers} plan={plan?.key ?? null} />
+            <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+              <span className="h-px flex-1 bg-border" />
+              albo linkiem na e-mail
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          </>
+        )}
         <form action={formAction} className="flex flex-col gap-4">
           {plan && <input type="hidden" name="plan" value={plan.key} />}
           <div className="flex flex-col gap-2">
@@ -120,6 +155,7 @@ function LoginStep({
             {isPending ? "Wysyłanie..." : "Wyślij link logowania"}
           </Button>
         </form>
+        </div>
       )}
     </AuthShell>
   );
