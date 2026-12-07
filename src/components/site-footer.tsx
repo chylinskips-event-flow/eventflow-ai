@@ -37,7 +37,7 @@ export function SiteFooter() {
     <footer className="mt-16 border-t bg-card">
       <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="flex flex-col gap-3">
-          <Link href="/" aria-label="Eventro — strona główna" className="w-fit">
+          <Link href="/" aria-label="Eventro, strona główna" className="w-fit">
             <Logo variant="adaptive" />
           </Link>
           <p className="max-w-xs text-sm text-muted-foreground">

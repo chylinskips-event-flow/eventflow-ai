@@ -20,7 +20,7 @@ export function MarketingHeader({ current }: { current?: "/cennik" | "/funkcje" 
   return (
     <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" aria-label="Eventro — strona główna" className="shrink-0">
+        <Link href="/" aria-label="Eventro, strona główna" className="shrink-0">
           <Logo variant="adaptive" />
         </Link>
         <nav aria-label="Główne" className="hidden items-center gap-6 md:flex">

@@ -44,13 +44,13 @@ export const AUDIENCES: { key: Audience; title: string; lead: string; icon: Luci
   {
     key: "uczestnik",
     title: "Dla uczestnika",
-    lead: "Wszystko w telefonie, bez instalowania aplikacji — i kontakty, które nie przepadną po wydarzeniu.",
+    lead: "Wszystko w telefonie, bez instalowania aplikacji. Kontakty z wydarzenia zostają na liście także po nim.",
     icon: Users,
   },
   {
     key: "partner",
     title: "Dla partnera",
-    lead: "Własny panel do przygotowania stoiska i zbierania kontaktów od uczestników — za ich zgodą.",
+    lead: "Własny panel do przygotowania stoiska i zbierania kontaktów od uczestników, którzy się na to zgodzą.",
     icon: Handshake,
   },
 ];
@@ -77,7 +77,7 @@ export const BENEFITS: Record<Audience, Benefit[]> = {
     { phase: "w-trakcie", text: "Recepcja ze skanerem QR i link dla obsługi", module: "recepcja", home: true },
     { phase: "w-trakcie", text: "Posiłki i strefy wejścia na kod QR", module: "posilki-strefy" },
     { phase: "w-trakcie", text: "Q&A, ankiety, rzutnik i panel prowadzącego", module: "qa-ankiety", feature: "live_qa" },
-    { phase: "w-trakcie", text: "Business Mixer — rundy rozmów przy stolikach", module: "business-mixer", feature: "business_mixer" },
+    { phase: "w-trakcie", text: "Business Mixer: rundy rozmów przy stolikach", module: "business-mixer", feature: "business_mixer" },
     { phase: "w-trakcie", text: "Grywalizacja: zadania, punkty i ranking", module: "grywalizacja", feature: "gamification" },
     { phase: "po", text: "Raport: frekwencja, sprzedaż, oceny sesji, networking", module: "raport", home: true },
     { phase: "po", text: "Eksport uczestników z obecnością i rozliczenia do CSV", module: "raport" },
@@ -97,10 +97,10 @@ export const BENEFITS: Record<Audience, Benefit[]> = {
     { phase: "po", text: "Zdjęcia z wydarzenia w panelu uczestnika", module: "zdjecia" },
   ],
   partner: [
-    { phase: "przed", text: "Zaproszenie do panelu — logowanie bez hasła", module: "partnerzy", feature: "partner_portal" },
+    { phase: "przed", text: "Zaproszenie do panelu i logowanie bez hasła", module: "partnerzy", feature: "partner_portal" },
     { phase: "przed", text: "Wizytówka, oferta i materiały do pobrania", module: "partnerzy", feature: "partner_portal", home: true },
     { phase: "przed", text: "Zapotrzebowanie na stoisko i godziny montażu", module: "partnerzy", feature: "partner_portal" },
-    { phase: "w-trakcie", text: "Kod QR stoiska — kontakty od uczestników za zgodą", module: "kontakty-partnera", feature: "partner_portal", needsPartnerLeads: true, home: true },
+    { phase: "w-trakcie", text: "Kod QR stoiska: kontakty od uczestników za ich zgodą", module: "kontakty-partnera", feature: "partner_portal", needsPartnerLeads: true, home: true },
     { phase: "w-trakcie", text: "Krótkie pytania do osób odwiedzających stoisko", module: "kontakty-partnera", feature: "partner_portal", needsPartnerLeads: true },
     { phase: "w-trakcie", text: "Profil na stronie wydarzenia i w panelu uczestnika", module: "partnerzy", feature: "partner_portal" },
     { phase: "po", text: "Lista kontaktów z eksportem do CSV", module: "kontakty-partnera", feature: "partner_portal", needsPartnerLeads: true, home: true },
@@ -131,7 +131,7 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: LayoutTemplate,
     title: "Strona wydarzenia w Twoich barwach",
-    lead: "Gotowa strona z agendą, prelegentami i biletami — w kolorze i z logo wydarzenia.",
+    lead: "Gotowa strona z agendą, prelegentami i biletami, w kolorze i z logo wydarzenia.",
     points: [
       { text: "Kolor akcentu i logo na stronie, w mailach i na identyfikatorach" },
       { text: "Agenda, prelegenci i partnerzy aktualizowani z panelu" },
@@ -149,9 +149,9 @@ export const MODULES: MarketingModule[] = [
     lead: "Bilety bezpłatne i płatne, z pulą miejsc, oknem sprzedaży i kodami rabatowymi.",
     points: [
       { text: "Typy biletów z pulą miejsc i terminem sprzedaży" },
-      { text: "Sprzedaż przez Przelewy24 — pieniądze trafiają na konto organizatora", feature: "tickets_paid" },
+      { text: "Sprzedaż przez Przelewy24, pieniądze trafiają na konto organizatora", feature: "tickets_paid" },
       { text: "Kody rabatowe procentowe i kwotowe", feature: "tickets_paid" },
-      { text: "Rezerwacja miejsca na czas płatności — bez sprzedaży ponad pulę" },
+      { text: "Rezerwacja miejsca na czas płatności, więc pula biletów nie zostanie przekroczona" },
     ],
     feature: "tickets_free",
     image: { src: "/funkcje/bilety.webp", alt: "Panel biletów z typami biletów i sprzedażą", kind: "desktop" },
@@ -161,11 +161,11 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: ScanLine,
     title: "Recepcja i skaner QR",
-    lead: "Meldowanie w kilka sekund — skanerem w telefonie albo z listy.",
+    lead: "Meldowanie skanerem w telefonie albo z listy uczestników.",
     points: [
       { text: "Skaner kodów QR w przeglądarce telefonu" },
       { text: "Lista z wyszukiwaniem i licznikiem obecnych" },
-      { text: "Link dla obsługi recepcji — bez zakładania kont, do odwołania jednym kliknięciem" },
+      { text: "Link dla obsługi recepcji bez zakładania kont, który wyłączysz jednym kliknięciem" },
     ],
     feature: "reception_checkin",
     image: { src: "/funkcje/recepcja.webp", alt: "Panel recepcji z licznikiem obecności", kind: "desktop" },
@@ -175,7 +175,7 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: IdCard,
     title: "Identyfikatory do druku",
-    lead: "Plik PDF z identyfikatorami dla wszystkich uczestników — gotowy do drukarki.",
+    lead: "Plik PDF z identyfikatorami wszystkich uczestników, gotowy do druku.",
     points: [
       { text: "Format A6 z kodem QR, imieniem, firmą i stanowiskiem" },
       { text: "Logo, kolor wydarzenia i własne tło" },
@@ -189,7 +189,7 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: UtensilsCrossed,
     title: "Posiłki i strefy wejścia",
-    lead: "Lunch, bankiet czy strefa VIP — wydawane i sprawdzane po kodzie QR uczestnika.",
+    lead: "Lunch, bankiet albo strefa VIP: obsługa sprawdza uprawnienia po kodzie QR uczestnika.",
     points: [
       { text: "Wydawanie posiłków przez obsługę z linku, bez podwójnego wydania" },
       { text: "Strefy wejścia z listą uprawnionych osób" },
@@ -205,7 +205,7 @@ export const MODULES: MarketingModule[] = [
     title: "Q&A, ankiety i oceny sesji",
     lead: "Publiczność zadaje pytania i głosuje, prowadzący widzi je na bieżąco.",
     points: [
-      { text: "Pytania z sali z głosowaniem — najważniejsze na górze" },
+      { text: "Pytania z sali z głosowaniem, najwyżej oceniane na górze listy" },
       { text: "Ankiety na żywo i oceny sesji" },
       { text: "Ekran rzutnika i osobny panel dla prowadzącego" },
     ],
@@ -217,7 +217,7 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: Handshake,
     title: "Business Mixer",
-    lead: "Rundy rozmów przy stolikach — każdy pozna nowe osoby, a nie te same co rundę.",
+    lead: "Rundy rozmów przy stolikach. W każdej rundzie uczestnicy siadają z innymi osobami.",
     points: [
       { text: "Automatyczny plan stolików na kolejne rundy, bez powtarzania tych samych par" },
       { text: "Pytania na rozpoczęcie rozmowy przy każdym stoliku" },
@@ -231,7 +231,7 @@ export const MODULES: MarketingModule[] = [
     audience: "organizator",
     icon: BarChart3,
     title: "Raport po wydarzeniu",
-    lead: "Najważniejsze liczby w jednym miejscu — i dane do pobrania.",
+    lead: "Najważniejsze liczby z wydarzenia i dane do pobrania.",
     points: [
       { text: "Frekwencja: zarejestrowani, obecni i odsetek obecności" },
       { text: "Sprzedaż biletów, najlepiej ocenione sesje i pytania z sali" },
@@ -248,8 +248,8 @@ export const MODULES: MarketingModule[] = [
     title: "Zdjęcia z wydarzenia",
     lead: "Fotograf wgrywa zdjęcia przez link, a uczestnicy oglądają je w swoim panelu.",
     points: [
-      { text: "Link dla fotografa — bez zakładania konta" },
-      { text: "Galeria dla uczestników, którzy byli na wydarzeniu — opcjonalnie ze znakiem wodnym" },
+      { text: "Link dla fotografa, bez zakładania konta" },
+      { text: "Galeria dla uczestników obecnych na wydarzeniu, opcjonalnie ze znakiem wodnym" },
       { text: "Publiczna sekcja „Galeria” na stronie wydarzenia", feature: "photo_gallery" },
     ],
     feature: "event_photos",
@@ -261,7 +261,7 @@ export const MODULES: MarketingModule[] = [
     audience: "uczestnik",
     icon: UserPlus,
     title: "Rejestracja bez aplikacji",
-    lead: "Zapis przez link — kod QR do wejścia przychodzi mailem.",
+    lead: "Zapis przez link. Kod QR do wejścia przychodzi mailem.",
     points: [
       { text: "Formularz zapisu ze zgodami RODO, także z telefonu" },
       { text: "Zatwierdzanie zgłoszeń przez organizatora, gdy liczba miejsc jest ograniczona" },
@@ -276,7 +276,7 @@ export const MODULES: MarketingModule[] = [
     audience: "uczestnik",
     icon: CalendarRange,
     title: "Panel uczestnika w telefonie",
-    lead: "Kod QR, agenda i wszystko o wydarzeniu w jednym miejscu — bez instalowania aplikacji.",
+    lead: "Kod QR, agenda i informacje o wydarzeniu w przeglądarce telefonu, bez instalowania aplikacji.",
     points: [
       { text: "„Co teraz trwa” i własna „Moja agenda”" },
       { text: "Kod QR do wejścia zawsze pod ręką" },
@@ -290,7 +290,7 @@ export const MODULES: MarketingModule[] = [
     audience: "uczestnik",
     icon: Sparkles,
     title: "Networking z dopasowaniem AI",
-    lead: "Na wydarzeniu uczestnik widzi, z kim warto porozmawiać i dlaczego — odnajduje tę osobę i wymienia kontakt na miejscu.",
+    lead: "Uczestnik widzi, z kim warto porozmawiać i dlaczego. Może odszukać tę osobę na miejscu i wymienić się kontaktem.",
     points: [
       { text: "Dopasowania AI na podstawie profili i celów uczestników, z uzasadnieniem" },
       { text: "Pierwsze pytanie do rozmowy przy każdej podpowiedzi" },
@@ -318,7 +318,7 @@ export const MODULES: MarketingModule[] = [
     audience: "uczestnik",
     icon: BellRing,
     title: "Kontakty, które nie przepadną",
-    lead: "Po wydarzeniu wszystkie poznane osoby są w jednym miejscu — z przypomnieniem, do kogo jeszcze się odezwać.",
+    lead: "Po wydarzeniu poznane osoby są na jednej liście, z przypomnieniem, do kogo jeszcze się odezwać.",
     points: [
       { text: "Lista kontaktów z e-mailem i prywatną notatką do każdej osoby" },
       { text: "Przypomnienia „do odezwania się” w panelu, oznaczenie „zrobione” jednym kliknięciem" },
@@ -333,10 +333,10 @@ export const MODULES: MarketingModule[] = [
     audience: "partner",
     icon: BadgeCheck,
     title: "Panel partnera",
-    lead: "Partnerzy sami przygotowują wizytówkę, materiały i stoisko — organizator tylko akceptuje.",
+    lead: "Partnerzy sami przygotowują wizytówkę, materiały i stoisko, a organizator je akceptuje.",
     points: [
       { text: "Zaproszenie mailem, logowanie bez hasła" },
-      { text: "Wizytówka, oferta i materiały do pobrania — publikowane po akceptacji organizatora" },
+      { text: "Wizytówka, oferta i materiały do pobrania, publikowane po akceptacji organizatora" },
       { text: "Zapotrzebowanie na stoisko i godziny montażu w jednym miejscu" },
     ],
     feature: "partner_portal",
@@ -363,11 +363,11 @@ export const MODULES: MarketingModule[] = [
 export const DIFFERENTIATORS: { title: string; text: string }[] = [
   {
     title: "Bez aplikacji do instalowania",
-    text: "Uczestnicy, obsługa i partnerzy korzystają z przeglądarki — wystarczy link.",
+    text: "Uczestnicy, obsługa i partnerzy korzystają z przeglądarki. Wystarczy link.",
   },
   {
     title: "Cały event w jednym narzędziu",
-    text: "Strona, bilety, recepcja, posiłki, Q&A, networking i partnerzy — bez łączenia kilku usług.",
+    text: "Strona, bilety, recepcja, posiłki, Q&A, networking i partnerzy w jednym panelu.",
   },
   {
     title: "W barwach Twojego wydarzenia",
