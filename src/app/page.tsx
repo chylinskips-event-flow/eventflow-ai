@@ -19,14 +19,6 @@ import { isBillingEnabled } from "@/lib/entitlements";
 import { SiteFooter } from "@/components/site-footer";
 import { MarketingHeader } from "@/components/marketing-header";
 
-// Feather dla sekcji CTA (cta-networking) — radial, wtapia krawędzie w tło.
-const ctaFeatherStyle = {
-  maskImage:
-    "radial-gradient(78% 82% at 54% 44%, #000 38%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0) 82%)",
-  WebkitMaskImage:
-    "radial-gradient(78% 82% at 54% 44%, #000 38%, rgba(0,0,0,0.55) 60%, rgba(0,0,0,0) 82%)",
-};
-
 // Wariant B jako meta description (SEO) — reszta metadanych (title template,
 // tagline) dziedziczy z root layoutu.
 export const metadata: Metadata = {
@@ -295,37 +287,51 @@ export default async function Home() {
           </div>
         </section>
 
-        {/* CTA końcowe */}
-        <section className="mx-auto max-w-6xl px-4 py-24">
-          <div className="flex flex-col items-center gap-10 text-center lg:grid lg:grid-cols-2 lg:items-center lg:gap-16 lg:text-left">
-            {/* Tekst + przycisk */}
-            <div className="flex flex-col items-center gap-6 lg:items-start">
-              <CalendarClock className="size-10 text-primary" />
-              <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-                Gotowy na wydarzenie, które łączy ludzi?
-              </h2>
-              <p className="max-w-xl text-muted-foreground">
-                Uruchom rejestrację i networking z AI już dziś — bez wdrożeń, bez
-                aplikacji dla uczestników.
-              </p>
-              <Button asChild size="lg">
-                <Link href="/cennik">
-                  Zacznij — wybierz pakiet <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-            </div>
-
-            {/* Zdjęcie */}
-            <div className="w-full max-w-lg lg:max-w-none">
+        {/* CTA końcowe — baner na kolorze marki, zdjęcie wtopione w tło od strony tekstu */}
+        <section aria-labelledby="cta-heading" className="mx-auto max-w-6xl px-4 py-20 md:py-24">
+          <div className="relative isolate overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-xl shadow-primary/20 lg:grid lg:min-h-[440px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            {/* Zdjęcie: na telefonie nad tekstem, na komputerze po prawej na pełną wysokość */}
+            <div className="relative h-60 sm:h-72 lg:order-2 lg:h-auto">
               <Image
                 src="/hero/cta-networking.webp"
                 alt="Uczestnicy wydarzenia rozmawiają przy kawie w przerwie"
-                width={1000}
-                height={1000}
-                sizes="(min-width:1024px) 42vw, 90vw"
-                className="w-full max-h-[280px] object-cover object-top lg:max-h-none lg:h-auto"
-                style={ctaFeatherStyle}
+                fill
+                sizes="(min-width:1024px) 560px, 100vw"
+                className="object-cover object-[50%_30%]"
               />
+              {/* Przejście w kolor marki: w dół na telefonie, w lewo na komputerze */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-primary via-primary/10 to-transparent lg:bg-gradient-to-r lg:from-primary lg:via-primary/20 lg:to-transparent"
+              />
+            </div>
+
+            <div className="relative flex flex-col items-center gap-6 px-6 pt-2 pb-10 text-center sm:px-10 lg:items-start lg:justify-center lg:py-14 lg:pr-4 lg:pl-14 lg:text-left">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-white/15">
+                <CalendarClock className="size-6" aria-hidden="true" />
+              </span>
+              <h2 id="cta-heading" className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                Gotowy na wydarzenie, które łączy ludzi?
+              </h2>
+              <p className="max-w-md text-primary-foreground/85">
+                Uruchom rejestrację i networking z AI już dziś — bez wdrożeń, bez
+                aplikacji dla uczestników.
+              </p>
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+                <Button asChild size="lg" className="bg-white text-primary shadow-sm hover:bg-white/90">
+                  <Link href="/cennik">
+                    Zacznij — wybierz pakiet <ArrowRight className="size-4" />
+                  </Link>
+                </Button>
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="border-white/40 bg-transparent text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
+                >
+                  <Link href="/kontakt">Porozmawiajmy</Link>
+                </Button>
+              </div>
             </div>
           </div>
         </section>
