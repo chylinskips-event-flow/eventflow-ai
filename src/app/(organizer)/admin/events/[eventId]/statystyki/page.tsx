@@ -143,12 +143,12 @@ export default async function EventStatsPage({
             <h2 id="sources-title" className="text-base font-semibold">
               Skąd przychodzą
             </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[28rem] text-left text-sm">
+            <div>
+              <table className="w-full text-left text-sm">
                 <thead className="text-xs text-muted-foreground">
                   <tr>
                     <th className="py-2 pr-3 font-medium">Źródło</th>
-                    <th className="w-2/5 py-2 pr-3 font-medium">Odwiedzający</th>
+                    <th className="py-2 pr-3 font-medium sm:w-2/5">Odwiedzający</th>
                     <th className="py-2 pr-3 text-right font-medium">Rejestracje</th>
                     <th className="py-2 text-right font-medium">Konwersja</th>
                   </tr>
@@ -156,10 +156,10 @@ export default async function EventStatsPage({
                 <tbody className="divide-y tabular-nums">
                   {stats.sources.map((s) => (
                     <tr key={s.source}>
-                      <td className="py-2 pr-3 font-medium break-all">{sourceLabel(s.source)}</td>
+                      <td className="py-2 pr-3 font-medium [overflow-wrap:anywhere]">{sourceLabel(s.source)}</td>
                       <td className="py-2 pr-3">
                         <span className="flex items-center gap-2">
-                          <span className="h-2 rounded-r-[4px] bg-primary" style={{ width: `${Math.max(2, (s.visitors / maxSource) * 100)}%` }} aria-hidden="true" />
+                          <span className="hidden h-2 rounded-r-[4px] bg-primary sm:block" style={{ width: `${Math.max(2, (s.visitors / maxSource) * 100)}%` }} aria-hidden="true" />
                           <span>{fmt.format(s.visitors)}</span>
                         </span>
                       </td>

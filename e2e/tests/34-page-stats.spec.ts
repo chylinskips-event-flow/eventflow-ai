@@ -40,12 +40,13 @@ test("odwiedziny i rejestracje ze strony w statystykach organizatora", async ({ 
     .single();
   if (error) throw new Error(error.message);
 
-  // Osoba A: wejście z newslettera (UTM), potem agenda i rejestracja (ekran potwierdzenia).
+  // Osoba A: wejście z newslettera (UTM), potem agenda (bez biletu wraca na stronę główną)
+  // i rejestracja (ekran potwierdzenia).
   const a = await visit(browser, CHROME, `/e/${slug}?utm_source=newsletter&utm_campaign=zapowiedz`);
   const agendaBeacon = a.waitForRequest((r) => r.url().endsWith("/visit"));
   await a.goto(`/e/${slug}/agenda`);
   await agendaBeacon;
-  const regBeacon = a.waitForRequest((r) => r.url().endsWith("/visit") && (r.postData() ?? "").includes('"registration"'));
+  const regBeacon = a.waitForRequest((r) => r.url().endsWith("/visit"));
   await a.goto(`/e/${slug}/welcome?name=Ala&status=approved`);
   await regBeacon;
 
@@ -59,7 +60,7 @@ test("odwiedziny i rejestracje ze strony w statystykach organizatora", async ({ 
   await dntCtx.addInitScript(() => Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" }));
   await (await dntCtx.newPage()).goto(`/e/${slug}`);
 
-  // Odsłony: A — strona główna i agenda, B — strona główna. Robot, podgląd i „Do Not Track” pominięte.
+  // Odsłony: A — dwie (newsletter, potem powrót z agendy), B — jedna. Robot, podgląd i „Do Not Track” pominięte.
   await expect
     .poll(async () => (await db.from("event_page_visits").select("kind", { count: "exact", head: true }).eq("event_id", ev.id)).count, {
       timeout: 10_000,
@@ -67,7 +68,7 @@ test("odwiedziny i rejestracje ze strony w statystykach organizatora", async ({ 
     .toBeGreaterThanOrEqual(4);
   await new Promise((r) => setTimeout(r, 1500));
   const { data: rows } = await db.from("event_page_visits").select("kind, page, source, campaign, device").eq("event_id", ev.id);
-  expect(rows?.filter((r) => r.kind === "view").map((r) => r.page).sort()).toEqual(["agenda", "home", "home"]);
+  expect(rows?.filter((r) => r.kind === "view").map((r) => r.page).sort()).toEqual(["home", "home", "home"]);
   expect(rows?.find((r) => r.source === "newsletter")?.campaign).toBe("zapowiedz");
   expect(rows?.find((r) => r.source === "linkedin")?.device).toBe("mobile");
   expect(rows?.some((r) => r.kind === "registration" && r.page === "welcome")).toBe(true);
@@ -83,6 +84,6 @@ test("odwiedziny i rejestracje ze strony w statystykach organizatora", async ({ 
   const newsletter = org.getByRole("row").filter({ hasText: "newsletter" });
   await expect(newsletter.getByRole("cell").nth(2)).toHaveText("1");
   await expect(org.getByRole("row").filter({ hasText: "LinkedIn" })).toBeVisible();
-  await expect(org.getByText("zapowiedz")).toBeVisible();
+  await expect(org.getByRole("listitem").filter({ hasText: "zapowiedz" })).toBeVisible();
   await expect(org.getByText("Odwiedzający dziennie")).toBeVisible();
 });
