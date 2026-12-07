@@ -135,7 +135,7 @@ function WindowsEditor({ prefix, label, initial }: { prefix: "setup" | "teardown
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium">{label}</p>
       {rows.length === 0 && (
-        <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">Brak okna — partner poda orientacyjne godziny.</p>
+        <p className="rounded-xl border border-dashed px-3 py-2 text-xs text-muted-foreground">Brak okna. Partner poda orientacyjne godziny.</p>
       )}
       {rows.map((r) => (
         <div key={r.key} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-xl bg-muted/40 p-2 sm:flex sm:flex-wrap">
@@ -221,7 +221,7 @@ export function CatalogCard({ eventId, catalog }: { eventId: string; catalog: Ca
       </div>
       <SectionIntro className="-mt-1">
         Pozycje, które partner może zamówić na stoisko. Limit w pakiecie to liczba sztuk wliczona dla danego
-        poziomu — powyżej limitu wniosek jest możliwy, ale oznaczony „ponad pakiet”. Puste pole = bez limitu.
+        poziomu. Powyżej limitu wniosek jest możliwy, ale oznaczony „ponad pakiet”. Puste pole = bez limitu.
       </SectionIntro>
       {adding && <CatalogForm eventId={eventId} item={null} onDone={() => setAdding(false)} />}
       {catalog.length > 0 ? (

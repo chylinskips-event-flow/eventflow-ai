@@ -122,7 +122,7 @@ export default async function PlatformOrganizationPage({
               <dt className="text-muted-foreground">Subskrypcja Stripe</dt>
               <dd>
                 {org.subscription
-                  ? `${org.subscription.plan_key} — ${SUB_STATUS[org.subscription.status] ?? org.subscription.status}` +
+                  ? `${org.subscription.plan_key} · ${SUB_STATUS[org.subscription.status] ?? org.subscription.status}` +
                     (org.subscription.current_period_end &&
                     ["trialing", "active", "past_due"].includes(org.subscription.status)
                       ? `, do ${formatDate(org.subscription.current_period_end)}`
@@ -203,7 +203,7 @@ export default async function PlatformOrganizationPage({
                   name="reason"
                   required
                   maxLength={500}
-                  placeholder="np. pilot — grandfathering"
+                  placeholder="np. pilot, grandfathering"
                   defaultValue={override?.reason ?? ""}
                 />
               </div>
@@ -232,7 +232,7 @@ export default async function PlatformOrganizationPage({
             <div className="flex flex-col gap-3 text-sm">
               <p>
                 Zawieszone {formatDate(org.suspension.created_at)}
-                {org.suspension.reason ? ` — ${org.suspension.reason}` : ""}
+                {org.suspension.reason ? `. Powód: ${org.suspension.reason}` : ""}
               </p>
               <PlatformActionForm
                 action={unsuspendOrganization.bind(null, org.id)}
@@ -278,8 +278,8 @@ function SelectionCard({
 }) {
   const access = currentAccess(billingEnabled, selection, effective);
   const description = billingEnabled
-    ? "Billing włączony — wybór z okresu testów nie obowiązuje, liczy się plan efektywny poniżej."
-    : "Billing wyłączony — organizator korzysta bezpłatnie z funkcji i limitów wybranego pakietu, bez prowizji od biletów.";
+    ? "Billing włączony: wybór z okresu testów nie obowiązuje, liczy się plan efektywny poniżej."
+    : "Billing wyłączony: organizator korzysta bezpłatnie z funkcji i limitów wybranego pakietu, bez prowizji od biletów.";
 
   const changeForm = billingEnabled ? null : (
     <SelectionForm organizationId={organizationId} selection={selection} plans={plans} />
@@ -292,7 +292,7 @@ function SelectionCard({
           Organizator nie wybrał pakietu.{" "}
           {access.kind === "pilot" ? (
             <>
-              Obowiązuje <strong className="font-medium">pełny dostęp pilotażu</strong> — wszystkie funkcje, bez limitów.
+              Obowiązuje <strong className="font-medium">pełny dostęp pilotażu</strong>: wszystkie funkcje, bez limitów.
             </>
           ) : (
             <>
@@ -314,8 +314,8 @@ function SelectionCard({
     access.kind === "selection"
       ? { label: "Obowiązuje teraz", variant: "success" as const }
       : access.kind === "billing"
-        ? { label: "Nie obowiązuje — billing włączony", variant: "secondary" as const }
-        : { label: "Pakiet nieaktywny — pełny dostęp pilotażu", variant: "warning" as const };
+        ? { label: "Nie obowiązuje (billing włączony)", variant: "secondary" as const }
+        : { label: "Pakiet nieaktywny, pełny dostęp pilotażu", variant: "warning" as const };
 
   const limit = (value: number | null | undefined) => (value == null ? "bez limitu" : `do ${value}`);
 
@@ -364,7 +364,7 @@ function SelectionCard({
             <h3 className="font-medium">
               Funkcje{" "}
               <span className="font-normal text-muted-foreground">
-                — włączone {enabled.length} z {FEATURE_KEYS.length}
+                (włączone {enabled.length} z {FEATURE_KEYS.length})
               </span>
             </h3>
             <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -445,7 +445,7 @@ function SelectionForm({
       {selection && (
         <PlatformActionForm
           action={clearPlanSelection.bind(null, organizationId)}
-          submitLabel="Usuń wybór — pełny dostęp"
+          submitLabel="Usuń wybór (pełny dostęp)"
           variant="outline"
           confirm="Usunąć wybrany pakiet? Organizacja wróci do pełnego dostępu pilotażu (wszystkie funkcje, bez limitów)."
         />

@@ -17,7 +17,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eventId:
   const view = new URL(req.url).searchParams.get("view") === "booths" ? "booths" : "totals";
   const data = await loadBoothData(() => getLogisticsData(eventId));
   if (!data.ok) {
-    return new Response("Nie udało się wczytać logistyki stoisk — sprawdź migracje bazy.", {
+    return new Response("Nie udało się wczytać logistyki stoisk. Sprawdź migracje bazy.", {
       status: 500,
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });

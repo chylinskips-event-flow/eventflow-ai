@@ -40,7 +40,7 @@ export default async function PlatformInquiriesPage() {
 
       {inquiries === null ? (
         <p role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          Nie udało się wczytać zapytań — sprawdź, czy migracja sales_inquiries została zastosowana.
+          Nie udało się wczytać zapytań. Sprawdź, czy migracja sales_inquiries została zastosowana.
         </p>
       ) : inquiries.length === 0 ? (
         <p className="rounded-2xl border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">

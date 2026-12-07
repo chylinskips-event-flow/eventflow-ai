@@ -213,7 +213,7 @@ export function validateMaterialFile(
   if (!MATERIAL_TYPES[file.type]) {
     return { ok: false, error: `Dozwolone formaty: ${Object.values(MATERIAL_TYPES).join(", ")}.` };
   }
-  if (file.size > MATERIAL_MAX_BYTES) return { ok: false, error: "Plik jest za duży — maksymalny rozmiar to 4 MB." };
+  if (file.size > MATERIAL_MAX_BYTES) return { ok: false, error: "Plik jest za duży. Maksymalny rozmiar to 4 MB." };
   return { ok: true };
 }
 

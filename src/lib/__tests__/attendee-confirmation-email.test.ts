@@ -56,7 +56,7 @@ describe("mail potwierdzenia rejestracji", () => {
 
   it("treść: nagłówek z nazwą wydarzenia, powitanie, przycisk, link awaryjny, stopka marki", async () => {
     const mail = await send();
-    expect(mail.subject).toBe("Potwierdzenie rejestracji – Next Stop Łódź");
+    expect(mail.subject).toBe("Potwierdzenie rejestracji: Next Stop Łódź");
     expect(mail.html).toContain("Next Stop Łódź");
     expect(mail.html).toContain("Witaj, Łucja!");
     expect(mail.html).toContain("Pokaż ten kod przy wejściu");
@@ -86,7 +86,7 @@ describe("mail potwierdzenia rejestracji", () => {
       firstName: "Ola <Admin>",
       event: { id: "ev1", slug: "rock", name: 'Rock & Roll <Live> "2026"' } as never,
     });
-    expect(mail.subject).toBe('Potwierdzenie rejestracji – Rock & Roll <Live> "2026"');
+    expect(mail.subject).toBe('Potwierdzenie rejestracji: Rock & Roll <Live> "2026"');
     expect(mail.subject).not.toContain("&amp;");
     expect(mail.html).toContain("Rock &amp; Roll &lt;Live&gt;");
     expect(mail.html).not.toContain("<Live>");
@@ -101,8 +101,8 @@ describe("mail potwierdzenia rejestracji", () => {
     await sendAttendeePendingApprovalEmail({ to: "a@example.com", firstName: "A", event: ev });
     await sendAttendeeRejectedEmail({ to: "a@example.com", firstName: "A", event: ev });
     expect(sent.map((m) => m.subject)).toEqual([
-      "Zgłoszenie oczekuje na zatwierdzenie – Rock & Roll",
-      "Rejestracja nie została zatwierdzona – Rock & Roll",
+      "Zgłoszenie oczekuje na zatwierdzenie: Rock & Roll",
+      "Rejestracja nie została zatwierdzona: Rock & Roll",
     ]);
   });
 

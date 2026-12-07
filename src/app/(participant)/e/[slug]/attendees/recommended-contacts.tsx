@@ -56,7 +56,7 @@ export function RecommendedContacts({
             <Sparkles className="size-6" />
           </div>
           <h2 className="text-lg font-semibold">
-            Odkryj, z kim warto porozmawiać
+            Sprawdź, z kim warto porozmawiać
           </h2>
           <p className="max-w-md text-sm text-muted-foreground">
             AI dobierze dla Ciebie kontakty na podstawie zainteresowań i celów.
@@ -96,7 +96,7 @@ export function RecommendedContacts({
         <Card>
           <CardContent className="py-8 text-center">
             <p className="text-sm text-muted-foreground">
-              Nie znaleźliśmy jeszcze dopasowań – spróbuj ponownie, gdy więcej
+              Nie znaleźliśmy jeszcze dopasowań. Spróbuj ponownie, gdy więcej
               osób się zarejestruje.
             </p>
           </CardContent>

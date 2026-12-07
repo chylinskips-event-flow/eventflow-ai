@@ -115,7 +115,7 @@ export function NextSteps({
             <p className="font-medium">Wszystko uzupełnione</p>
             <p className="text-muted-foreground">
               {hasWaiting
-                ? "Część zmian czeka jeszcze na akceptację organizatora — damy znać e-mailem."
+                ? "Część zmian czeka jeszcze na akceptację organizatora. Damy znać e-mailem."
                 : "Możesz wrócić tu w każdej chwili, żeby coś poprawić."}
             </p>
           </div>

@@ -76,7 +76,7 @@ export function SessionEngagement({
           !canAsk
             ? "Pytania można zadawać przed wydarzeniem i w jego trakcie."
             : engagement.myQuestionCount >= MAX_QUESTIONS_PER_ATTENDEE
-              ? `Zadano już ${MAX_QUESTIONS_PER_ATTENDEE} pytań — to limit na jedną sesję.`
+              ? `Zadano już ${MAX_QUESTIONS_PER_ATTENDEE} pytań. To limit na jedną sesję.`
               : null
         }
       />
@@ -202,7 +202,7 @@ function QuestionsCard({
           <MessageCircleQuestion className="size-5 text-primary" />
           Pytania do prelegenta
         </CardTitle>
-        <CardDescription>Zadaj pytanie albo zagłosuj na pytania innych — najpopularniejsze trafią na górę.</CardDescription>
+        <CardDescription>Zadaj pytanie albo zagłosuj na pytania innych. Najpopularniejsze trafią na górę.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {canAsk ? (

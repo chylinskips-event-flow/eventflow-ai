@@ -217,7 +217,7 @@ export function validateBlokiContent(
           break;
         case "obraz":
           if (typeof b.storage_path !== "string" || !b.storage_path) return "Wgraj zdjęcie albo usuń pusty blok zdjęcia.";
-          if (!pool.has(b.storage_path)) return "Zdjęcie w bloku nie istnieje — wgraj je ponownie.";
+          if (!pool.has(b.storage_path)) return "Zdjęcie w bloku nie istnieje. Wgraj je ponownie.";
           if (b.alt !== undefined && (typeof b.alt !== "string" || b.alt.length > 200)) return "Opis zdjęcia może mieć najwyżej 200 znaków.";
           if (b.href !== undefined && b.href !== "" && (typeof b.href !== "string" || !isUrl(b.href)))
             return "Link przy zdjęciu musi być poprawnym adresem (https://…, /ścieżka albo #kotwica).";

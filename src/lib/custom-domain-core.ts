@@ -39,7 +39,7 @@ export function validateCustomDomain(input: string, rootDomain: string): DomainC
   }
   const root = rootDomain.toLowerCase();
   if (domain === root || domain.endsWith(`.${root}`)) {
-    return { ok: false, error: `Adresy w domenie ${root} są już dostępne bez konfiguracji — podaj domenę swojej firmy.` };
+    return { ok: false, error: `Adresy w domenie ${root} są już dostępne bez konfiguracji. Podaj domenę swojej firmy.` };
   }
   if (domain.endsWith(".vercel.app") || domain === "localhost" || domain.endsWith(".localhost")) {
     return { ok: false, error: "Tej domeny nie można podpiąć." };

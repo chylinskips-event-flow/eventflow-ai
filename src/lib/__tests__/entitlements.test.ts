@@ -78,7 +78,7 @@ describe("entitlements (BILLING_ENABLED=false)", () => {
     expect(await e.hasFeature("org", "business_mixer")).toBe(false);
     expect(await e.featureGate("org", "business_mixer")).toEqual({
       ok: false,
-      message: "Business Mixer — dostępne w pakiecie Business i wyższych.",
+      message: "Business Mixer: dostępne w pakiecie Business i wyższych.",
     });
     expect(await e.getLimit("org", "max_attendees_per_event")).toBe(75);
     expect(await e.getTicketCommissionPct("org")).toBe(0);
@@ -124,7 +124,7 @@ describe("entitlements (BILLING_ENABLED=true)", () => {
     expect(await e.hasFeature("org", "business_mixer")).toBe(false);
     expect(await e.featureGate("org", "business_mixer")).toEqual({
       ok: false,
-      message: "Business Mixer — dostępne w pakiecie Business i wyższych.",
+      message: "Business Mixer: dostępne w pakiecie Business i wyższych.",
     });
     expect(await e.getTicketCommissionPct("org")).toBe(4);
   });

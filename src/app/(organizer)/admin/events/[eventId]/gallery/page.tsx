@@ -75,7 +75,7 @@ export default async function GalleryAdminPage({
             <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">1</span>
             <span>
               <span className="font-medium">Zbierasz zdjęcia.</span>{" "}
-              <span className="text-muted-foreground">Wgrywasz je sam w zakładce „Zdjęcia” albo dajesz fotografowi link do wgrywania (zakładka „Fotograf”) — bez zakładania konta.</span>
+              <span className="text-muted-foreground">Wgrywasz je sam w zakładce „Zdjęcia” albo dajesz fotografowi link do wgrywania (zakładka „Fotograf”). Fotograf nie musi zakładać konta.</span>
             </span>
           </li>
           <li className="flex gap-3">

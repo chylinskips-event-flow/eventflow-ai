@@ -49,7 +49,7 @@ function PartnerLoginStep({
       description={
         sent
           ? "Jeśli ten adres ma dostęp do panelu partnera, za chwilę dostaniesz e-mail z linkiem logowania. Otwórz go w tej samej przeglądarce."
-          : "Bez hasła — wyślemy jednorazowy link na adres, na który organizator wysłał Ci zaproszenie."
+          : "Bez hasła: wyślemy jednorazowy link na adres, na który organizator wysłał Ci zaproszenie."
       }
       footer={
         <>

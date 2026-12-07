@@ -357,7 +357,7 @@ export async function softDeleteEvent(
     return {
       status: "error",
       blockedByPayments: true,
-      message: `Ten event ma ${paidCount} ${pluralizePl(paidCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])} — nie można go usunąć. Najpierw obsłuż zwroty lub skontaktuj się z supportem.`,
+      message: `Ten event ma ${paidCount} ${pluralizePl(paidCount, ["opłacone zamówienie", "opłacone zamówienia", "opłaconych zamówień"])}, więc nie można go usunąć. Najpierw obsłuż zwroty lub skontaktuj się z supportem.`,
     };
   }
 
@@ -597,7 +597,7 @@ export async function removeEventBadgeBg(eventId: string): Promise<EventFormStat
 
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
-  return { status: "success", message: "Tło usunięte — identyfikatory mają znów pasek w kolorze akcentu." };
+  return { status: "success", message: "Tło usunięte. Identyfikatory znów mają pasek w kolorze akcentu." };
 }
 
 /** Usuwa logo wydarzenia: strona i identyfikatory wracają do wersji bez logo (inicjały / sama nazwa). */

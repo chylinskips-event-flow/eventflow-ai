@@ -125,7 +125,7 @@ export async function decideBoothItem(
     .eq("updated_at", seenVersion)
     .select("id");
   if (error) return { status: "error", message: "Nie udało się zapisać decyzji." };
-  if (!data?.length) return { status: "error", message: "Pozycja zmieniła się w międzyczasie — odśwież stronę." };
+  if (!data?.length) return { status: "error", message: "Pozycja zmieniła się w międzyczasie. Odśwież stronę." };
 
   revalidate(eventId, partnerId);
   // Odczyt po zapisie decyzji nie może jej „cofnąć” w UI — błąd = brak maila.

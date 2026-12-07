@@ -79,7 +79,7 @@ export function PartnerLeadCard({
                 przekazane firmie <strong>{partnerName}</strong>
                 {partnerName.endsWith(".") ? "" : "."}
               </p>
-              <p className="text-muted-foreground">Zgodę możesz wycofać w każdej chwili — tutaj albo w swoim profilu.</p>
+              <p className="text-muted-foreground">Zgodę możesz wycofać w każdej chwili, tutaj albo w swoim profilu.</p>
               {withdrawError && <p className="text-destructive">{withdrawError}</p>}
               <Button
                 type="button"
@@ -106,7 +106,7 @@ export function PartnerLeadCard({
             <div className="flex flex-col gap-4">
               {justWithdrawn && (
                 <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-                  Zgoda wycofana — {hasQuestions ? "Twoje odpowiedzi zostały usunięte, a " : ""}partner nie zobaczy Cię
+                  Zgoda wycofana. {hasQuestions ? "Twoje odpowiedzi zostały usunięte, a partner" : "Partner"} nie zobaczy Cię
                   na liście kontaktów. Jeśli zmienisz zdanie, możesz wyrazić zgodę ponownie poniżej.
                 </p>
               )}

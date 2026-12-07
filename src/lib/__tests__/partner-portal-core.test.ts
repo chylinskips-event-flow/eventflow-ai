@@ -105,7 +105,7 @@ describe("pliki", () => {
     // Plik 4,6 MB (dawniej akceptowany, a odrzucany przez platformę) — czytelny błąd.
     expect(validateMaterialFile({ type: "application/pdf", size: Math.round(4.6 * MB), name: "a.pdf" })).toEqual({
       ok: false,
-      error: "Plik jest za duży — maksymalny rozmiar to 4 MB.",
+      error: "Plik jest za duży. Maksymalny rozmiar to 4 MB.",
     });
     expect(validateMaterialFile({ type: "application/pdf", size: 4 * MB, name: "a.pdf" })).toEqual({ ok: true });
   });

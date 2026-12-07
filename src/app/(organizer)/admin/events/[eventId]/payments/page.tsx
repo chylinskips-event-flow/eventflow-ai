@@ -56,7 +56,7 @@ export default async function PaymentsPage({
     <PageShell
       icon={CreditCard}
       title="Płatności"
-      description="Bramka Przelewy24 dla płatnych biletów. Konfiguracja dotyczy całej organizacji — wszystkich jej wydarzeń."
+      description="Bramka Przelewy24 dla płatnych biletów. Konfiguracja dotyczy całej organizacji, czyli wszystkich jej wydarzeń."
     >
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         {status.map(({ icon: Icon, label, value, tone }) => (
@@ -87,7 +87,7 @@ export default async function PaymentsPage({
         >
           <ShoppingBag className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 basis-56">
-            {`To wydarzenie ma ${paidCount} ${pluralizePl(paidCount, ["płatny rodzaj biletu", "płatne rodzaje biletów", "płatnych rodzajów biletów"])}, ale płatności są wyłączone — kupujący nie zapłacą za nie online.`}
+            {`To wydarzenie ma ${paidCount} ${pluralizePl(paidCount, ["płatny rodzaj biletu", "płatne rodzaje biletów", "płatnych rodzajów biletów"])}, ale płatności są wyłączone, więc kupujący nie zapłacą za nie online.`}
           </p>
           <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
             <Link href={`/admin/events/${eventId}/tickets`}>Bilety</Link>

@@ -126,7 +126,7 @@ export function SectionLivePreview({
           </SectionFrame>
         </div>
       </div>
-      {height < 2 && <p className="text-xs text-muted-foreground">Uzupełnij treść — podgląd pojawi się tutaj.</p>}
+      {height < 2 && <p className="text-xs text-muted-foreground">Uzupełnij treść, a podgląd pojawi się tutaj.</p>}
     </div>
   );
 }

@@ -41,7 +41,7 @@ export default async function BoothLogisticsPrintPage({ params }: { params: Prom
         <PrintButton />
       </div>
       <div>
-        <h1 className="text-2xl font-semibold">Logistyka stoisk — {event.name}</h1>
+        <h1 className="text-2xl font-semibold">Logistyka stoisk: {event.name}</h1>
         <p className="text-sm text-muted-foreground">Stan na {printedAt}. Ilości: zatwierdzone przez organizatora.</p>
       </div>
       <section className="flex flex-col gap-2">

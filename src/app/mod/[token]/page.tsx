@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ctx = await resolveModeratorLink(token);
   const hidden = ctx ? await hidesPlatformBranding(ctx.event.organization_id) : false;
   return {
-    title: pageTitle(ctx ? `${ctx.event.name} — panel prowadzącego` : "Panel prowadzącego", hidden),
+    title: pageTitle(ctx ? `${ctx.event.name} · panel prowadzącego` : "Panel prowadzącego", hidden),
     robots: { index: false, follow: false },
   };
 }

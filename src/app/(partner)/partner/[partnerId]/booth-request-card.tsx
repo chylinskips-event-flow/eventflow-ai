@@ -115,8 +115,8 @@ export function BoothRequestCard({
           <Badge variant={STATUS_VARIANT[status.kind]}>{requestStatusLabel(status)}</Badge>
         </div>
         <CardDescription>
-          Wpisz, czego potrzebujesz na stoisku (0 = nie potrzebuję). Organizator zatwierdza każdą pozycję —
-          zmiana zatwierdzonej pozycji wraca do ponownej akceptacji, pozostałe zachowują decyzję.
+          Wpisz, czego potrzebujesz na stoisku (0 = nie potrzebuję). Organizator zatwierdza każdą pozycję.
+          Zmieniona pozycja wraca do ponownej akceptacji, pozostałe zachowują decyzję.
           {deadlineLabel && <> Termin składania: <strong>{deadlineLabel}</strong>.</>}
         </CardDescription>
       </CardHeader>
@@ -135,8 +135,8 @@ export function BoothRequestCard({
             <p className="flex items-center gap-2">
               <Lock className="size-4 shrink-0 text-muted-foreground" />
               {changeMode
-                ? "Termin minął — zmiany trafią do organizatora jako prośba o zmianę."
-                : "Termin składania minął — wniosek jest tylko do odczytu."}
+                ? "Termin minął, więc zmiany trafią do organizatora jako prośba o zmianę."
+                : "Termin składania minął. Wniosek jest tylko do odczytu."}
             </p>
             {!changeMode && (
               <Button type="button" size="sm" variant="outline" onClick={() => setChangeMode(true)}>
@@ -253,9 +253,9 @@ function CatalogRow({ item, requested }: { item: BoothCatalogView; requested: Re
     return (
       <li className="flex flex-col gap-1 p-3 text-sm">
         <p className="font-medium">
-          {item.name} — {requested?.qty} {item.unit}
+          {item.name}: {requested?.qty} {item.unit}
         </p>
-        <p className="text-xs text-muted-foreground">Pozycja wyłączona przez organizatora — zgłoszenie zostaje bez zmian.</p>
+        <p className="text-xs text-muted-foreground">Pozycja wyłączona przez organizatora. Zgłoszenie zostaje bez zmian.</p>
         {requested && <Decision item={requested} />}
       </li>
     );
@@ -275,7 +275,7 @@ function CatalogRow({ item, requested }: { item: BoothCatalogView; requested: Re
                 W pakiecie: {item.included} {item.unit}
               </Badge>
             )}
-            {over && <Badge variant="warning">Ponad pakiet — decyzja organizatora</Badge>}
+            {over && <Badge variant="warning">Ponad pakiet: decyzja organizatora</Badge>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -353,7 +353,7 @@ function SlotPicker({
   if (windows.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${kind}_note`}>{label} — orientacyjnie</Label>
+        <Label htmlFor={`${kind}_note`}>{label} (orientacyjnie)</Label>
         <Input
           id={`${kind}_note`}
           name={`${kind}_note`}
@@ -361,7 +361,7 @@ function SlotPicker({
           defaultValue={initialNote}
           placeholder="Np. dzień przed wydarzeniem, ok. 16:00–18:00"
         />
-        <p className="text-xs text-muted-foreground">Organizator nie ustawił zakresu — podaj orientacyjne godziny.</p>
+        <p className="text-xs text-muted-foreground">Organizator nie ustawił zakresu. Podaj orientacyjne godziny.</p>
       </div>
     );
   }
@@ -377,7 +377,7 @@ function SlotPicker({
       <p className="text-sm font-medium">{label}</p>
       {initial && startIndex < 0 && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
-          Poprzedni wybór ({windowLabel(initial)}) jest poza godzinami organizatora — wybierz ponownie.
+          Poprzedni wybór ({windowLabel(initial)}) jest poza godzinami organizatora. Wybierz ponownie.
         </p>
       )}
       <input type="hidden" name={`${kind}_date`} value={chosen ? w.date : ""} />

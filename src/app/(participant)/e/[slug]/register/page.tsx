@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const event = await getEventBySlugForRegistration(slug);
   if (!event) return {};
-  return isDraftEvent(event) ? NEUTRAL_EVENT_METADATA : { title: `Rejestracja — ${event.name}` };
+  return isDraftEvent(event) ? NEUTRAL_EVENT_METADATA : { title: `Rejestracja · ${event.name}` };
 }
 
 export default async function RegisterPage({

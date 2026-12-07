@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ctx = await resolveUploadLink(token);
   const hidden = ctx ? await hidesPlatformBranding(ctx.event.organization_id) : false;
   return {
-    title: pageTitle(ctx ? `${ctx.event.name} — wgrywanie zdjęć` : "Wgrywanie zdjęć", hidden),
+    title: pageTitle(ctx ? `${ctx.event.name} · wgrywanie zdjęć` : "Wgrywanie zdjęć", hidden),
     robots: { index: false, follow: false },
   };
 }
@@ -87,7 +87,7 @@ export default async function PhotographerPage({ params }: Props) {
           </ul>
 
           <p className="text-sm text-muted-foreground">
-            Wybierz zdjęcia z telefonu lub komputera — możesz zaznaczyć wiele naraz. Zdjęcia trafiają do
+            Wybierz zdjęcia z telefonu lub komputera. Możesz zaznaczyć wiele naraz. Zdjęcia trafiają do
             organizatora; ta strona nie pokazuje galerii.
           </p>
 

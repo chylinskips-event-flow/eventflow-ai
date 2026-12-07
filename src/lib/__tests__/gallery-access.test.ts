@@ -180,7 +180,7 @@ describe("rezerwacja i limity", () => {
     db.rpc.mockResolvedValue({ data: [{ photo_id: null, result: "duplicate" }], error: null });
     expect(await gallery.startPhotoUpload(EVENT, organizerActor, meta)).toEqual({
       ok: false,
-      error: "Pominięto — to zdjęcie jest już w galerii.",
+      error: "Pominięto: to zdjęcie jest już w galerii.",
       skipped: true,
     });
   });

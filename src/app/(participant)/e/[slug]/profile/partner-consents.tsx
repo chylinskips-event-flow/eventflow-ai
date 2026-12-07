@@ -23,7 +23,7 @@ export function PartnerConsents({
 
   const visible = consents.filter((c) => !withdrawn.includes(c.id));
   if (visible.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nie masz aktywnych zgód — partnerzy nie otrzymują Twoich danych.</p>;
+    return <p className="text-sm text-muted-foreground">Nie masz aktywnych zgód, więc partnerzy nie otrzymują Twoich danych.</p>;
   }
 
   return (

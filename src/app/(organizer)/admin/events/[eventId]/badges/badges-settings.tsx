@@ -36,8 +36,8 @@ export function BadgesSettings({
       icon: Palette,
       text: badgeBgUrl
         ? logoUrl
-          ? "Logo na ciemnym pasku u góry — nazwa wydarzenia jest w Twojej grafice tła"
-          : "Bez nagłówka — nazwa wydarzenia jest w Twojej grafice tła (dodaj logo, by pojawiło się u góry)"
+          ? "Logo na ciemnym pasku u góry, nazwa wydarzenia jest w Twojej grafice tła"
+          : "Bez nagłówka, nazwa wydarzenia jest w Twojej grafice tła (dodaj logo, by pojawiło się u góry)"
         : logoUrl
           ? "Nagłówek w kolorze akcentu z logo i nazwą wydarzenia"
           : "Nagłówek w kolorze akcentu z nazwą wydarzenia",
@@ -106,7 +106,7 @@ export function BadgesSettings({
                 <ImageIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>
                   {badgeBgUrl
-                    ? "Identyfikatory mają Twoje tło. Nazwa wydarzenia jest ukryta — zakładamy, że jest w grafice."
+                    ? "Identyfikatory mają Twoje tło. Nazwa wydarzenia jest ukryta, bo zakładamy, że jest w grafice."
                     : "Własna grafika zastąpi pasek w kolorze akcentu. Nazwa wydarzenia zniknie z nagłówka (zakładamy, że jest w grafice), a logo zostanie."}
                 </span>
               </p>

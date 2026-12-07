@@ -77,7 +77,7 @@ export async function submitInquiry(_prev: InquiryState, form: FormData): Promis
     await sendAppEmail({
       to: EMAIL_REPLY_TO,
       replyTo: parsed.data.email,
-      subject: `Zapytanie${planName ? ` — ${planName}` : ""}: ${parsed.data.company}`,
+      subject: `Zapytanie${planName ? ` (${planName})` : ""}: ${parsed.data.company}`,
       html: inquiryEmailHtml(parsed.data, planName),
     });
   } catch (err) {
@@ -109,7 +109,7 @@ function inquiryEmailHtml(d: InquiryInput, planName: string | null): string {
     contentHtml: [
       emailDetails(rows.map(([label, value]) => [label, escapeHtml(value)] as [string, string])),
       d.message ? emailText(escapeHtml(d.message).replace(/\n/g, "<br />")) : "",
-      emailText("Odpowiedz na ten mail — trafi bezpośrednio do osoby, która wysłała zapytanie."),
+      emailText("Odpowiedz na ten mail, a wiadomość trafi bezpośrednio do osoby, która wysłała zapytanie."),
     ]
       .filter(Boolean)
       .join("\n      "),

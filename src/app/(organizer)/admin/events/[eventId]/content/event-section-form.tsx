@@ -1083,7 +1083,7 @@ function MiejscaForm({ eventId, section, content, onClose }: FormProps) {
                 <Trash2 className="size-3.5" />
               </Button>
             </div>
-            <Input aria-label={`Nazwa miejsca ${i + 1}`} value={item.name} onChange={(e) => update(i, "name", e.target.value)} placeholder="np. Konferencja — EC1" required />
+            <Input aria-label={`Nazwa miejsca ${i + 1}`} value={item.name} onChange={(e) => update(i, "name", e.target.value)} placeholder="np. Konferencja, EC1" required />
             <Input aria-label={`Adres miejsca ${i + 1}`} value={item.address} onChange={(e) => update(i, "address", e.target.value)} placeholder="ul. Targowa 1/3, Łódź" required />
             <div className="flex gap-2">
               <Input aria-label={`Opis miejsca ${i + 1}`} value={item.note ?? ""} onChange={(e) => update(i, "note", e.target.value)} placeholder="np. dzień 1, 9:00–17:00" className="flex-1" />

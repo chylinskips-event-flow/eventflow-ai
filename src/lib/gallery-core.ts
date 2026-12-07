@@ -66,7 +66,7 @@ export function rateLimitRetryDelayMs(attempt: number, retryAfterMs?: number | n
 export function rateLimitWaitMessage(delayMs: number): string {
   const s = Math.max(1, Math.ceil(delayMs / 1000));
   const human = s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`;
-  return `Limit wysyłki dla linku — automatyczne wznowienie za ok. ${human}. Nie zamykaj strony.`;
+  return `Limit wysyłki dla linku: automatyczne wznowienie za ok. ${human}. Nie zamykaj strony.`;
 }
 
 /** Ważność podpisanych adresów (sekundy): podgląd/miniatury i pobranie. */
@@ -78,7 +78,7 @@ export const DEFAULT_BUDGET_MB = 500;
 
 export const DEFAULT_GALLERY_INFO_TEXT =
   "Zdjęcia z wydarzenia możesz oglądać i pobierać do użytku prywatnego. Jeśli nie chcesz być " +
-  "na którymś zdjęciu, użyj przycisku „Zgłoś zdjęcie” — zdjęcie zostanie od razu ukryte, " +
+  "na którymś zdjęciu, użyj przycisku „Zgłoś zdjęcie”. Zdjęcie zostanie od razu ukryte, " +
   "a organizator zdecyduje o jego usunięciu.";
 
 // ── Formaty ────────────────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ export function photoPaths(eventId: string, photoId: string, ext: PhotoExt) {
 export type ReserveResult = "ok" | "duplicate" | "event_limit" | "link_invalid" | "link_limit";
 
 export const RESERVE_MESSAGES: Record<Exclude<ReserveResult, "ok">, string> = {
-  duplicate: "Pominięto — to zdjęcie jest już w galerii.",
+  duplicate: "Pominięto: to zdjęcie jest już w galerii.",
   event_limit: `Osiągnięto limit ${MAX_PHOTOS_PER_EVENT} zdjęć dla wydarzenia.`,
   link_invalid: "Link do wgrywania jest nieaktywny.",
   link_limit: "Osiągnięto limit zdjęć dla tego linku.",
@@ -168,7 +168,7 @@ export function budgetState(usedBytes: number, budgetMb: number): BudgetState {
 }
 
 export const BUDGET_BLOCKED_MESSAGE =
-  "Brak miejsca na nowe zdjęcia — osiągnięto limit miejsca na galerie. Usuń zbędne zdjęcia albo skontaktuj się z obsługą Eventro.";
+  "Brak miejsca na nowe zdjęcia: osiągnięto limit miejsca na galerie. Usuń zbędne zdjęcia albo skontaktuj się z obsługą Eventro.";
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(0, Math.round(bytes / 1024))} KB`;
@@ -308,8 +308,8 @@ export function validateReportInput(
 }
 
 export const REPORT_MESSAGES = {
-  done: "Dziękujemy — zdjęcie zostało ukryte do decyzji organizatora.",
-  already: "To zdjęcie jest już zgłoszone — czeka na decyzję organizatora.",
+  done: "Dziękujemy! Zdjęcie zostało ukryte do decyzji organizatora.",
+  already: "To zdjęcie jest już zgłoszone i czeka na decyzję organizatora.",
   resolved: "To zdjęcie było już zgłoszone i organizator zdecydował, że zostaje.",
   limit: "Osiągnięto limit zgłoszeń na dziś. Jeśli potrzebujesz pomocy, skontaktuj się z organizatorem.",
 } as const;

@@ -140,10 +140,10 @@ export async function createPartner(
       revalidatePath(`/admin/events/${eventId}/partners`);
       const message =
         result === "invalid_type"
-          ? "Partner dodany, ale logo nie zostało zapisane – dozwolone formaty: JPEG, PNG, WebP."
+          ? "Partner dodany, ale logo nie zostało zapisane. Dozwolone formaty: JPEG, PNG, WebP."
           : result === "too_large"
-            ? "Partner dodany, ale logo nie zostało zapisane – plik jest większy niż 4 MB."
-            : "Partner dodany, ale nie udało się zapisać logo – możesz dodać je później w edycji.";
+            ? "Partner dodany, ale logo nie zostało zapisane, bo plik jest większy niż 4 MB."
+            : "Partner dodany, ale nie udało się zapisać logo. Możesz dodać je później w edycji.";
       return { status: "success", warning: true, message };
     }
   }

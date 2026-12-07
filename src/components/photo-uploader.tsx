@@ -212,7 +212,7 @@ export function PhotoUploader({
           <p className="text-sm text-muted-foreground">
             {active > 0 ? `Wysyłanie… pozostało ${active}. ` : ""}
             {active > 0 && resumeAt !== null
-              ? `Limit wysyłki dla linku — kolejka wznowi się sama ok. ${new Date(resumeAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}. `
+              ? `Limit wysyłki dla linku. Kolejka wznowi się sama ok. ${new Date(resumeAt).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}. `
               : ""}
             Wgrane: {done}
             {failed > 0 ? ` · Błędy: ${failed}` : ""}

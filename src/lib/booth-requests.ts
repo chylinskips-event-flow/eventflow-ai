@@ -42,7 +42,7 @@ function failOn(what: string, error: DbError) {
 }
 
 export const BOOTH_LOAD_ERROR =
-  "Nie udało się wczytać wniosku. Odśwież stronę — jeśli błąd się powtarza, zgłoś go organizatorowi.";
+  "Nie udało się wczytać wniosku. Odśwież stronę. Jeśli błąd się powtarza, zgłoś go organizatorowi.";
 
 /** Odczyt danych logistyki: błąd bazy → { ok: false }; inne wyjątki (np. redirect) lecą dalej. */
 export async function loadBoothData<T>(load: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false }> {

@@ -253,9 +253,9 @@ function buildRaport(workbook: ExcelJS.Workbook, mixer: MixerRow) {
   if (mixer.quality) {
     const q = mixer.quality;
     const metrics: [string, string | number][] = [
-      ["Unikalne spotkania — min",    q.uniqueMeetingsMin],
-      ["Unikalne spotkania — mediana", q.uniqueMeetingsMed],
-      ["Unikalne spotkania — max",    q.uniqueMeetingsMax],
+      ["Unikalne spotkania (min)",    q.uniqueMeetingsMin],
+      ["Unikalne spotkania (mediana)", q.uniqueMeetingsMed],
+      ["Unikalne spotkania (max)",    q.uniqueMeetingsMax],
       ["Powtórzone pary",             q.repeatedPairs],
       ["Incydenty klastrów",          q.clusterIncidents],
       ["Wykonalny",                   q.feasible ? "Tak" : "Nie"],
@@ -265,7 +265,7 @@ function buildRaport(workbook: ExcelJS.Workbook, mixer: MixerRow) {
       row.getCell(1).font = labelFont;
     }
   } else {
-    ws.addRow(["Brak danych — wygeneruj plan", ""]);
+    ws.addRow(["Brak danych. Wygeneruj plan", ""]);
   }
 }
 

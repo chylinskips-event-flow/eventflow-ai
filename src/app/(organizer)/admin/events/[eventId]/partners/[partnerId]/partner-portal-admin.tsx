@@ -72,7 +72,7 @@ function CopyButton({ value, label = "Kopiuj link" }: { value: string; label?: s
           setCopied(true);
           setTimeout(() => setCopied(false), 2000);
         } catch {
-          toast.error("Nie udało się skopiować — zaznacz link ręcznie.");
+          toast.error("Nie udało się skopiować. Zaznacz link ręcznie.");
         }
       }}
     >
@@ -111,7 +111,7 @@ export function AccessSection({
     <section className="flex flex-col gap-4">
       <h2 className="sr-only">Dostęp do panelu partnera</h2>
       <SectionIntro>
-        Zaproś osobę z firmy partnera — dostanie e-mail z linkiem i zaloguje się bez hasła
+        Zaproś osobę z firmy partnera. Dostanie e-mail z linkiem i zaloguje się bez hasła
         (jednorazowy link na swój adres). Partner widzi tylko swój panel.
       </SectionIntro>
       <FormCard title="Zaproś osobę od partnera">
@@ -279,7 +279,7 @@ export function DraftSection({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold">Zmiany w wizytówce</h2>
         {draft?.status === "pending" && <Badge variant="warning">Do akceptacji</Badge>}
-        {draft?.status === "rejected" && <Badge variant="secondary">Odrzucone — czeka na poprawki</Badge>}
+        {draft?.status === "rejected" && <Badge variant="secondary">Odrzucone, czeka na poprawki</Badge>}
       </div>
       <SectionIntro className="-mt-2">
         Zmiany partnera trafiają na stronę wydarzenia dopiero po Twojej akceptacji.

@@ -104,7 +104,7 @@ export default async function BoothQrPage({
             {/* eslint-disable-next-line @next/next/no-img-element -- data-URL QR */}
             <img
               src={qrDataUrl}
-              alt={`Kod QR stoiska – ${partner.name}`}
+              alt={`Kod QR stoiska: ${partner.name}`}
               width={320}
               height={320}
               className="size-60 sm:size-80 print:size-[115mm]"

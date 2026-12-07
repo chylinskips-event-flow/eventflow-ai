@@ -48,7 +48,7 @@ export default async function MixerListPage({
     <PageShell
       icon={Network}
       title="Business Mixer"
-      description="Automatyczny przydział uczestników do stolików — maksimum nowych znajomości."
+      description="Automatyczny przydział uczestników do stolików, tak by poznali jak najwięcej nowych osób."
       actions={
         <CreateMixerDialog
           eventId={eventId}
@@ -65,7 +65,7 @@ export default async function MixerListPage({
         <EmptyList
           icon={Network}
           title="Nie masz jeszcze żadnego mixera."
-          text="Dodaj uczestników, ustaw liczbę stolików i rund — plan rozsadzenia wygeneruje się sam, tak by każdy poznał jak najwięcej nowych osób."
+          text="Dodaj uczestników, ustaw liczbę stolików i rund. Plan rozsadzenia wygeneruje się sam, tak by każdy poznał jak najwięcej nowych osób."
         >
           <CreateMixerDialog
             eventId={eventId}

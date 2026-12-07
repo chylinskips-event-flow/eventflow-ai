@@ -50,7 +50,7 @@ export async function submitPartnerLead(
   // Uczestnik musiał widzieć DOKŁADNIE tę treść zgody. Gdy pytania zmieniły się po
   // otwarciu strony (np. organizator zaakceptował pierwsze), wersja z formularza nie pasuje.
   if (formData.get("consent_version") !== consent.version) {
-    return { status: "error", message: "Formularz się zmienił — odśwież stronę i spróbuj ponownie." };
+    return { status: "error", message: "Formularz się zmienił. Odśwież stronę i spróbuj ponownie." };
   }
   const parsed = validateAnswers(questions, (k) => formData.get(k));
   if (!parsed.ok) return { status: "error", message: parsed.error };

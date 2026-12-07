@@ -344,13 +344,14 @@ export function requestTimesLabel(
 
 // ── Pojazd ─────────────────────────────────────────────────────────────────
 
-/** „Tak — dostawczy, WX 12345 — uwaga” / „Nie” (widoki organizatora i partnera). */
+/** „Tak: dostawczy, WX 12345; uwaga” / „Nie” (widoki organizatora i partnera). */
 export function vehicleLabel(
   r: Pick<BoothRequestInfo, "vehicle" | "vehicle_type" | "vehicle_plate" | "vehicle_note">,
 ): string {
   if (!r.vehicle) return "Nie";
   const what = [vehicleTypeLabel(r.vehicle_type)?.toLowerCase(), r.vehicle_plate].filter(Boolean).join(", ");
-  return ["Tak", what, r.vehicle_note].filter(Boolean).join(" — ");
+  const details = [what, r.vehicle_note].filter(Boolean).join("; ");
+  return details ? `Tak: ${details}` : "Tak";
 }
 
 /** Numer rejestracyjny: wielkie litery, pojedyncze spacje; null gdy pusty, "invalid" gdy zły. */
@@ -411,7 +412,7 @@ export function validateRequestInfo(info: BoothRequestInfo, settings: LogisticsS
     if (note && note.length > TIME_NOTE_MAX_LENGTH) return `${label}: opis godzin może mieć najwyżej ${TIME_NOTE_MAX_LENGTH} znaków.`;
   }
   if (info.vehicle && settings.require_vehicle_plate && !info.vehicle_plate) {
-    return "Podaj numer rejestracyjny pojazdu — organizator wymaga go przy rozładunku.";
+    return "Podaj numer rejestracyjny pojazdu. Organizator wymaga go przy rozładunku.";
   }
   return null;
 }
@@ -518,7 +519,7 @@ export function parseApprovedQty(
   const value = typeof raw === "string" ? raw.trim() : "";
   if (!/^\d+$/.test(value)) return { ok: false, error: `Podaj zatwierdzoną ilość (1–${requested}).` };
   const n = Number(value);
-  if (n === 0) return { ok: false, error: "Ilość 0 — użyj „Odrzuć”." };
+  if (n === 0) return { ok: false, error: "Nie można zatwierdzić ilości 0. Użyj „Odrzuć”." };
   if (n > requested) return { ok: false, error: `Zatwierdzona ilość nie może być większa niż wnioskowana (${requested}).` };
   return { ok: true, value: n };
 }

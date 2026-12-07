@@ -45,7 +45,7 @@ export default async function EventSpeakersPage({
     <PageShell
       icon={Mic}
       title="Prelegenci"
-      description="Osoby występujące na wydarzeniu — pojawią się na stronie i w agendzie."
+      description="Osoby występujące na wydarzeniu. Pojawią się na stronie i w agendzie."
       actions={
         <SpeakerFormDialog
           eventId={eventId}

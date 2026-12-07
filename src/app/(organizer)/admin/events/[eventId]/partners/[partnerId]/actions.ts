@@ -136,7 +136,7 @@ export async function revokePartnerAccess(
 
 // ── Akceptacja treści ──────────────────────────────────────────────────────
 
-const DRAFT_CHANGED = "Partner zmienił wizytówkę — odśwież stronę i sprawdź nową wersję.";
+const DRAFT_CHANGED = "Partner zmienił wizytówkę. Odśwież stronę i sprawdź nową wersję.";
 
 /** Ta sama chwila wysłania szkicu (porównanie niezależne od formatu zapisu daty). */
 function sameSubmission(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -223,7 +223,7 @@ export async function rejectPartnerDraft(
   if (!data?.length) return { status: "error", message: DRAFT_CHANGED };
 
   revalidate(eventId, partnerId);
-  return { status: "success", message: "Zmiany odrzucone — partner zobaczy uwagę w panelu." };
+  return { status: "success", message: "Zmiany odrzucone. Partner zobaczy uwagę w panelu." };
 }
 
 export async function reviewPartnerMaterial(
@@ -253,7 +253,7 @@ export async function reviewPartnerMaterial(
 
 // ── #10 Faza B: pytania przy stoisku ───────────────────────────────────────
 
-const QUESTION_CHANGED = "Pytanie zmieniło się w międzyczasie — odśwież stronę.";
+const QUESTION_CHANGED = "Pytanie zmieniło się w międzyczasie. Odśwież stronę.";
 
 /**
  * Decyzja organizatora o pytaniu partnera. `seenStatus` i `seenUpdatedAt` — status i wersja
@@ -285,9 +285,9 @@ export async function reviewPartnerQuestion(
     .eq("id", questionId)
     .eq("partner_id", partnerId)
     .maybeSingle();
-  if (!current) return { status: "error", message: "Pytanie nie istnieje — odśwież stronę." };
+  if (!current) return { status: "error", message: "Pytanie nie istnieje. Odśwież stronę." };
   if (current.status === "rejected" && current.review_note === PARTNER_DELETED_NOTE) {
-    return { status: "error", message: "Partner wycofał to pytanie — odśwież stronę." };
+    return { status: "error", message: "Partner wycofał to pytanie. Odśwież stronę." };
   }
   if (seenStatus && current.status !== seenStatus) {
     return { status: "error", message: QUESTION_CHANGED };
@@ -322,5 +322,5 @@ export async function reviewPartnerQuestion(
     metadata: { question_id: questionId, prompt: data[0].prompt, ...(reviewNote ? { note: reviewNote } : {}) },
   });
   revalidate(eventId, partnerId);
-  return { status: "success", message: decision === "approved" ? "Pytanie zaakceptowane — pojawi się przy stoisku." : "Pytanie odrzucone." };
+  return { status: "success", message: decision === "approved" ? "Pytanie zaakceptowane. Pojawi się przy stoisku." : "Pytanie odrzucone." };
 }

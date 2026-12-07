@@ -130,7 +130,7 @@ test("partner loguje się przyciskiem na stronie zaproszenia i linkiem z Mailpit
 
   const sent = new Date(Date.now() - 1000);
   await p.getByRole("button", { name: "Wyślij link logowania" }).click();
-  await expect(p.getByText(/Link wysłany — sprawdź skrzynkę/)).toBeVisible();
+  await expect(p.getByText(/Link wysłany\. Sprawdź skrzynkę/)).toBeVisible();
   await p.goto(await latestAuthLink(PARTNER_EMAIL, sent));
 
   await expect(p).toHaveURL(new RegExp(`/partner/${data.partnerId}`));
@@ -254,7 +254,7 @@ test("partner składa wniosek o stoisko — organizator dostaje mail i widzi poz
     ]),
   );
 
-  const subject = new RegExp(`Zapotrzebowanie na stoisko do akceptacji — ${PARTNER_NAME}`);
+  const subject = new RegExp(`Zapotrzebowanie na stoisko do akceptacji: ${PARTNER_NAME}`);
   await waitForAppMail(state().organizerEmail, subject);
   await ctx.close();
 

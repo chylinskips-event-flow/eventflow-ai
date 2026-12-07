@@ -113,7 +113,7 @@ export default async function RewardsPage({
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 basis-56">
-            Grywalizacja wyłączona — nagrody nie są widoczne dla uczestników. Włącz ją w Ustawieniach wydarzenia.
+            Grywalizacja wyłączona, więc uczestnicy nie widzą nagród. Włącz ją w Ustawieniach wydarzenia.
           </p>
           <Button asChild size="sm" variant="outline" className="shrink-0 bg-card max-sm:ml-7">
             <Link href={`/admin/events/${eventId}/settings`}>Ustawienia</Link>
@@ -133,7 +133,7 @@ export default async function RewardsPage({
         <EmptyList
           icon={Gift}
           title="Nie zdefiniowano jeszcze żadnych nagród."
-          text="Dodaj nagrody z progiem punktowym — uczestnicy zobaczą je w swoim panelu, a Ty wydasz je tutaj albo skanując kod QR."
+          text="Dodaj nagrody z progiem punktowym. Uczestnicy zobaczą je w swoim panelu, a Ty wydasz je tutaj albo skanując kod QR."
         />
       ) : (
         <div className="flex flex-col gap-2">

@@ -157,7 +157,7 @@ export function RedeemSection({
                     return (
                       <SelectItem key={a.id} value={a.id}>
                         {name}
-                        {a.company ? ` · ${a.company}` : ""} — {a.points} pkt
+                        {a.company ? ` · ${a.company}` : ""} · {a.points} pkt
                       </SelectItem>
                     );
                   })}
@@ -259,7 +259,7 @@ export function RedeemSection({
                     <SelectItem key={r.id} value={r.id}>
                       {r.name}
                       {r.stock !== null ? ` (magazyn: ${r.stock})` : ""}
-                      {" — "}{r.points_required} pkt
+                      {" · "}{r.points_required} pkt
                     </SelectItem>
                   ))}
                 </SelectContent>

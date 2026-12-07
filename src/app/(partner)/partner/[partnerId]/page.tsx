@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ partnerId
   const { partnerId } = await params;
   const ctx = await getPartnerContext(partnerId);
   if (!ctx || !(await hidesPlatformBranding(ctx.event.organization_id))) return {};
-  return { title: { absolute: `Panel partnera — ${ctx.event.name}` } };
+  return { title: { absolute: `Panel partnera · ${ctx.event.name}` } };
 }
 
 export default async function PartnerPanelPage({

@@ -243,7 +243,7 @@ function QuestFormContent({
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Quest stoiskowy wymaga partnera — uczestnik skanuje QR konkretnego stoiska.
+            Quest stoiskowy wymaga partnera, bo uczestnik skanuje QR konkretnego stoiska.
           </p>
         </div>
       )}
@@ -268,7 +268,7 @@ function QuestFormContent({
         <div className="flex flex-col gap-3">
           <aside className="rounded-md border bg-muted/50 p-3 text-xs text-muted-foreground">
             Pytanie powinno dotyczyć rozmowy przy stoisku (np. specjalizacja firmy,
-            imię rozmówcy) — nie faktów dostępnych online.
+            imię rozmówcy), a nie faktów dostępnych online.
           </aside>
 
           <div className="flex flex-col gap-2">

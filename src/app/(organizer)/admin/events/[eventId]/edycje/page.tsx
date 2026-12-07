@@ -51,7 +51,7 @@ export default async function EditionsPage({
     <PageShell
       icon={Layers}
       title="Edycje"
-      description="Cykliczne wydarzenie w jednym miejscu: kolejna edycja jako kopia tej, z porównaniem frekwencji."
+      description="Kolejne edycje cyklicznego wydarzenia: nowa edycja jako kopia tej, z porównaniem frekwencji."
     >
       {utworzono && (
         <p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
@@ -59,7 +59,7 @@ export default async function EditionsPage({
           <span>
             To jest nowa edycja (szkic). Sprawdź daty w agendzie i przy biletach, a potem opublikuj wydarzenie w
             Ustawieniach.
-            {utworzono === "pliki" && " Części plików (logo, zdjęcia galerii) nie udało się skopiować — korzystają z plików poprzedniej edycji."}
+            {utworzono === "pliki" && " Części plików (logo, zdjęcia galerii) nie udało się skopiować, więc korzystają z plików poprzedniej edycji."}
           </span>
         </p>
       )}

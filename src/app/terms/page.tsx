@@ -33,33 +33,33 @@ export default function TermsPage() {
       <h2 id="s1">§1. Definicje</h2>
       <ul>
         <li>
-          <strong>Operator</strong> — Employer Branding Solutions Sp. z
+          <strong>Operator</strong>: Employer Branding Solutions Sp. z
           o.o., ul. Piotra Skargi 11, 95‑080 Tuszyn, KRS 0001078719, NIP
           7282880635, REGON 527369622.
         </li>
         <li>
-          <strong>Serwis / Eventro</strong> — platforma internetowa
+          <strong>Serwis / Eventro</strong>: platforma internetowa
           dostępna pod adresem <strong>eventro.pl</strong> służąca do
           obsługi wydarzeń.
         </li>
         <li>
-          <strong>Organizator</strong> — podmiot (zwykle przedsiębiorca)
+          <strong>Organizator</strong>: podmiot (zwykle przedsiębiorca)
           tworzący i prowadzący Wydarzenie w Serwisie.
         </li>
         <li>
-          <strong>Uczestnik</strong> — osoba fizyczna biorąca udział w
+          <strong>Uczestnik</strong>: osoba fizyczna biorąca udział w
           Wydarzeniu za pośrednictwem Serwisu.
         </li>
         <li>
-          <strong>Wydarzenie</strong> — konferencja, targi lub inne
+          <strong>Wydarzenie</strong>: konferencja, targi lub inne
           spotkanie obsługiwane w Serwisie.
         </li>
         <li>
-          <strong>Konto</strong> — zbiór zasobów i uprawnień przypisanych
+          <strong>Konto</strong>: zbiór zasobów i uprawnień przypisanych
           Organizatorowi po zalogowaniu.
         </li>
         <li>
-          <strong>Grywalizacja</strong> — mechanizmy punktów, poziomów,
+          <strong>Grywalizacja</strong>: mechanizmy punktów, poziomów,
           zadań (questów), rankingu i nagród.
         </li>
       </ul>
@@ -82,7 +82,7 @@ export default function TermsPage() {
       <ol>
         <li>
           <strong>Organizator</strong> loguje się za pomocą linku
-          wysyłanego na adres e‑mail (logowanie bez hasła — „link
+          wysyłanego na adres e‑mail (logowanie bez hasła, tzw. „link
           magiczny”).
         </li>
         <li>
@@ -224,7 +224,7 @@ export default function TermsPage() {
         <li>W sprawach nieuregulowanych stosuje się prawo polskie.</li>
         <li>
           Ewentualne spory rozstrzyga sąd właściwy według przepisów; w
-          relacjach z konsumentami — sąd właściwy zgodnie z przepisami o
+          relacjach z konsumentami rozstrzyga sąd właściwy zgodnie z przepisami o
           ochronie konsumentów.
         </li>
       </ol>

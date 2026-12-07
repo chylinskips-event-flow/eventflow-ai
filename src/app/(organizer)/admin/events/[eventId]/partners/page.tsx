@@ -49,7 +49,7 @@ export default async function EventPartnersPage({
     <PageShell
       icon={Handshake}
       title="Partnerzy"
-      description="Firmy i stoiska — profile, materiały, leady i logistyka."
+      description="Firmy i stoiska: profile, materiały, leady i logistyka."
       actions={
         <>
           <Button asChild variant="outline">

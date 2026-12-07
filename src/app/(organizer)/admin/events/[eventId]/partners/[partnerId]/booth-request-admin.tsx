@@ -89,7 +89,7 @@ export function BoothRequestAdmin({
               {request.timesNeedFix && (
                 <p className="sm:col-span-2">
                   <Badge variant="warning">Godziny do poprawy</Badge>{" "}
-                  <span className="text-xs text-muted-foreground">poza aktualnymi oknami — partner dostał e-mail.</span>
+                  <span className="text-xs text-muted-foreground">poza aktualnymi oknami, partner dostał e-mail.</span>
                 </p>
               )}
               <Info label="Montaż" value={request.setup} />
@@ -177,7 +177,7 @@ function ItemRow({ eventId, partnerId, item }: { eventId: string; partnerId: str
           {item.label}
           {!isOther && (
             <span className="font-normal text-muted-foreground">
-              {" "}— wnioskowano {item.qty} {item.unit}
+              {" "}(wnioskowano {item.qty} {item.unit})
             </span>
           )}
         </p>

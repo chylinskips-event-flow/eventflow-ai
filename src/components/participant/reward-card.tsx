@@ -116,7 +116,7 @@ export function RewardCard({
             <AlertDialogDescription>
               Masz wystarczającą liczbę punktów, aby odebrać tę nagrodę.
               {description && ` ${description}`}
-              {" "}Nagrodę odbierasz u organizatora — pokaż im swój profil lub kod QR.
+              {" "}Nagrodę odbierasz u organizatora. Pokaż swój profil lub kod QR.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

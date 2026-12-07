@@ -723,7 +723,7 @@ test("„Pokaż więcej” (kursor): bez pominięcia po zgłoszeniu i bez duplik
     const dialog = page.getByRole("dialog", { name: "Zgłoś zdjęcie" });
     await dialog.getByRole("button", { name: "Wyślij zgłoszenie" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText("Dziękujemy — zdjęcie zostało ukryte do decyzji organizatora.")).toBeVisible();
+    await expect(page.getByText("Dziękujemy! Zdjęcie zostało ukryte do decyzji organizatora.")).toBeVisible();
     await viewer(page).getByRole("button", { name: "Zamknij podgląd" }).click();
     await expect(viewer(page)).toHaveCount(0);
     await expect.poll(async () => (await admin().from("event_photo_reports").select("photo_id").eq("attendee_id", ola.id).eq("status", "pending")).data?.map((r) => r.photo_id)).toEqual([reportedId]);
@@ -791,7 +791,7 @@ test("zgłoszenie zdjęcia: walidacja, zapis w bazie, zdjęcie znika dla wszystk
   await dialog.getByLabel(/Wiadomość do organizatora/).fill(REPORT_TEXT);
   await dialog.getByRole("button", { name: "Wyślij zgłoszenie" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText("Dziękujemy — zdjęcie zostało ukryte do decyzji organizatora.")).toBeVisible();
+  await expect(page.getByText("Dziękujemy! Zdjęcie zostało ukryte do decyzji organizatora.")).toBeVisible();
   // Podgląd zostaje otwarty na kolejnym zdjęciu; zgłoszone zniknęło z listy.
   await expect(viewer(page).getByText(`Zdjęcie · 2 z ${UPLOADED - 1}`)).toBeVisible();
   expect(await viewedPhotoId(page)).toBe(ids[2]);

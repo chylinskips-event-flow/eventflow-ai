@@ -26,7 +26,7 @@ export function InquiryForm({ plan, defaultEmail }: { plan: string | null; defau
     return (
       <div role="status" className="flex flex-col items-start gap-3 rounded-2xl border bg-card p-6 shadow-sm">
         <CheckCircle2 className="size-8 text-emerald-600" aria-hidden="true" />
-        <h2 className="text-xl font-semibold">Dziękujemy — zapytanie wysłane</h2>
+        <h2 className="text-xl font-semibold">Dziękujemy, zapytanie zostało wysłane</h2>
         <p className="text-sm text-muted-foreground">
           Odpowiemy na adres <strong className="font-medium text-foreground">{state.email}</strong>.
         </p>

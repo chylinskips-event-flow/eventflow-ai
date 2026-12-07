@@ -47,7 +47,7 @@ export function BannerUpload({
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,var(--muted),color-mix(in_oklab,var(--primary)_12%,var(--muted)))] text-muted-foreground">
             <ImageIcon className="size-7" aria-hidden="true" />
-            <span className="text-xs">Brak banera — strona użyje koloru wydarzenia</span>
+            <span className="text-xs">Brak banera. Strona użyje koloru wydarzenia</span>
           </div>
         )}
       </div>
@@ -66,8 +66,8 @@ export function BannerUpload({
           />
           <p className="text-xs text-muted-foreground">
             Zalecany rozmiar: 1920×960px (proporcje 2:1). Zdjęcie zostanie
-            wykadrowane od góry na szerokich ekranach – umieść kluczowe
-            elementy w górnej połowie.
+            wykadrowane od góry na szerokich ekranach, więc najważniejsze
+            elementy umieść w górnej połowie.
           </p>
         </div>
         {clientError && (

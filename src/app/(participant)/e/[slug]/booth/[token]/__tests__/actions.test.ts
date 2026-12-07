@@ -174,7 +174,7 @@ describe("submitBoothVisit — formularz wyrenderowany dla innego questa", () =>
     const fd = questForm("qa");
     fd.set("answer_id", "o1");
     const res = await submitBoothVisit("expo", "tok", idle, fd);
-    expect(res).toEqual({ status: "error", message: "Stoisko zmieniło zadanie — odśwież stronę." });
+    expect(res).toEqual({ status: "error", message: "Stoisko zmieniło zadanie. Odśwież stronę." });
     expect(completeQuest).not.toHaveBeenCalled();
     expect(ops.some((o) => o.table === "quiz_attempts")).toBe(false);
     expect(ops.some((o) => o.table === "checkins")).toBe(false);

@@ -6,7 +6,7 @@ const BRAND = {
     badge: "Panel organizatora",
     headline: "Wydarzenia, które uczestnicy zapamiętają.",
     features: [
-      { icon: CalendarCheck, text: "Strona wydarzenia, agenda i bilety w jednym miejscu" },
+      { icon: CalendarCheck, text: "Strona wydarzenia, agenda i sprzedaż biletów" },
       { icon: QrCode, text: "Rejestracja i wejście na kod QR, bez kolejek" },
       { icon: Users, text: "Networking, partnerzy i grywalizacja dla uczestników" },
     ],
@@ -17,7 +17,7 @@ const BRAND = {
     features: [
       { icon: Store, text: "Profil firmy i oferta na stronie wydarzenia" },
       { icon: ScanLine, text: "Skan QR na stoisku i leady od uczestników" },
-      { icon: FolderOpen, text: "Materiały i logistyka stoiska w jednym miejscu" },
+      { icon: FolderOpen, text: "Materiały do pobrania i logistyka stoiska" },
     ],
   },
 };

@@ -253,7 +253,7 @@ export function BlokiForm({ eventId, section, onClose }: { eventId: string; sect
         </Field>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
-        Bloki przeciągasz za uchwyt ⋮⋮ — w kolumnie i między kolumnami. Na telefonie kolumny układają się jedna pod drugą. Słowo w nagłówku w *gwiazdkach* pokaże się kursywą w kolorze
+        Bloki przeciągasz za uchwyt ⋮⋮ w obrębie kolumny i między kolumnami. Na telefonie kolumny układają się jedna pod drugą. Słowo w nagłówku w *gwiazdkach* pokaże się kursywą w kolorze
         wydarzenia. Tło, szerokość, wyrównanie i nadtytuł zmienisz przyciskiem „Wygląd”.
       </p>
 
@@ -264,7 +264,7 @@ export function BlokiForm({ eventId, section, onClose }: { eventId: string; sect
             <legend className="px-1 text-sm font-medium">{columnName(ci, count)}</legend>
             <SortableContext id={`${COL_PREFIX}${ci}`} items={col.map((it) => dndId(it.id))} strategy={verticalListSortingStrategy}>
             <DropArea id={`${COL_PREFIX}${ci}`} highlight={overCol === ci}>
-            {col.length === 0 && <p className="text-xs text-muted-foreground">Pusta kolumna — dodaj blok poniżej albo przeciągnij tu blok.</p>}
+            {col.length === 0 && <p className="text-xs text-muted-foreground">Pusta kolumna. Dodaj blok poniżej albo przeciągnij go tutaj.</p>}
             {col.map((it, bi) => (
               <SortableBlock key={it.id} id={dndId(it.id)} label={`${BLOCK_LABELS[it.block.kind].toLowerCase()} ${bi + 1}`}>
               {(handle) => (

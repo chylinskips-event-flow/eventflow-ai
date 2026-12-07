@@ -190,7 +190,7 @@ function Moderation({ event: e }: { event: PlatformEvent }) {
     </div>
   ) : e.organization_suspended ? (
     <span className="text-xs text-muted-foreground">
-      Niedostępny — organizacja zawieszona
+      Niedostępny (organizacja zawieszona)
     </span>
   ) : (
     <PlatformActionForm

@@ -54,18 +54,18 @@ export default function PrivacyPage() {
       <h2 id="s2">2. Czego dotyczy polityka</h2>
       <p>
         Polityka opisuje, jak przetwarzamy dane osobowe w związku z
-        korzystaniem z serwisu <strong>Eventro</strong> — platformy do
+        korzystaniem z serwisu <strong>Eventro</strong>, czyli platformy do
         obsługi wydarzeń (rejestracja uczestników, agenda, networking,
         dopasowania (matchmaking) oparte na AI, grywalizacja, nagrody).
       </p>
       <p>Dotyczy trzech grup osób:</p>
       <ul>
         <li>
-          <strong>Organizatorów</strong> — osób zakładających i prowadzących
+          <strong>Organizatorów</strong>, czyli osób zakładających i prowadzących
           wydarzenia w serwisie;
         </li>
         <li>
-          <strong>Uczestników</strong> — osób biorących udział w
+          <strong>Uczestników</strong>, czyli osób biorących udział w
           wydarzeniach (rejestracja odbywa się bez instalowania aplikacji);
         </li>
         <li>
@@ -116,13 +116,13 @@ export default function PrivacyPage() {
           domena) oraz treść wiadomości;
         </li>
         <li>
-          jeśli formularz wysyła zalogowany organizator — powiązanie
+          jeśli formularz wysyła zalogowany organizator: powiązanie
           zapytania z jego kontem i organizacją;
         </li>
         <li>
           skrót (hash) adresu IP, wykorzystywany wyłącznie do ograniczenia
-          liczby zgłoszeń wysyłanych z jednego adresu — sam adres IP nie jest
-          zapisywany razem z zapytaniem.
+          liczby zgłoszeń wysyłanych z jednego adresu (sam adres IP nie jest
+          zapisywany razem z zapytaniem).
         </li>
       </ul>
       <p>
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
       </p>
       <p>
         Podanie danych jest dobrowolne, ale niektóre dane (e‑mail, dane
-        profilu, a w formularzu kontaktowym — imię i nazwisko, e‑mail i nazwa
+        profilu, a w formularzu kontaktowym: imię i nazwisko, e‑mail i nazwa
         firmy) są niezbędne do korzystania z funkcji serwisu lub do udzielenia
         odpowiedzi.
       </p>
@@ -189,7 +189,7 @@ export default function PrivacyPage() {
               </td>
               <td className="px-4 py-2.5 text-muted-foreground">
                 art. 6 ust. 1 lit. b (działania na żądanie osoby przed
-                zawarciem umowy) oraz lit. f (uzasadniony interes —
+                zawarciem umowy) oraz lit. f (uzasadniony interes:
                 odpowiedź na zapytanie)
               </td>
             </tr>
@@ -224,22 +224,22 @@ export default function PrivacyPage() {
       <h2 id="s5">5. Odbiorcy danych i podmioty przetwarzające</h2>
       <p>
         Dane mogą być powierzane zaufanym dostawcom działającym na nasze
-        zlecenie (umowy powierzenia — art. 28 RODO):
+        zlecenie (umowy powierzenia, art. 28 RODO):
       </p>
       <ul>
         <li>
-          <strong>Supabase</strong> — hosting bazy danych, uwierzytelnianie,
+          <strong>Supabase</strong>: hosting bazy danych, uwierzytelnianie,
           przechowywanie plików;
         </li>
         <li>
-          <strong>Vercel</strong> — hosting aplikacji;
+          <strong>Vercel</strong>: hosting aplikacji;
         </li>
         <li>
-          <strong>Resend</strong> — wysyłka wiadomości e‑mail (m.in. linki
+          <strong>Resend</strong>: wysyłka wiadomości e‑mail (m.in. linki
           logowania);
         </li>
         <li>
-          <strong>Anthropic</strong> — przetwarzanie na potrzeby dopasowań
+          <strong>Anthropic</strong>: przetwarzanie na potrzeby dopasowań
           (matchmaking) opartych na AI oraz asystenta AI w panelu
           organizatora (treść pytań organizatora i dane wydarzenia, np.
           agenda z imionami i nazwiskami prelegentów; bez danych osobowych
@@ -257,8 +257,8 @@ export default function PrivacyPage() {
       </p>
       <p>
         Dane mogą być udostępniane <strong>organizatorowi</strong>{" "}
-        wydarzenia, w którym uczestniczy dana osoba (patrz §10), oraz — w
-        zakresie zainicjowanym przez uczestnika (np. wymiana wizytówki QR) —
+        wydarzenia, w którym uczestniczy dana osoba (patrz §10), oraz, w
+        zakresie zainicjowanym przez uczestnika (np. wymiana wizytówki QR),
         innym uczestnikom.
       </p>
 
@@ -272,7 +272,7 @@ export default function PrivacyPage() {
       <p>
         Jest to forma <strong>profilowania</strong>, które{" "}
         <strong>nie wywołuje skutków prawnych</strong> ani nie wpływa
-        istotnie na sytuację osoby w rozumieniu art. 22 RODO — służy
+        istotnie na sytuację osoby w rozumieniu art. 22 RODO. Służy
         wyłącznie ułatwieniu networkingu. Uczestnik może ukryć swój profil w
         rekomendacjach (ustawienie widoczności w networkingu).
       </p>
@@ -281,33 +281,33 @@ export default function PrivacyPage() {
       <p>Dane przechowujemy przez czas niezbędny do realizacji celów:</p>
       <ul>
         <li>
-          dane konta i profilu — do czasu usunięcia konta/danych lub
+          dane konta i profilu: do czasu usunięcia konta/danych lub
           zakończenia korzystania z serwisu;
         </li>
         <li>
-          dane związane z wydarzeniem — przez czas trwania wydarzenia i do
+          dane związane z wydarzeniem: przez czas trwania wydarzenia i do
           12 miesięcy po jego zakończeniu;
         </li>
         <li>
-          dane z formularza kontaktowego — przez czas obsługi zapytania, a po
+          dane z formularza kontaktowego: przez czas obsługi zapytania, a po
           jego zamknięciu przez 12 miesięcy, po czym usuwamy je automatycznie;
-          wcześniej — na Twoje żądanie. Jeśli dojdzie do zawarcia umowy, dane
+          a wcześniej na Twoje żądanie. Jeśli dojdzie do zawarcia umowy, dane
           potrzebne do jej realizacji przechowujemy przez okres jej
           obowiązywania i przedawnienia roszczeń;
         </li>
         <li>
-          dane rozliczeniowe — przez okres wymagany przepisami prawa;
+          dane rozliczeniowe: przez okres wymagany przepisami prawa;
         </li>
         <li>
-          logi techniczne — przez okres niezbędny dla bezpieczeństwa.
+          logi techniczne: przez okres niezbędny dla bezpieczeństwa.
         </li>
       </ul>
 
       <h2 id="s8">8. Pliki cookies</h2>
       <p>
         Serwis wykorzystuje pliki cookies i podobne technologie:{" "}
-        <strong>niezbędne</strong> (sesja, logowanie, bezpieczeństwo) oraz —
-        jeśli dotyczy — <strong>statystyczne/analityczne</strong>. Cookies
+        <strong>niezbędne</strong> (sesja, logowanie, bezpieczeństwo) oraz
+        (jeśli dotyczy) <strong>statystyczne/analityczne</strong>. Cookies
         niezbędne są konieczne do działania serwisu; pozostałe wymagają
         zgody, którą można wycofać.
       </p>
@@ -316,13 +316,13 @@ export default function PrivacyPage() {
       <p>
         Przysługuje Ci prawo do: dostępu do danych, sprostowania, usunięcia
         („prawo do bycia zapomnianym”), ograniczenia przetwarzania,
-        przenoszenia danych, wniesienia sprzeciwu, a także — w zakresie, w
-        jakim przetwarzanie odbywa się na podstawie zgody — jej wycofania w
+        przenoszenia danych, wniesienia sprzeciwu, a także (w zakresie, w
+        jakim przetwarzanie odbywa się na podstawie zgody) jej wycofania w
         dowolnym momencie (bez wpływu na zgodność z prawem przetwarzania
         sprzed wycofania).
       </p>
       <p>
-        Masz również prawo wniesienia skargi do organu nadzorczego —{" "}
+        Masz również prawo wniesienia skargi do organu nadzorczego, czyli{" "}
         <strong>
           Prezesa Urzędu Ochrony Danych Osobowych (PUODO)
         </strong>

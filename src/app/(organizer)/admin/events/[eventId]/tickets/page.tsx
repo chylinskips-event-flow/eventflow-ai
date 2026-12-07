@@ -189,7 +189,7 @@ export default async function TicketsPage({
         <EmptyPanel
           icon={Percent}
           title="Brak kodów rabatowych."
-          text="Kod wpisuje uczestnik przy zakupie biletu — np. dla partnerów, prelegentów albo early birds."
+          text="Kod wpisuje uczestnik przy zakupie biletu, np. dla partnerów, prelegentów albo early birds."
         />
       ) : (
         <>

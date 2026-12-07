@@ -242,7 +242,7 @@ export function LiveMixerView({
         <div className="rounded-xl border bg-muted/60 px-5 py-4 text-center">
           <p className="font-semibold">Mixer zakończony</p>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Dziękujemy za udział — poniżej historia rund.
+            Dziękujemy za udział. Poniżej historia rund.
           </p>
         </div>
       )}

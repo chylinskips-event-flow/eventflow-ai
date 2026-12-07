@@ -119,7 +119,7 @@ export default async function OrganizerAdminPage({
             <div className="flex flex-col gap-3">
               <SignupSteps steps={STEPS_WITH_PLAN} current={3} />
               <div>
-                <p className="font-semibold">Konto gotowe — pakiet {welcome.name} jest aktywny</p>
+                <p className="font-semibold">Konto gotowe, pakiet {welcome.name} jest aktywny</p>
                 <p className="text-sm text-muted-foreground">
                   W okresie testów bez opłat. Ostatni krok: utwórz pierwsze wydarzenie. Pakiet zmienisz w zakładce „Pakiety”.
                 </p>
@@ -261,9 +261,9 @@ function EventCard({
 
 function EmptyState() {
   const steps = [
-    { title: "Utwórz wydarzenie", text: "Nazwa, adres strony i termin — resztę uzupełnisz później." },
+    { title: "Utwórz wydarzenie", text: "Nazwa, adres strony i termin. Resztę uzupełnisz później." },
     { title: "Dodaj program i bilety", text: "Agenda, prelegenci, partnerzy i rodzaje biletów." },
-    { title: "Opublikuj i zapraszaj", text: "Udostępnij link — uczestnicy rejestrują się sami." },
+    { title: "Opublikuj i zapraszaj", text: "Udostępnij link, a uczestnicy zarejestrują się sami." },
   ];
   return (
     <div className="flex flex-col items-center gap-6 rounded-2xl border bg-card px-6 py-10 text-center shadow-sm">

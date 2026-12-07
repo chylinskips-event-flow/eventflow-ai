@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const state = await getMixerLiveState(token);
   const hidden = state ? await hidesPlatformBranding(state.organizationId) : false;
   return {
-    title: pageTitle(state ? `${state.mixerName} — rzutnik` : "Rzutnik", hidden),
+    title: pageTitle(state ? `${state.mixerName} · rzutnik` : "Rzutnik", hidden),
     robots: { index: false, follow: false },
   };
 }

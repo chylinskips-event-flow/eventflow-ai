@@ -70,7 +70,7 @@ export function DeleteTicketTypeButton({
           <AlertDialogTitle>Usuń typ biletu</AlertDialogTitle>
           <AlertDialogDescription>
             Czy na pewno chcesz usunąć „{name}”? Operacja jest nieodwracalna.
-            Typu biletu, który ma zamówienia, nie można usunąć — wyłącz wtedy
+            Typu biletu, który ma zamówienia, nie można usunąć. Wyłącz wtedy
             jego sprzedaż. Kody rabatowe przypisane do tego typu zostaną wyłączone.
           </AlertDialogDescription>
         </AlertDialogHeader>

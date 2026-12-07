@@ -199,7 +199,7 @@ function OrderRow({ order: o }: { order: OrderView }) {
       {o.status === "paid_overbooked" && (
         <p className="ml-13 flex items-start gap-1.5 rounded-xl bg-red-50 px-2.5 py-1.5 text-xs text-red-900 dark:bg-red-950/40 dark:text-red-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Płatność przyszła, gdy pula była już pełna — bilet nie został wystawiony. Skontaktuj się z kupującym: zwrot
+          Płatność przyszła, gdy pula była już pełna, więc bilet nie został wystawiony. Skontaktuj się z kupującym: zwrot
           w Przelewy24 albo dodatkowe miejsce.
         </p>
       )}

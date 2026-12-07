@@ -39,7 +39,7 @@ export function buildPostEventFollowupEmail(params: {
     logo: params.logo,
     contentHtml: [
       emailText(
-        `Dziękujemy za udział w wydarzeniu <strong>${event}</strong>! Oto kontakty wymienione podczas wydarzenia — napisz do tych osób, póki rozmowy są świeże.`,
+        `Dziękujemy za udział w wydarzeniu <strong>${event}</strong>! Oto kontakty wymienione podczas wydarzenia. Napisz do tych osób, póki rozmowy są świeże.`,
       ),
       emailList(params.contacts.map((c) => contactRow(c, theme))),
       emailText("Krótka wiadomość „miło było poznać” potrafi zamienić przypadkowe spotkanie w trwałą znajomość. Powodzenia!", {

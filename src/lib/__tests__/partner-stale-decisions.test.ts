@@ -155,7 +155,7 @@ describe("decideBoothItem — decyzja dotyczy ilości widzianej przez organizato
   it("partner zmienił ilość (×2 → ×40) → zatwierdzenie odrzucone", async () => {
     db.results["partner_booth_request_items:update"] = () => ({ data: [], error: null });
     const res = await decideBoothItem("ev1", P, ITEM, "approve", idle, bfd({ seen_qty: "2" }));
-    expect(res).toEqual({ status: "error", message: "Pozycja zmieniła się w międzyczasie — odśwież stronę." });
+    expect(res).toEqual({ status: "error", message: "Pozycja zmieniła się w międzyczasie. Odśwież stronę." });
   });
 
   it("„inna ilość” liczona względem ilości ze strony, nie bieżącej z bazy", async () => {
@@ -186,7 +186,7 @@ describe("decideBoothItem — decyzja dotyczy ilości widzianej przez organizato
       error: null,
     });
     const res = await decideBoothItem("ev1", P, ITEM, "approve", idle, bfd({ seen_qty: "1" }));
-    expect(res).toEqual({ status: "error", message: "Pozycja zmieniła się w międzyczasie — odśwież stronę." });
+    expect(res).toEqual({ status: "error", message: "Pozycja zmieniła się w międzyczasie. Odśwież stronę." });
     const update = db.writes().find((c) => c.table === "partner_booth_request_items");
     expect(update && has(update, "updated_at", V1)).toBe(true);
   });
@@ -222,7 +222,7 @@ describe("reviewPartnerQuestion — zmiana treści przy tym samym statusie (ABA)
   it("odrzucone → partner poprawił (znów pending) → nieaktualna karta „pending” nie akceptuje nowej treści", async () => {
     db.results["partner_questions:select"] = () => ({ data: { status: "pending", review_note: null, updated_at: V2 }, error: null });
     const res = await reviewPartnerQuestion("ev1", P, Q, "approved", undefined, "pending", V1);
-    expect(res).toEqual({ status: "error", message: "Pytanie zmieniło się w międzyczasie — odśwież stronę." });
+    expect(res).toEqual({ status: "error", message: "Pytanie zmieniło się w międzyczasie. Odśwież stronę." });
     expect(db.writes()).toEqual([]);
   });
 

@@ -159,7 +159,7 @@ export async function updateTicketType(
 }
 
 const TICKET_TYPE_HAS_ORDERS_MESSAGE =
-  "Nie można usunąć typu biletu, który ma zamówienia — wyłącz sprzedaż.";
+  "Nie można usunąć typu biletu, który ma zamówienia. Wyłącz sprzedaż.";
 
 export type DeleteTicketTypeResult = { ok: true } | { ok: false; message: string };
 

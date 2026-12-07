@@ -79,7 +79,7 @@ export function computeChecklist(d: ChecklistData): Checklist {
         d.ticketTypes > 0
           ? "Typy biletów są gotowe."
           : d.registrationOpen
-            ? "Rejestracja jest otwarta — uczestnicy zapiszą się bezpłatnie. Dodaj bilety, jeśli chcesz je sprzedawać."
+            ? "Rejestracja jest otwarta i uczestnicy zapiszą się bezpłatnie. Dodaj bilety, jeśli chcesz je sprzedawać."
             : "Dodaj typ biletu albo otwórz rejestrację.",
       done: d.ticketTypes > 0 || d.registrationOpen,
       optional: false,

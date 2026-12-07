@@ -135,15 +135,15 @@ function LinksSection({ eventId, rooms, links }: { eventId: string; rooms: strin
   return (
     <div className="flex flex-col gap-4">
       <SectionIntro>
-        Osobny link dla każdej sali (albo jeden na wszystkie). Kto ma link, ten widzi panel —
-        przekaż go tylko prowadzącemu. Link można w każdej chwili unieważnić.
+        Osobny link dla każdej sali (albo jeden na wszystkie). Kto ma link, ten widzi panel,
+        więc przekaż go tylko prowadzącemu. Link można w każdej chwili unieważnić.
       </SectionIntro>
 
       <FormCard title="Nowy link">
         <form key={formKey} action={formAction} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="flex flex-1 flex-col gap-2">
             <Label htmlFor="link-label">Prowadzący</Label>
-            <Input id="link-label" name="label" required maxLength={100} placeholder="Np. Anna — Sala A" />
+            <Input id="link-label" name="label" required maxLength={100} placeholder="Np. Anna, Sala A" />
           </div>
           <div className="flex flex-col gap-2 sm:w-48">
             <Label htmlFor="link-room">Sala</Label>
@@ -160,7 +160,7 @@ function LinksSection({ eventId, rooms, links }: { eventId: string; rooms: strin
         <EmptyList
           icon={KeyRound}
           title="Brak aktywnych linków."
-          text="Utwórz link dla prowadzącego — otworzy panel sali na telefonie lub tablecie, bez zakładania konta."
+          text="Utwórz link dla prowadzącego. Otworzy panel sali na telefonie lub tablecie, bez zakładania konta."
         />
       ) : (
         <ul className="flex flex-col gap-2">
@@ -194,7 +194,7 @@ function LinkRow({ eventId, link }: { eventId: string; link: LinkView }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Nie udało się skopiować — zaznacz link ręcznie.");
+      toast.error("Nie udało się skopiować. Zaznacz link ręcznie.");
     }
   };
 
@@ -382,7 +382,7 @@ function NotesSection({
     <div className="flex flex-col gap-4">
       <SectionIntro>
         Widoczne tylko w panelu prowadzącego (nie dla uczestników). Scenariusz dotyczy całego
-        wydarzenia, notatki — konkretnych sesji (np. zapowiedź prelegenta, kolejność paneli).
+        wydarzenia, a notatki konkretnych sesji (np. zapowiedź prelegenta, kolejność paneli).
       </SectionIntro>
       <FormCard title="Scenariusz wydarzenia">
         <NoteForm eventId={eventId} sessionId={null} label="Scenariusz wydarzenia" hideLabel initial={script} rows={8} />

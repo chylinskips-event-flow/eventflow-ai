@@ -36,7 +36,7 @@ import type { PartnerActionState } from "./actions";
 // getPartnerContext przy każdym wywołaniu (aktywny dostęp do TEGO partnera, event dostępny,
 // plan z partner_portal). Zapis zawsze w zakresie ctx.partner.id / ctx.event.id.
 
-const NO_ACCESS = "Brak dostępu — zaloguj się ponownie albo poproś organizatora o zaproszenie.";
+const NO_ACCESS = "Brak dostępu. Zaloguj się ponownie albo poproś organizatora o zaproszenie.";
 /**
  * Godziny etapu (montaż/demontaż). Z oknami organizatora: dzień + godziny z listy, sprawdzane
  * slotFits (wybór spoza okna odrzucany). Bez okien: tylko orientacyjny opis tekstowy.
@@ -142,7 +142,7 @@ export async function submitBoothRequest(
 
   const late = isAfterDeadline(settings.request_deadline, Date.now());
   if (late && formData.get("change_request") !== "1") {
-    return { status: "error", message: "Termin składania minął — użyj „Poproś o zmianę”." };
+    return { status: "error", message: "Termin składania minął. Użyj „Poproś o zmianę”." };
   }
 
   const items = parseRequestItems((k) => formData.get(k), catalog);
@@ -159,7 +159,7 @@ export async function submitBoothRequest(
   const plan = planRequestItems(existing?.items ?? [], items.value, locked);
   const changedInfo = !existing || infoChanged(existing, info);
   if (existing && !hasPlanChanges(plan) && !changedInfo) {
-    return { status: "success", message: "Brak zmian — wniosek jest aktualny." };
+    return { status: "success", message: "Brak zmian, wniosek jest aktualny." };
   }
 
   const admin = createAdminClient();

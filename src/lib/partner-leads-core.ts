@@ -185,7 +185,7 @@ export function validateAnswers(
     if (!value) continue;
     if (q.kind === "single_choice") {
       const option = q.options.find((o) => o.id === value);
-      if (!option) return { ok: false, error: "Nieprawidłowa odpowiedź — odśwież stronę i spróbuj ponownie." };
+      if (!option) return { ok: false, error: "Nieprawidłowa odpowiedź. Odśwież stronę i spróbuj ponownie." };
       answers.push({ questionId: q.id, prompt: q.prompt, answer: option.label });
     } else {
       if (value.length > ANSWER_MAX_LENGTH) {

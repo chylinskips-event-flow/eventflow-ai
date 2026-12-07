@@ -129,7 +129,7 @@ describe("wniosek partnera", () => {
   it("vehicleLabel", () => {
     expect(vehicleLabel({ vehicle: false, vehicle_type: "van", vehicle_plate: "X", vehicle_note: null })).toBe("Nie");
     expect(vehicleLabel({ vehicle: true, vehicle_type: "van", vehicle_plate: "WX 1", vehicle_note: "30 min" })).toBe(
-      "Tak — dostawczy, WX 1 — 30 min",
+      "Tak: dostawczy, WX 1; 30 min",
     );
   });
 

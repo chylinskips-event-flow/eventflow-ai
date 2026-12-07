@@ -135,7 +135,7 @@ describe("nagłówek wydarzenia", () => {
 describe("linia subdomeny", () => {
   it("celowo nieaktywna: neutralne wyjaśnienie, bez „nieaktywna” i bez „Ponów”", () => {
     const html = renderToStaticMarkup(<SubdomainStatus eventId="ev1" slug="next-stop" initialState="unknown" />);
-    expect(html).toContain("Dodatkowy adres (subdomena) nie jest aktywny – strona działa pod");
+    expect(html).toContain("Dodatkowy adres (subdomena) nie jest aktywny. Strona działa pod");
     expect(html).toContain("eventro.pl/e/next-stop");
     expect(html).not.toContain("Ponów");
     expect(html).not.toContain("nieaktywna");

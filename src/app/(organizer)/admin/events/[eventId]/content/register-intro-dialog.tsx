@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { REGISTER_INTRO_LIMITS, parseRegisterIntro } from "@/lib/register-intro";
 import { updateRegisterIntro } from "./event-sections-actions";
 
-const EXAMPLE = `Wydarzenie jest zamknięte — dołączysz po potwierdzeniu zgłoszenia.
+const EXAMPLE = `Wydarzenie jest zamknięte. Dołączysz po potwierdzeniu zgłoszenia.
 
 1. Wypełnij formularz obok.
 2. Sprawdzimy zgłoszenie i potwierdzimy miejsce mailem.

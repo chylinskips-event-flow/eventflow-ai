@@ -2,13 +2,13 @@
 // kopia w bazie: funkcja clone_event_edition (migracja 20261206100000_event_series).
 
 export const EDITION_COPY_OPTIONS = [
-  { key: "tickets", label: "Bilety", description: "Typy biletów i ceny — bez sprzedaży; okna sprzedaży przesunięte o różnicę terminów." },
+  { key: "tickets", label: "Bilety", description: "Typy biletów i ceny (bez sprzedaży). Okna sprzedaży zostaną przesunięte o różnicę terminów." },
   { key: "content", label: "Strona wydarzenia", description: "Sekcje strony, treści i ustawienia galerii (galeria nieopublikowana)." },
   { key: "agenda", label: "Agenda i prelegenci", description: "Sesje z prelegentami; godziny przesunięte o różnicę terminów." },
-  { key: "partners", label: "Partnerzy", description: "Wizytówki partnerów — bez dostępów do panelu, materiałów i kontaktów." },
+  { key: "partners", label: "Partnerzy", description: "Wizytówki partnerów (bez dostępów do panelu, materiałów i kontaktów)." },
   { key: "logistics", label: "Logistyka stoisk", description: "Katalog wyposażenia, termin zgłoszeń i okna montażu (przesunięte)." },
   { key: "access", label: "Posiłki i wejścia", description: "Posiłki i dodatkowe wejścia z nowymi linkami dla obsługi." },
-  { key: "engagement", label: "Questy i nagrody", description: "Questy (stoisk — tylko razem z partnerami) i nagrody." },
+  { key: "engagement", label: "Questy i nagrody", description: "Questy i nagrody. Questy stoisk kopiują się tylko razem z partnerami." },
   { key: "messages", label: "Szablony maili", description: "Treści maili do uczestników." },
 ] as const;
 

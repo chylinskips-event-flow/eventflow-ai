@@ -45,7 +45,7 @@ export async function connectCustomDomain(
   const domain = check.domain;
 
   if (await getEventCustomDomain(eventId)) {
-    return { status: "error", message: "To wydarzenie ma już domenę — odłącz ją, żeby podpiąć inną." };
+    return { status: "error", message: "To wydarzenie ma już domenę. Odłącz ją, żeby podpiąć inną." };
   }
   const admin = createAdminClient();
   const { data: taken } = await admin
@@ -110,7 +110,7 @@ export async function connectCustomDomain(
   if (!row) return { status: "error", message: "Nie udało się zapisać domeny." };
   const view = await checkCustomDomain(row as CustomDomainRow);
   revalidate(eventId);
-  return { status: "success", message: "Domena dodana — ustaw rekord DNS poniżej.", view };
+  return { status: "success", message: "Domena dodana. Ustaw rekord DNS poniżej.", view };
 }
 
 /** Ponowne sprawdzenie DNS i weryfikacji (przycisk „Sprawdź ponownie”). */
@@ -125,7 +125,7 @@ export async function recheckCustomDomain(eventId: string): Promise<DomainAction
   revalidate(eventId);
   return {
     status: "success",
-    message: view.state === "active" ? "Domena działa." : "Sprawdzone — DNS jeszcze nie jest gotowy.",
+    message: view.state === "active" ? "Domena działa." : "Sprawdzone: DNS jeszcze nie jest gotowy.",
     view,
   };
 }

@@ -33,7 +33,7 @@ async function withAudit(
     if (err instanceof AuditLogError) {
       return {
         status: "error",
-        message: "Zmiana zapisana, ale nie udało się zapisać wpisu audytu — sprawdź logi.",
+        message: "Zmiana zapisana, ale nie udało się zapisać wpisu audytu. Sprawdź logi.",
       };
     }
     return { status: "error", message: "Nie udało się wykonać akcji. Spróbuj ponownie." };
@@ -153,7 +153,7 @@ export async function removePlanOverride(organizationId: string): Promise<Platfo
 
 const SELECTION_DISABLED: PlatformActionState = {
   status: "error",
-  message: "Billing jest włączony — wybór pakietu na czas testów nie obowiązuje. Użyj override'u.",
+  message: "Billing jest włączony, więc wybór pakietu na czas testów nie obowiązuje. Użyj override'u.",
 };
 
 /**
@@ -208,7 +208,7 @@ export async function setPlanSelection(
     });
     revalidateOrg(organizationId);
     revalidatePath("/admin", "layout");
-  }, "Pakiet zmieniony — obowiązuje od razu.");
+  }, "Pakiet zmieniony. Obowiązuje od razu.");
 }
 
 /** Usunięcie wybranego pakietu → organizacja wraca do pełnego dostępu pilotażu. */
@@ -234,7 +234,7 @@ export async function clearPlanSelection(organizationId: string): Promise<Platfo
     });
     revalidateOrg(organizationId);
     revalidatePath("/admin", "layout");
-  }, "Wybór pakietu usunięty — pełny dostęp pilotażu.");
+  }, "Wybór pakietu usunięty. Obowiązuje pełny dostęp pilotażu.");
 }
 
 export async function suspendOrganization(

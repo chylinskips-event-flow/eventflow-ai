@@ -68,7 +68,7 @@ export function GuestImportForm({ eventId }: { eventId: string }) {
           ))}
         </ol>
         <p className="text-xs text-muted-foreground">
-          Z nagłówkiem kolejność jest dowolna — rozpoznajemy też jedną kolumnę „Imię i nazwisko”.
+          Z nagłówkiem kolejność jest dowolna. Rozpoznajemy też jedną kolumnę „Imię i nazwisko”.
         </p>
       </div>
 

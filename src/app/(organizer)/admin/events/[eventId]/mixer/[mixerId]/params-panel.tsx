@@ -33,7 +33,7 @@ function computeFeasibility(
   let t = tableCount;
   while (t > 0 && !(t * seatMin <= n && n <= t * seatMax)) t--;
   if (t === 0)
-    return { ok: false, label: "Niewykonalne — zmień min/max osób przy stole." };
+    return { ok: false, label: "Niewykonalne. Zmień min/max osób przy stole." };
   const base = Math.floor(n / t);
   const rem = n - base * t;
   const sizes =
@@ -41,7 +41,7 @@ function computeFeasibility(
       ? `${rem}×${base + 1} + ${t - rem}×${base}`
       : `${t}×${base}`;
   const tables = Array.from({ length: t }, (_, i) => (i < rem ? base + 1 : base));
-  return { ok: true, label: `OK — ${sizes} os./stół (${t} stoliki aktywne)`, tables };
+  return { ok: true, label: `OK: ${sizes} os./stół (${t} stoliki aktywne)`, tables };
 }
 
 const IDLE: MixerFormState = { status: "idle" };
@@ -81,7 +81,7 @@ export function ParamsPanel({ eventId, mixer, activeCount, isLive = false }: Pro
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           )}
           <span>
-            <span className="font-medium">{activeCount} aktywnych uczestników — </span>
+            <span className="font-medium">{activeCount} aktywnych uczestników · </span>
             {feasibility.label}
           </span>
         </div>

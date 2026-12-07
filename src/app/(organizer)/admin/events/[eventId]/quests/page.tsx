@@ -62,7 +62,7 @@ export default async function QuestsPage({
     <PageShell
       icon={Target}
       title="Grywalizacja"
-      description="Zadania dla uczestników — punkty, poziomy, grywalizacja."
+      description="Zadania dla uczestników: punkty, poziomy, grywalizacja."
       actions={
         <QuestFormDialog
           eventId={eventId}
@@ -106,7 +106,7 @@ export default async function QuestsPage({
           </span>
           <div className="flex flex-col gap-1">
             <p>
-              Dla stoiska partnera brak questa — dodaj quest typu „Odwiedziny stoiska (skan QR)”, żeby uczestnicy
+              Stoisko partnera nie ma questa. Dodaj quest typu „Odwiedziny stoiska (skan QR)”, żeby uczestnicy
               dostawali punkty.
             </p>
             <p className="text-muted-foreground">
@@ -121,7 +121,7 @@ export default async function QuestsPage({
         <EmptyList
           icon={Target}
           title="Nie masz jeszcze żadnych questów."
-          text="Zacznij od gotowego zestawu (odwiedziny stoisk, networking, profil) i dopasuj punkty — albo dodaj własny quest."
+          text="Zacznij od gotowego zestawu (odwiedziny stoisk, networking, profil) i dopasuj punkty albo dodaj własny quest."
         >
           <SeedQuestsButton eventId={eventId} />
         </EmptyList>

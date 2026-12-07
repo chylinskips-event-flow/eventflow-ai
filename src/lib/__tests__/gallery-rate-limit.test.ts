@@ -58,7 +58,7 @@ describe("rateLimitRetryDelayMs", () => {
 
 describe("rateLimitWaitMessage", () => {
   it("po polsku, sekundy lub minuty", () => {
-    expect(rateLimitWaitMessage(30_000)).toBe("Limit wysyłki dla linku — automatyczne wznowienie za ok. 30 s. Nie zamykaj strony.");
+    expect(rateLimitWaitMessage(30_000)).toBe("Limit wysyłki dla linku: automatyczne wznowienie za ok. 30 s. Nie zamykaj strony.");
     expect(rateLimitWaitMessage(125_000)).toContain("za ok. 3 min");
   });
 });

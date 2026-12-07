@@ -150,8 +150,8 @@ export async function upgradeMessage(feature: FeatureKey): Promise<string> {
   const planName = plans ? minPlanForFeature(plans, feature) : null;
   const label = FEATURE_LABELS[feature];
   return planName
-    ? `${label} — dostępne w pakiecie ${planName} i wyższych.`
-    : `${label} — niedostępne w Twoim pakiecie.`;
+    ? `${label}: dostępne w pakiecie ${planName} i wyższych.`
+    : `${label}: niedostępne w Twoim pakiecie.`;
 }
 
 /** Miękka bramka funkcji: `{ ok: false, message }` zamiast wyjątku. */
@@ -179,7 +179,7 @@ export async function checkLimit(
 
 /** Komunikat dla uczestnika — bez wspominania o planach organizatora. */
 export const ATTENDEE_LIMIT_MESSAGE =
-  "Rejestracja zamknięta — osiągnięto limit miejsc na to wydarzenie.";
+  "Rejestracja zamknięta: osiągnięto limit miejsc na to wydarzenie.";
 
 /** Czy zajęte miejsca (uczestnicy + trwające płatności) wyczerpują limit; `null` = bez limitu. */
 export function attendeeLimitExceeded(

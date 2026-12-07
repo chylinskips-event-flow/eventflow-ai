@@ -68,7 +68,7 @@ export async function savePaymentConfig(
       return { status: "error", message: "CRC jest wymagane przy pierwszym zapisie." };
     }
   } catch {
-    return { status: "error", message: "Brak P24_ENCRYPTION_KEY — skontaktuj się z administratorem." };
+    return { status: "error", message: "Brak P24_ENCRYPTION_KEY. Skontaktuj się z administratorem." };
   }
 
   const { error } = await supabase

@@ -51,7 +51,7 @@ export function buildAttendeeAccessLinkEmail(params: {
   const content = multiple
     ? [
         emailText(
-          `Ktoś (prawdopodobnie Ty) poprosił o link do panelu uczestnika wydarzenia <strong>${event}</strong>. Na ten adres e-mail jest zarejestrowanych kilka osób — każda ma własny panel:`,
+          `Ktoś (prawdopodobnie Ty) poprosił o link do panelu uczestnika wydarzenia <strong>${event}</strong>. Na ten adres e-mail jest zarejestrowanych kilka osób. Każda ma własny panel:`,
         ),
         ...params.entries.map((entry) => {
           const url = escapeHtml(entry.accessUrl);
@@ -78,8 +78,8 @@ export function buildAttendeeAccessLinkEmail(params: {
       ];
 
   const note = multiple
-    ? "To te same osobiste linki, które przyszły w mailach po rejestracji — nie przekazuj ich innym osobom. Jeśli to nie Ty, zignoruj tę wiadomość."
-    : "To ten sam osobisty link, który przyszedł w mailu po rejestracji — nie przekazuj go innym osobom. Jeśli to nie Ty, zignoruj tę wiadomość.";
+    ? "To te same osobiste linki, które przyszły w mailach po rejestracji. Nie przekazuj ich innym osobom. Jeśli to nie Ty, zignoruj tę wiadomość."
+    : "To ten sam osobisty link, który przyszedł w mailu po rejestracji. Nie przekazuj go innym osobom. Jeśli to nie Ty, zignoruj tę wiadomość.";
 
   const html = renderEmail({
     title: event,
