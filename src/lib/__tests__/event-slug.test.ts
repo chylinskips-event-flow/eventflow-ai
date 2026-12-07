@@ -110,3 +110,15 @@ describe("dawne adresy (przekierowania)", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("adres usuniętego wydarzenia", () => {
+  it("zwalnia adres: dopisek z id, poprawny format i długość", async () => {
+    const { deletedEventSlug, validateSlug, SLUG_MAX_LENGTH } = await import("@/lib/slug");
+    const id = "73763475-2e3f-4c4a-9eeb-ade66247f8c9";
+    expect(deletedEventSlug("konferencja-2027", id)).toBe("konferencja-2027-usuniete-73763475");
+    const long = deletedEventSlug("a".repeat(63), id);
+    expect(long.length).toBeLessThanOrEqual(SLUG_MAX_LENGTH);
+    expect(validateSlug(long)).toBeNull();
+    expect(deletedEventSlug("x-".repeat(30), id)).not.toMatch(/--usuniete/);
+  });
+});
