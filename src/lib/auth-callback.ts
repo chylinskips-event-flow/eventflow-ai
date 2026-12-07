@@ -20,6 +20,8 @@ export function isPartnerPath(path: string): boolean {
  * Strona logowania po nieudanej wymianie kodu (link wygasł, użyty, otwarty w innej przeglądarce).
  * Partner wraca na logowanie partnera z komunikatem, organizator — na swoje logowanie.
  */
-export function failedLoginRedirectPath(next: string | null | undefined): string {
-  return isPartnerPath(safeNextPath(next)) ? "/partner/login?error=link" : "/login";
+export function failedLoginRedirectPath(next: string | null | undefined, providerError = false): string {
+  if (isPartnerPath(safeNextPath(next))) return "/partner/login?error=link";
+  // Powrót od Google / Microsoft z błędem (odmowa zgody, dostawca wyłączony) — komunikat na logowaniu.
+  return providerError ? "/login?blad=sso" : "/login";
 }

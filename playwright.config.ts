@@ -53,6 +53,9 @@ export default defineConfig({
         VERCEL_API_TOKEN: "",
         VERCEL_PROJECT_ID: "",
         PARTNER_LEADS_ENABLED: "true",
+        // Przyciski logowania przez Google / Microsoft (lokalny Supabase nie ma dostawców — test
+        // sprawdza tylko przekierowanie do autoryzacji).
+        AUTH_OAUTH_PROVIDERS: "google,azure",
       },
     },
   ],
