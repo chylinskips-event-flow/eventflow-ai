@@ -63,9 +63,9 @@ async function eventRow(id: string) {
   return data as { registration_open: boolean; primary_color: string | null };
 }
 
-/** Wartość tokenu CSS --primary widziana przez nagłówek strony. */
+/** Wartość tokenu CSS --primary widziana przez główną treść strony. */
 async function primaryToken(page: import("@playwright/test").Page): Promise<string> {
-  return page.locator("h1").first().evaluate((el) => getComputedStyle(el).getPropertyValue("--primary").trim().toLowerCase());
+  return page.locator("main").first().evaluate((el) => getComputedStyle(el).getPropertyValue("--primary").trim().toLowerCase());
 }
 
 test("logowanie organizatora (sesja dla testów strony wydarzenia)", async ({ page }) => {
@@ -90,6 +90,34 @@ test("kolor akcentu i logo organizatora są na stronie wydarzenia, stopka ma lin
   await expect(page.getByAltText(`Logo ${ev.name}`)).toHaveAttribute("src", "https://example.com/logo-e2e.png");
   await expect(page.getByRole("link", { name: "Polityka prywatności" })).toHaveAttribute("href", "/privacy");
   await expect(page.getByRole("link", { name: "Regulamin" })).toBeVisible();
+  await ctx.close();
+});
+
+test("logo organizatora prowadzi uczestnika od rejestracji przez powitanie do panelu", async ({ browser }) => {
+  const logo = "https://example.com/logo-e2e-panel.png";
+  const ev = await createEvent("logo-panel", { logo_url: logo, primary_color: "#0e766b" });
+  const ctx = await browser.newContext(NO_SESSION);
+  const page = await ctx.newPage();
+  const logoImg = page.getByAltText(`Logo ${ev.name}`);
+
+  // Wejście prosto na formularz (np. z przycisku na stronie organizatora).
+  await page.goto(`/e/${ev.slug}/register`);
+  await expect(logoImg).toHaveAttribute("src", logo);
+  await page.locator("#first_name").fill("Lena");
+  await page.locator("#last_name").fill("Logowa");
+  await page.locator("#email").fill(`lena.logo.${RUN}@e2e.test`);
+  await page.locator("#gdpr_consent").click();
+  await page.getByRole("button", { name: "Zarejestruj się" }).click();
+
+  await expect(page).toHaveURL(/\/welcome/);
+  await expect(page.getByText("Zarejestrowano!")).toBeVisible();
+  await expect(logoImg).toHaveAttribute("src", logo);
+  expect(await primaryToken(page)).toBe("#0e766b");
+
+  // Panel uczestnika (ta sama przeglądarka ma już sesję po rejestracji).
+  await page.goto(`/e/${ev.slug}`);
+  await expect(page.getByText(/Cześć, Lena/)).toBeVisible();
+  await expect(logoImg).toHaveAttribute("src", logo);
   await ctx.close();
 });
 

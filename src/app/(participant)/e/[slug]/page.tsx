@@ -51,6 +51,7 @@ import { LiveNow } from "./live-now";
 import { ContactQr } from "./contact-qr";
 import { CheckinQr } from "@/components/checkin-qr";
 import { ReturnAccessLink } from "./return-access-link";
+import { EventLogo } from "./event-logo";
 import { isDraftEvent, NEUTRAL_EVENT_METADATA, NEUTRAL_EVENT_TITLE } from "@/lib/event-metadata";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -338,7 +339,8 @@ export default async function ParticipantEventPage({
 
       return (
         <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
-          <div>
+          <div className="flex flex-col gap-3">
+            <EventLogo event={event} className="object-left" />
             <h1 className="text-2xl font-bold">
               Cześć, {attendee.first_name}! 👋
             </h1>
@@ -363,7 +365,8 @@ export default async function ParticipantEventPage({
 
     return (
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
-        <div>
+        <div className="flex flex-col gap-3">
+          <EventLogo event={event} className="object-left" />
           <h1 className="text-2xl font-bold">
             Cześć, {attendee.first_name}! 👋
           </h1>
@@ -472,13 +475,7 @@ export default async function ParticipantEventPage({
           (nieprzezroczysta, działa z każdym banerem), z.10 nad banerem. */}
       <div className="relative z-10 mx-auto -mt-10 w-full max-w-3xl px-4 md:-mt-20">
         <div className="flex flex-col gap-4 rounded-xl border bg-background p-5 shadow-lg md:p-8">
-          {event.logo_url && (
-            <img
-              src={event.logo_url}
-              alt={`Logo ${event.name}`}
-              className="h-12 w-auto max-w-[200px] object-contain object-left"
-            />
-          )}
+          <EventLogo event={event} className="object-left" />
           <Badge variant="secondary" className="w-fit">
             {event.event_type?.toUpperCase() ?? "WYDARZENIE"}
           </Badge>

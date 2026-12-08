@@ -8,6 +8,7 @@ import { getTemplate, applyVariables, templateToPlainText } from "@/lib/message-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EventLogo } from "../event-logo";
 
 export default async function WelcomePage({
   params,
@@ -37,6 +38,7 @@ export default async function WelcomePage({
     <main className="flex flex-col items-center px-4 py-12 md:py-20">
       <Card className="w-full max-w-md">
         <CardHeader className="justify-items-center space-y-3 text-center">
+          <EventLogo event={event} className="mx-auto" />
           <div className="flex items-center justify-center gap-2">
             {isPending ? (
               <Clock className="size-7 text-amber-600" />

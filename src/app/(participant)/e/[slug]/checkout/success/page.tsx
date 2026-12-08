@@ -5,6 +5,8 @@ import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getEventBySlugForRegistration } from "@/lib/events";
+import { EventLogo } from "../../event-logo";
 
 export default async function CheckoutSuccessPage({
   params,
@@ -17,14 +19,17 @@ export default async function CheckoutSuccessPage({
   const { name } = await searchParams;
   const origin = getOrigin(await headers());
   const firstName = name ? decodeURIComponent(name) : null;
+  const event = await getEventBySlugForRegistration(slug);
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-4 py-8 sm:px-8">
       <div className="flex flex-col items-center gap-3 text-center">
+        <EventLogo event={event} className="mb-2" />
         <CheckCircle2 className="size-16 text-green-500" />
         <h1 className="text-2xl font-bold">
           {firstName ? `Gotowe, ${firstName}!` : "Rejestracja zakończona!"}
         </h1>
+        {event && <p className="font-medium">{event.name}</p>}
         <p className="max-w-sm text-muted-foreground">
           Twój bilet jest gotowy. Wyślemy potwierdzenie na podany adres email.
         </p>

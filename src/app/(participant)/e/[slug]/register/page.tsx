@@ -8,6 +8,7 @@ import {
 import { Calendar } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { EventLogo } from "../event-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RegisterForm } from "./register-form";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
@@ -69,6 +70,7 @@ export default async function RegisterPage({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-4">
       <div className="flex w-full max-w-2xl flex-col gap-2">
+        <EventLogo event={event} className="mb-2 object-left" />
         <Badge variant="secondary" className="w-fit">
           REJESTRACJA
         </Badge>

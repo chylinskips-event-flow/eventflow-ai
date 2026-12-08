@@ -8,6 +8,7 @@ import { hasFeature } from "@/lib/entitlements";
 import { Calendar } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
+import { EventLogo } from "../event-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckoutForm } from "./checkout-form";
 
@@ -72,6 +73,7 @@ export default async function CheckoutPage({
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 py-8 sm:px-8">
       <div className="flex w-full max-w-2xl flex-col gap-2">
+        <EventLogo event={event} className="mb-2 object-left" />
         <Badge variant="secondary" className="w-fit">
           {ticket.price === 0 ? "REJESTRACJA — BILET BEZPŁATNY" : "KUP BILET"}
         </Badge>
