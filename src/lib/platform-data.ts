@@ -325,3 +325,57 @@ export async function listSalesInquiries(limit = 200): Promise<SalesInquiry[] | 
   }
   return (data ?? []) as SalesInquiry[];
 }
+
+export type ExternalSiteEvent = {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  organization_id: string;
+  organization_name: string | null;
+  external_site_url: string;
+  trusted: boolean;
+};
+
+/**
+ * Wydarzenia ze stroną u organizatora (dokąd prowadzi eventro.pl/e/…) i czy organizacja jest
+ * zatwierdzona do bezpośredniego przekierowania. Opcjonalnie dla jednej organizacji.
+ */
+export async function listExternalSiteEvents(organizationId?: string): Promise<ExternalSiteEvent[]> {
+  const admin = createAdminClient();
+  let query = admin
+    .from("events")
+    .select("id, name, slug, status, organization_id, external_site_url, organizations(name)")
+    .is("deleted_at", null)
+    .not("external_site_url", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(500);
+  if (organizationId) query = query.eq("organization_id", organizationId);
+  const [events, trust] = await Promise.all([
+    query,
+    admin.from("organization_redirect_trust").select("organization_id").range(0, 4999),
+  ]);
+  if (events.error) throw new Error(`platform read failed: ${events.error.message}`);
+  const trusted = new Set((trust.data ?? []).map((t) => t.organization_id as string));
+  return (events.data ?? []).map((e) => ({
+    id: e.id as string,
+    name: e.name as string,
+    slug: e.slug as string,
+    status: e.status as string,
+    organization_id: e.organization_id as string,
+    organization_name: (e.organizations as unknown as { name: string } | null)?.name ?? null,
+    external_site_url: e.external_site_url as string,
+    trusted: trusted.has(e.organization_id as string),
+  }));
+}
+
+/** Czy organizacja jest zatwierdzona do bezpośredniego przekierowania (panel operatora). */
+export async function getRedirectTrust(organizationId: string): Promise<{ created_at: string } | null> {
+  const { data, error } = await createAdminClient()
+    .from("organization_redirect_trust")
+    .select("created_at")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) return null;
+  return (data as { created_at: string } | null) ?? null;
+}

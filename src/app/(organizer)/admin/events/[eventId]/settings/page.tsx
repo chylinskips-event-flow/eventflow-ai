@@ -15,6 +15,7 @@ import { checkCustomDomain, getEventCustomDomain } from "@/lib/custom-domain";
 import { CustomDomainPanel } from "./custom-domain-panel";
 import { PageStylePanel } from "./page-style-panel";
 import { ExternalSitePanel } from "./external-site-panel";
+import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
 import { eventUsesTickets } from "@/lib/tickets";
 import { ticketLinkNote, type TicketLinkInput } from "@/lib/external-site";
 import { formatDate } from "@/lib/format";
@@ -47,6 +48,7 @@ export default async function EventSettingsPage({
     createAdminClient().rpc("get_ticket_types_with_availability", { p_event_id: eventId }),
     hasFeature(event.organization_id, "tickets_paid"),
   ]);
+  const redirectTrusted = await isOrganizationRedirectTrusted(event.organization_id);
   const enabledTicketTypes = ((ticketTypesRpc.data ?? []) as (TicketLinkInput & { enabled: boolean })[]).filter(
     (tt) => tt.enabled,
   );
@@ -122,6 +124,7 @@ export default async function EventSettingsPage({
         <ExternalSitePanel
           eventId={eventId}
           initial={event.external_site_url ?? null}
+          trusted={redirectTrusted}
           registrationLinks={
             usesTickets
               ? enabledTicketTypes.map((tt) => ({

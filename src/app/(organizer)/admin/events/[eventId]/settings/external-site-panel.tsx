@@ -16,11 +16,14 @@ export function ExternalSitePanel({
   eventId,
   initial,
   registrationLinks,
+  trusted,
 }: {
   eventId: string;
   initial: string | null;
   /** Adresy do wstawienia na stronie organizatora: formularz rejestracji albo kasa każdego biletu. */
   registrationLinks: { label: string; url: string; note?: string }[];
+  /** Organizacja zatwierdzona przez Eventro do bezpośredniego przekierowania. */
+  trusted: boolean;
 }) {
   const [value, setValue] = useState(initial ?? "");
   const [saved, setSaved] = useState<string | null>(initial);
@@ -77,6 +80,13 @@ export function ExternalSitePanel({
           </Button>
         )}
       </div>
+      {saved && (
+        <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm">
+          {trusted
+            ? "Goście trafiają od razu na Twoją stronę."
+            : "Do czasu zatwierdzenia konta przez Eventro goście zobaczą krótką stronę z adresem Twojej strony i przyciskiem „Przejdź”. Aby trafiali od razu, napisz do nas: kontakt@eventro.pl."}
+        </p>
+      )}
       {saved && (
         <div className="flex flex-col gap-1 rounded-md border bg-muted/40 p-3 text-sm">
           <p>

@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { shouldSendToExternalSite } from "@/lib/external-site";
+import { shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
+import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
+import { ExternalSiteInterstitial } from "./external-site-interstitial";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
@@ -498,8 +500,23 @@ export default async function ParticipantEventPage({
   // Strona wydarzenia u organizatora: gość trafia na nią. Zalogowany uczestnik (wyżej) widzi
   // panel, a organizator w podglądzie stronę w Eventro. Potwierdzenie usunięcia danych
   // (?deleted=1) zostaje w Eventro. Hamulec: adres na tym samym hoście co żądanie zapętliłby stronę.
-  if (!previewMode && deleted !== "1" && shouldSendToExternalSite(event) && !sameHost(event.external_site_url!, origin)) {
-    redirect(event.external_site_url!);
+  // Bezpośrednio tylko u organizacji zatwierdzonych przez operatora; pozostałe widzą stronę
+  // pośrednią z adresem docelowym (bez ukrytego przekierowania z domeny Eventro).
+  // Adres sprawdzamy ponownie: organizator może zmienić kolumnę z pominięciem formularza
+  // (RLS pozwala na UPDATE własnych wydarzeń), a błędny adres ignorujemy.
+  const externalUrl = shouldSendToExternalSite(event)
+    ? validExternalSiteUrl(event.external_site_url, process.env.ROOT_DOMAIN ?? "eventro.pl")
+    : null;
+  if (!previewMode && deleted !== "1" && externalUrl && !sameHost(externalUrl, origin)) {
+    if (await isOrganizationRedirectTrusted(event.organization_id)) redirect(externalUrl);
+    const freeRegistration = event.registration_open && !(await eventUsesTickets(event.id));
+    return (
+      <ExternalSiteInterstitial
+        event={event}
+        url={externalUrl}
+        registerHref={freeRegistration ? buildEventInternalPath(slug, "/register", origin) : null}
+      />
+    );
   }
 
   const isPublic = event.status === "published" || event.status === "live";

@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { admin, loginWithMagicLink, state } from "../helpers";
 
-// Strona wydarzenia u organizatora: organizator podaje adres swojej strony, gość wchodzący na
-// stronę wydarzenia w Eventro trafia tam (307), a formularz rejestracji, panel uczestnika
-// i podgląd organizatora działają w Eventro. Podstrony w Eventro bez indeksowania.
+// Strona wydarzenia u organizatora: organizator podaje adres swojej strony. Gość wchodzący na
+// stronę wydarzenia w Eventro widzi stronę pośrednią z adresem (organizacja niezatwierdzona)
+// albo trafia tam od razu (307, organizacja zatwierdzona przez operatora). Formularz
+// rejestracji, panel uczestnika i podgląd organizatora działają w Eventro, bez indeksowania.
 //
 // Plik jest niezależny od innych: własne logowanie i własne wydarzenia w organizacji E2E.
 
@@ -60,8 +61,15 @@ async function externalUrl(id: string) {
 
 let ev: Ev;
 
+// Zatwierdzenie dotyczy całej organizacji E2E — sprzątamy po pliku.
+test.afterAll(async () => {
+  if (orgId) await admin().from("organization_redirect_trust").delete().eq("organization_id", orgId);
+});
+
 test("logowanie organizatora (sesja dla testów strony u organizatora)", async ({ page }) => {
   await organizationId();
+  // Zatwierdzenie z przerwanego wcześniejszego przebiegu nie może zmienić wyniku.
+  await admin().from("organization_redirect_trust").delete().eq("organization_id", orgId);
   ev = await createEvent("zewn");
   await loginWithMagicLink(page, "/login", state().organizerEmail);
   await expect(page).toHaveURL(/\/admin/);
@@ -89,6 +97,7 @@ test.describe("panel organizatora", () => {
     await page.getByRole("button", { name: "Zapisz adres" }).click();
     await expect.poll(() => externalUrl(ev.id)).toBe(SITE);
     await expect(page.getByText(`/e/${ev.slug}/register`)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Do czasu zatwierdzenia konta przez Eventro" })).toBeVisible();
   });
 
   test("podgląd organizatora pokazuje stronę w Eventro", async ({ page }) => {
@@ -98,7 +107,27 @@ test.describe("panel organizatora", () => {
   });
 });
 
-test("gość trafia na stronę organizatora, formularz rejestracji działa w Eventro bez indeksowania", async ({ browser }) => {
+test("niezatwierdzony organizator: gość widzi stronę pośrednią z adresem i przyciskiem „Przejdź”", async ({ browser }) => {
+  const ctx = await browser.newContext(NO_SESSION);
+  const res = await ctx.request.get(`/e/${ev.slug}`, { maxRedirects: 0 });
+  expect(res.status()).toBe(200);
+
+  const page = await ctx.newPage();
+  await page.goto(`/e/${ev.slug}`);
+  await expect(page.getByText(new URL(SITE).host)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Przejdź na stronę wydarzenia" })).toHaveAttribute("href", SITE);
+  await expect(page.getByRole("link", { name: "Zarejestruj się w Eventro" })).toHaveAttribute(
+    "href",
+    new RegExp(`/e/${ev.slug}/register$`),
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  await ctx.close();
+});
+
+test("zatwierdzony organizator: gość trafia od razu na stronę organizatora, rejestracja działa w Eventro", async ({ browser }) => {
+  const { error } = await admin().from("organization_redirect_trust").upsert({ organization_id: await organizationId() });
+  if (error) throw new Error(`[37] zatwierdzenie: ${error.message}`);
+
   const ctx = await browser.newContext(NO_SESSION);
   const res = await ctx.request.get(`/e/${ev.slug}`, { maxRedirects: 0 });
   expect(res.status()).toBe(307);

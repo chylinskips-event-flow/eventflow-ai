@@ -5,6 +5,7 @@ import {
   normalizeExternalSiteUrl,
   shouldSendToExternalSite,
   ticketLinkNote,
+  validExternalSiteUrl,
 } from "@/lib/external-site";
 
 // Strona wydarzenia u organizatora: walidacja adresu i kiedy gość trafia na stronę organizatora.
@@ -91,5 +92,15 @@ describe("uwaga przy linku do biletu", () => {
     expect(ticketLinkNote({ ...base, quantity_total: 10, paid_quantity: 8, active_pending_quantity: 2 }, true, now)).toEqual({
       kind: "sold_out",
     });
+  });
+});
+
+describe("adres z bazy przy wyświetlaniu strony", () => {
+  it("błędny lub prowadzący do Eventro adres jest ignorowany", () => {
+    expect(validExternalSiteUrl("https://konferencja.pl/", ROOT)).toBe("https://konferencja.pl/");
+    expect(validExternalSiteUrl("https://", ROOT)).toBeNull();
+    expect(validExternalSiteUrl("https://a b", ROOT)).toBeNull();
+    expect(validExternalSiteUrl("https://targi.eventro.pl", ROOT)).toBeNull();
+    expect(validExternalSiteUrl(null, ROOT)).toBeNull();
   });
 });

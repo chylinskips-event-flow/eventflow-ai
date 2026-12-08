@@ -44,6 +44,16 @@ export function normalizeExternalSiteUrl(raw: unknown, rootDomain: string): Exte
 }
 
 /**
+ * Adres z bazy gotowy do przekierowania albo null, gdy nie przechodzi tych samych reguł co
+ * zapis (np. zmieniony z pominięciem formularza). Używać przy wyświetlaniu strony wydarzenia.
+ */
+export function validExternalSiteUrl(raw: string | null | undefined, rootDomain: string): string | null {
+  if (!raw) return null;
+  const result = normalizeExternalSiteUrl(raw, rootDomain);
+  return result.ok ? result.value : null;
+}
+
+/**
  * Hosty, które prowadzą z powrotem do Eventro (przekierowanie zapętliłoby stronę): domena
  * główna i jej subdomeny oraz adresy wdrożeń Vercel. Własne domeny wydarzeń sprawdza akcja
  * zapisu w bazie (event_custom_domains).
