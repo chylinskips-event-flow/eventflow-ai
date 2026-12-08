@@ -7,6 +7,7 @@ export const SETTINGS_TABS = [
   { key: "ogolne", label: "Ogólne" },
   { key: "branding", label: "Branding" },
   { key: "domena", label: "Domena" },
+  { key: "formularz", label: "Formularz na stronę" },
   { key: "identyfikatory", label: "Identyfikatory" },
   { key: "strefa-niebezpieczna", label: "Strefa niebezpieczna" },
 ] as const satisfies readonly TabBarItem[];

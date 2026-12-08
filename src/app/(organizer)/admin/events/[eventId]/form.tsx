@@ -139,6 +139,7 @@ export function EventEditForm({
   generalExtra,
   badgesLockedMessage = null,
   domainPanel,
+  embedPanel,
   brandingExtra,
   initialTab = SETTINGS_DEFAULT_TAB,
 }: {
@@ -146,6 +147,8 @@ export function EventEditForm({
   brandingExtra?: React.ReactNode;
   /** Zakładka „Domena” (własna domena wydarzenia) — zbudowana na serwerze. */
   domainPanel?: React.ReactNode;
+  /** Zakładka „Formularz na stronę” (kod do osadzenia formularza rejestracji). */
+  embedPanel?: React.ReactNode;
   event: Event;
   attendeeCount: number;
   paidOrderCount: number;
@@ -943,6 +946,15 @@ export function EventEditForm({
           description="Podpięcie domeny, rekord DNS i status."
         >
           {domainPanel}
+        </SettingsSection>
+          ),
+          formularz: (
+        <SettingsSection
+          id="formularz"
+          title="Formularz na Twoją stronę"
+          description="Rejestracja osadzona na Twojej stronie internetowej, bez budowania strony w Eventro."
+        >
+          {embedPanel}
         </SettingsSection>
           ),
           "identyfikatory": (
