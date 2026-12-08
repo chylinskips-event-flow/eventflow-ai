@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { shouldSendToExternalSite } from "@/lib/external-site";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
@@ -80,6 +81,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!event) return {};
   // Szkic: bez nazwy, opisu i obrazka wydarzenia, z noindex.
   if (isDraftEvent(event)) return NEUTRAL_EVENT_METADATA;
+  // Strona wydarzenia u organizatora: goście trafiają tam, a tej strony wyszukiwarki nie indeksują.
+  if (event.external_site_url) return { title: event.name, robots: { index: false, follow: false } };
 
   // event_content_sections has no RLS policy yet (blocked for anon) — use admin client.
   // Opis i własna domena równolegle (wcześniej jedno po drugim).
@@ -490,6 +493,13 @@ export default async function ParticipantEventPage({
         </div>
       </main>
     );
+  }
+
+  // Strona wydarzenia u organizatora: gość trafia na nią. Zalogowany uczestnik (wyżej) widzi
+  // panel, a organizator w podglądzie stronę w Eventro. Potwierdzenie usunięcia danych
+  // (?deleted=1) zostaje w Eventro. Hamulec: adres na tym samym hoście co żądanie zapętliłby stronę.
+  if (!previewMode && deleted !== "1" && shouldSendToExternalSite(event) && !sameHost(event.external_site_url!, origin)) {
+    redirect(event.external_site_url!);
   }
 
   const isPublic = event.status === "published" || event.status === "live";
@@ -1039,4 +1049,12 @@ export default async function ParticipantEventPage({
       )}
     </main>
   );
+}
+
+function sameHost(url: string, origin: string): boolean {
+  try {
+    return new URL(url).host.toLowerCase() === new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
 }

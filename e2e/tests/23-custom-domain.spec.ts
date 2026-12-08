@@ -93,7 +93,7 @@ test.describe("panel", () => {
   test("zakładka Domena w Ustawieniach: podłączona domena i rekord DNS, bez integracji — komunikat", async ({ page }) => {
     const { data: row } = await admin().from("event_custom_domains").select("event_id").eq("domain", HOST).single();
     await page.goto(`/admin/events/${row!.event_id}/settings?tab=domena`);
-    await expect(page.getByRole("heading", { name: "Własna domena" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Strona i domena" })).toBeVisible();
     // Bez integracji z Vercelem stan „Nie udało się sprawdzić”, ale domena i rekord są widoczne.
     await expect(page.getByText(HOST, { exact: true })).toBeVisible();
     await expect(page.getByText("Nie udało się sprawdzić")).toBeVisible();

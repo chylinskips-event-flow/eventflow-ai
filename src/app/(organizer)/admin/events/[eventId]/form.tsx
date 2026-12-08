@@ -939,8 +939,8 @@ export function EventEditForm({
           domena: (
         <SettingsSection
           id="domena"
-          title="Własna domena"
-          description="Podpięcie domeny, rekord DNS i status."
+          title="Strona i domena"
+          description="Strona wydarzenia u organizatora albo własna domena dla strony w Eventro."
         >
           {domainPanel}
         </SettingsSection>

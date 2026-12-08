@@ -41,6 +41,8 @@ export type Event = {
   page_style?: Record<string, unknown> | null;
   /** Seria (edycje wydarzenia); brak kolumny przed migracją = undefined. */
   series_id?: string | null;
+  /** Strona wydarzenia u organizatora (external-site.ts); brak kolumny przed migracją = undefined. */
+  external_site_url?: string | null;
   created_at: string;
   updated_at: string;
 };
