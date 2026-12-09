@@ -6,6 +6,7 @@ import type { BetaFallbackParam } from "@anthropic-ai/sdk/resources/beta/message
 import type { Event } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeChecklist } from "@/lib/event-checklist";
+import { getPlanExtras } from "@/lib/event-plan-data";
 import { createRateLimiter } from "@/lib/api-core";
 import {
   ASSISTANT_SYSTEM_PROMPT,
@@ -44,7 +45,7 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
     return q;
   };
 
-  const [sections, sessions, speakers, tickets, partners, total, approved, pending, checkedIn] = await Promise.all([
+  const [sections, sessions, speakers, tickets, partners, total, approved, pending, checkedIn, extras] = await Promise.all([
     admin.from("event_content_sections").select("title, body").eq("event_id", event.id).order("position"),
     admin
       .from("sessions")
@@ -62,6 +63,7 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
     attendees("approved"),
     attendees("pending"),
     attendees("checked_in"),
+    getPlanExtras(event.id, event.setup_profile),
   ]);
 
   const fullName = (p: { first_name: string | null; last_name: string | null } | null) =>
@@ -96,6 +98,8 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
     partners: partnerRows.length,
     publicUrl,
     externalSiteUrl: event.external_site_url ?? null,
+    requiresApproval: event.requires_approval,
+    ...extras,
   });
 
   return {

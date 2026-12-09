@@ -26,6 +26,8 @@ import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { computeChecklist } from "@/lib/event-checklist";
+import { getPlanExtras } from "@/lib/event-plan-data";
+import { suggestSetupProfile } from "@/lib/setup-profile";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { eventTimingLabel } from "@/lib/event-timing";
@@ -46,9 +48,9 @@ export default async function EventDashboardPage({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; kreator?: string }>;
 }) {
-  const [{ eventId }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ eventId }, { tab, kreator }] = await Promise.all([params, searchParams]);
 
   // Dawne linki do Ustawień (`/admin/events/[id]?tab=branding`) — Ustawienia są teraz pod /settings.
   const legacyTab = Array.isArray(tab) ? tab[0] : tab;
@@ -83,6 +85,7 @@ export default async function EventDashboardPage({
     pendingQuestions,
     booth,
     origin,
+    extras,
   ] = await Promise.all([
     attendeeCount(),
     attendeeCount("pending"),
@@ -96,6 +99,7 @@ export default async function EventDashboardPage({
     leadsV2 ? getPendingQuestionCounts(eventId) : Promise.resolve({} as Record<string, number>),
     loadBoothData(() => getBoothRequestStatuses(eventId)),
     headers().then(getOrigin),
+    getPlanExtras(eventId, event.setup_profile),
   ]);
 
   const publicUrl = buildEventApexUrl(event.slug, origin);
@@ -114,6 +118,15 @@ export default async function EventDashboardPage({
     partners: partners.count ?? 0,
     publicUrl,
     externalSiteUrl: event.external_site_url ?? null,
+    requiresApproval: event.requires_approval,
+    ...extras,
+  });
+  const suggestedProfile = suggestSetupProfile({
+    externalSiteUrl: event.external_site_url ?? null,
+    requiresApproval: event.requires_approval,
+    ticketTypes: ticketTypes.count ?? 0,
+    partners: partners.count ?? 0,
+    ...extras,
   });
 
   const paidOrders = (orderRows ?? []).filter((o) => o.status === "paid" || o.status === "paid_overbooked");
@@ -259,7 +272,16 @@ export default async function EventDashboardPage({
         </div>
       </section>
 
-      <EventChecklist eventId={eventId} checklist={checklist} />
+      <EventChecklist
+        eventId={eventId}
+        checklist={checklist}
+        setup={{
+          profile: extras.profile,
+          suggested: suggestedProfile,
+          siteUrl: event.external_site_url ?? null,
+          autoOpen: kreator === "1" && !extras.profile,
+        }}
+      />
 
       <EventOverview
         eventId={eventId}
