@@ -105,3 +105,58 @@ test("wydarzenie z biletami: przycisk zakupu w nowej karcie; szkic: brak formula
   const res = await page.goto(`/embed/${draft.slug}`);
   expect(res?.status()).toBe(404);
 });
+
+test("agenda i prelegenci na stronie organizatora: dwie ramki, treść z panelu, statystyki", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const ev = state().events.open;
+  const empty = await makeEvent("pusty");
+
+  await page.route(`${HOST}/program`, (route) =>
+    route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body: `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>Program konferencji</h1>
+        <div data-eventro-event="${ev.slug}" data-eventro-view="agenda"></div>
+        <div data-eventro-event="${ev.slug}" data-eventro-view="prelegenci"></div>
+        <div data-eventro-event="${empty.slug}" data-eventro-view="agenda"></div>
+        <div data-eventro-event="${ev.slug}" data-eventro-view="nieznany"></div>
+        <script src="${baseURL}/embed.js" async></script></body></html>`,
+    }),
+  );
+  await page.goto(`${HOST}/program`);
+  await expect(page.locator("iframe")).toHaveCount(3); // nieznany widok — bez ramki
+  await expect(page.locator(`iframe[src="${baseURL}/embed/${ev.slug}/agenda"]`)).toHaveAttribute("title", "Agenda wydarzenia");
+
+  const agenda = page.frameLocator(`iframe[src="${baseURL}/embed/${ev.slug}/agenda"]`);
+  await expect(agenda.getByText("Otwarcie konferencji")).toBeVisible({ timeout: 20_000 });
+  await expect(agenda.getByText("Panel o przyszłości miast")).toBeVisible();
+  await expect(agenda.getByText("Sala A")).toBeVisible();
+  await expect(agenda.getByRole("link", { name: /Mojej agendzie/ })).toHaveAttribute("href", new RegExp(`/e/${ev.slug}/agenda$`));
+
+  const speakers = page.frameLocator(`iframe[src="${baseURL}/embed/${ev.slug}/prelegenci"]`);
+  await expect(speakers.getByText("Anna Prelegentka")).toBeVisible({ timeout: 20_000 });
+  await expect(speakers.getByText("Firma B")).toBeVisible();
+
+  const emptyAgenda = page.frameLocator(`iframe[src="${baseURL}/embed/${empty.slug}/agenda"]`);
+  await expect(emptyAgenda.getByText("Program pojawi się wkrótce.")).toBeVisible({ timeout: 20_000 });
+
+  // Wysokość ramki dopasowana do treści.
+  await expect
+    .poll(async () => page.locator(`iframe[src="${baseURL}/embed/${ev.slug}/agenda"]`).evaluate((el) => (el as HTMLIFrameElement).style.height))
+    .toMatch(/^\d+px$/);
+
+  // Statystyki: odsłony agendy i prelegentów ze stroną organizatora jako źródłem.
+  await expect
+    .poll(async () => {
+      const { data } = await admin().from("event_page_visits").select("page, kind").eq("event_id", ev.id).eq("source", "127.0.0.1");
+      return [...new Set((data ?? []).map((v) => `${v.page}:${v.kind}`))].sort().join(",");
+    }, { timeout: 10_000 })
+    .toBe("agenda:view,speakers:view");
+
+  // Szkic — 404 także dla agendy i prelegentów.
+  const draft = await makeEvent("szkic-agenda", { status: "draft" });
+  expect((await page.request.get(`/embed/${draft.slug}/agenda`)).status()).toBe(404);
+  expect((await page.request.get(`/embed/${draft.slug}/prelegenci`)).status()).toBe(404);
+  // Nagłówki ramek jak dla formularza.
+  const res = await page.request.get(`/embed/${ev.slug}/agenda`);
+  expect(res.headers()["content-security-policy"]).toContain("frame-ancestors *");
+});

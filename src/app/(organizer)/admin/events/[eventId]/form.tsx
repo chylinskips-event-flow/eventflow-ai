@@ -952,7 +952,7 @@ export function EventEditForm({
         <SettingsSection
           id="formularz"
           title="Własna strona wydarzenia"
-          description="Masz stronę wydarzenia poza Eventro? Podaj jej adres i osadź na niej formularz rejestracji."
+          description="Masz stronę wydarzenia poza Eventro? Podaj jej adres i osadź na niej formularz rejestracji, agendę lub prelegentów."
         >
           {embedPanel}
         </SettingsSection>

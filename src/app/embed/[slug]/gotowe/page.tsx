@@ -27,7 +27,7 @@ export default async function EmbedThanksPage({
 
   return (
     <div style={getEventThemeStyle(event.primary_color)} className="bg-transparent p-1">
-      <EmbedFrame slug={event.slug} kind="registration">
+      <EmbedFrame slug={event.slug} page="welcome">
         <section role="status" className="mx-auto flex w-full max-w-2xl flex-col gap-3 rounded-2xl border bg-card p-6 shadow-sm">
           <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <Icon className="size-6" aria-hidden="true" />

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { admin, loginWithMagicLink, state } from "../helpers";
 
 // Własna strona wydarzenia: przełącznik w Ustawieniach → „Własna strona”, zapis adresu, link na stronie
-// Eventro i w osadzonym formularzu, lista przygotowań (program opcjonalny), błędny adres, wyłączenie.
+// Eventro i w osadzonym formularzu, wybór widoku do osadzenia (agenda, prelegenci), lista przygotowań (program opcjonalny), błędny adres, wyłączenie.
 
 test.use({ storageState: { cookies: [], origins: [] } });
 const RUN = Date.now().toString(36);
@@ -33,6 +33,13 @@ test("przełącznik własnej strony: zapis, linki, lista przygotowań, wyłącze
   await expect(page).toHaveURL(/\/admin/);
 
   await page.goto(`/admin/events/${ev!.id}/settings?tab=formularz`);
+  // Wybór widoku do osadzenia: kod i podgląd agendy.
+  await expect(page.getByText(`<div data-eventro-event="${ev!.slug}"></div>`)).toBeVisible();
+  await page.getByRole("radio", { name: "Agenda" }).click();
+  await expect(page.getByText(`<div data-eventro-event="${ev!.slug}" data-eventro-view="agenda"></div>`)).toBeVisible();
+  await expect(page.getByTitle("Podgląd osadzonego widoku: Agenda")).toHaveAttribute("src", new RegExp(`/embed/${ev!.slug}/agenda\\?`));
+  await page.getByRole("radio", { name: "Prelegenci" }).click();
+  await expect(page.getByText(/data-eventro-view="prelegenci"/)).toBeVisible();
   const toggle = page.locator("#own_site");
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
