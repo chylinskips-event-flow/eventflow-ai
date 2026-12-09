@@ -95,6 +95,7 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
     speakers: speakerRows.length,
     partners: partnerRows.length,
     publicUrl,
+    externalSiteUrl: event.external_site_url ?? null,
   });
 
   return {

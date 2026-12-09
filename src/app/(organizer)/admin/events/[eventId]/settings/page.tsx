@@ -1,4 +1,5 @@
 import { EmbedPanel } from "./embed-panel";
+import { OwnSiteCard } from "./own-site-card";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getPaidOrderCount } from "@/lib/orders";
@@ -86,6 +87,7 @@ export default async function EventSettingsPage({
     speakers: speakers.count ?? 0,
     partners: partners.count ?? 0,
     publicUrl: buildEventApexUrl(event.slug, origin),
+    externalSiteUrl: event.external_site_url ?? null,
   });
 
   return (
@@ -99,12 +101,15 @@ export default async function EventSettingsPage({
       generalExtra={<ChecklistRestoreButton eventId={eventId} />}
       brandingExtra={<PageStylePanel eventId={eventId} eventName={event.name} initial={event.page_style} />}
       embedPanel={
+        <div className="flex flex-col gap-6">
+        <OwnSiteCard eventId={eventId} initialUrl={event.external_site_url ?? null} />
         <EmbedPanel
           slug={event.slug}
           appOrigin={process.env.NEXT_PUBLIC_ROOT_DOMAIN ? `https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN}` : origin}
           published={event.status === "published" || event.status === "live"}
           registrationOpen={Boolean(event.registration_open)}
         />
+        </div>
       }
       domainPanel={
         <CustomDomainPanel

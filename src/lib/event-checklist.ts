@@ -18,6 +18,8 @@ export type ChecklistData = {
   partners: number;
   /** Publiczny adres strony (buildEventApexUrl) — pokazywany przy kroku „Opublikuj”. */
   publicUrl: string;
+  /** Własna strona wydarzenia organizatora (poza Eventro) albo null/brak. */
+  externalSiteUrl?: string | null;
 };
 
 export type ChecklistStepKey = "podstawy" | "wyglad" | "bilety" | "program" | "partnerzy" | "publikacja";
@@ -53,6 +55,9 @@ export function computeChecklist(d: ChecklistData): Checklist {
   const base = `/admin/events/${d.eventId}`;
   const customColor = hasCustomEventColor(d.primaryColor);
   const published = d.status !== "draft";
+  // Własna strona wydarzenia: strona w Eventro jest aplikacją uczestnika, więc jej wygląd i program
+  // nie blokują przygotowań (program włącza Moją agendę, Q&A i panel prowadzącego).
+  const ownSite = Boolean(d.externalSiteUrl);
 
   const steps: ChecklistStep[] = [
     {
@@ -66,8 +71,10 @@ export function computeChecklist(d: ChecklistData): Checklist {
     },
     {
       key: "wyglad",
-      title: "Wygląd strony",
-      description: "Logo lub własny kolor akcentu na stronie wydarzenia.",
+      title: ownSite ? "Logo i kolor" : "Wygląd strony",
+      description: ownSite
+        ? "Logo lub kolor akcentu w mailach, na biletach, identyfikatorach i w formularzu na Twojej stronie."
+        : "Logo lub własny kolor akcentu na stronie wydarzenia.",
       done: !!d.logoUrl || customColor,
       optional: false,
       href: `${base}/settings?tab=branding`,
@@ -88,9 +95,11 @@ export function computeChecklist(d: ChecklistData): Checklist {
     {
       key: "program",
       title: "Program",
-      description: "Co najmniej jedna pozycja agendy albo prelegent.",
+      description: ownSite
+        ? "Opcjonalnie: agenda w Eventro włącza Moją agendę, „Teraz trwa”, Q&A i panel prowadzącego."
+        : "Co najmniej jedna pozycja agendy albo prelegent.",
       done: d.sessions > 0 || d.speakers > 0,
-      optional: false,
+      optional: ownSite,
       href: `${base}/sessions`,
     },
     {
@@ -104,13 +113,21 @@ export function computeChecklist(d: ChecklistData): Checklist {
     {
       key: "publikacja",
       title: "Opublikuj",
-      description: published
-        ? "Strona wydarzenia jest publiczna."
-        : "Opublikuj wydarzenie, żeby uczestnicy mogli wejść na stronę i się zapisać.",
+      description: ownSite
+        ? published
+          ? "Formularz na Twojej stronie i panel uczestnika działają."
+          : "Opublikuj wydarzenie, żeby zadziałał formularz na Twojej stronie i panel uczestnika."
+        : published
+          ? "Strona wydarzenia jest publiczna."
+          : "Opublikuj wydarzenie, żeby uczestnicy mogli wejść na stronę i się zapisać.",
       done: published,
       optional: false,
       href: `${base}/settings?tab=ogolne`,
-      extraLink: published ? { href: d.publicUrl, label: "Zobacz stronę" } : undefined,
+      extraLink: published
+        ? ownSite
+          ? { href: d.externalSiteUrl!, label: "Twoja strona" }
+          : { href: d.publicUrl, label: "Zobacz stronę" }
+        : undefined,
     },
   ];
 

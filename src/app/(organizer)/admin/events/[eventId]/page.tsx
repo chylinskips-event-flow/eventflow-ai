@@ -113,6 +113,7 @@ export default async function EventDashboardPage({
     speakers: speakers.count ?? 0,
     partners: partners.count ?? 0,
     publicUrl,
+    externalSiteUrl: event.external_site_url ?? null,
   });
 
   const paidOrders = (orderRows ?? []).filter((o) => o.status === "paid" || o.status === "paid_overbooked");

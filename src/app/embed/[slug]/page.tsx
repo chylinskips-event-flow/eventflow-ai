@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { headers } from "next/headers";
 import { ExternalLink, Ticket } from "lucide-react";
-import { DEFAULT_INTEREST_OPTIONS, getEventBySlugForRegistration, getRegistrationUnavailableReason } from "@/lib/events";
-import { getEventRouteStatus } from "@/lib/supabase/middleware";
+import { DEFAULT_INTEREST_OPTIONS, getRegistrationUnavailableReason } from "@/lib/events";
 import { eventUsesTickets } from "@/lib/tickets";
 import { parseRequiredFields } from "@/lib/attendee-fields";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
-import { buildEventApexUrl } from "@/lib/event-url";
-import { getOrigin } from "@/lib/request-origin";
 import { formatDateTimeRange } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { RegisterForm } from "@/app/(participant)/e/[slug]/register/register-form";
 import { EmbedFrame } from "./embed-frame";
+import { loadEmbedEvent } from "./load-embed-event";
 
 export const metadata: Metadata = { title: "Rejestracja", robots: { index: false, follow: false } };
 
@@ -24,14 +20,7 @@ export const metadata: Metadata = { title: "Rejestracja", robots: { index: false
  */
 export default async function EmbedRegisterPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [event, route, origin] = await Promise.all([
-    getEventBySlugForRegistration(slug),
-    getEventRouteStatus(slug),
-    headers().then(getOrigin),
-  ]);
-  if (!event || route.kind !== "ok" || (event.status !== "published" && event.status !== "live")) notFound();
-
-  const eventUrl = buildEventApexUrl(event.slug, origin);
+  const { event, eventUrl } = await loadEmbedEvent(slug);
   const unavailable = getRegistrationUnavailableReason(event);
   const usesTickets = !unavailable && (await eventUsesTickets(event.id));
   const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone);
@@ -42,7 +31,7 @@ export default async function EmbedRegisterPage({ params }: { params: Promise<{ 
       {...pageStyleAttributes(parsePageStyle(event.page_style))}
       className="bg-transparent p-1"
     >
-      <EmbedFrame slug={event.slug} kind="view">
+      <EmbedFrame slug={event.slug} page="register">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
           {unavailable ? (
             <section className="rounded-2xl border bg-card p-5 text-sm shadow-sm">
@@ -80,8 +69,13 @@ export default async function EmbedRegisterPage({ params }: { params: Promise<{ 
             />
           )}
           <p className="text-center text-xs text-muted-foreground">
-            <a href={eventUrl} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">
-              Strona wydarzenia
+            <a
+              href={event.external_site_url ?? eventUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:underline"
+            >
+              {event.external_site_url ? "Oficjalna strona wydarzenia" : "Strona wydarzenia"}
             </a>
           </p>
         </div>
