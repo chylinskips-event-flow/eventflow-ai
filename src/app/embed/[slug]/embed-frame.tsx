@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export const EMBED_HEIGHT_MESSAGE = "eventro:embed-height";
 
@@ -19,15 +19,21 @@ export function EmbedFrame({
   page: "register" | "welcome" | "agenda" | "speakers";
   children: React.ReactNode;
 }) {
+  const contentRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    // Wysokość samej treści (dół bloku + odstęp), nie dokumentu: scrollHeight dokumentu nie spada
+    // poniżej wysokości ramki, więc ramka nie zmniejszałaby się po wczytaniu krótszej treści.
     const report = () =>
       window.parent.postMessage(
-        { type: EMBED_HEIGHT_MESSAGE, slug, height: Math.ceil(document.documentElement.scrollHeight) },
+        { type: EMBED_HEIGHT_MESSAGE, slug, height: Math.ceil(el.getBoundingClientRect().bottom + window.scrollY + 8) },
         "*",
       );
     report();
     const observer = new ResizeObserver(report);
-    observer.observe(document.body);
+    observer.observe(el);
     return () => observer.disconnect();
   }, [slug]);
 
@@ -50,5 +56,5 @@ export function EmbedFrame({
     }
   }, [slug, page]);
 
-  return <>{children}</>;
+  return <div ref={contentRef}>{children}</div>;
 }

@@ -138,6 +138,10 @@ test("agenda i prelegenci na stronie organizatora: dwie ramki, treść z panelu,
 
   const emptyAgenda = page.frameLocator(`iframe[src="${baseURL}/embed/${empty.slug}/agenda"]`);
   await expect(emptyAgenda.getByText("Program pojawi się wkrótce.")).toBeVisible({ timeout: 20_000 });
+  // Ramka dopasowana do krótkiej treści (nie zostaje na wysokości początkowej).
+  await expect
+    .poll(async () => page.locator(`iframe[src="${baseURL}/embed/${empty.slug}/agenda"]`).evaluate((el) => el.getBoundingClientRect().height))
+    .toBeLessThan(260);
 
   // Wysokość ramki dopasowana do treści.
   await expect
