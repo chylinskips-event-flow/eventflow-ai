@@ -140,5 +140,6 @@ export async function createEvent(
     };
   }
 
-  redirect(`/admin/events/${event.id}`);
+  // Nowe wydarzenie: pulpit z kreatorem planu przygotowań (strona, zapisy, agenda, dodatki).
+  redirect(`/admin/events/${event.id}?kreator=1`);
 }

@@ -8,6 +8,7 @@ import { getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { EventEditForm } from "../form";
 import { ChecklistRestoreButton } from "../event-checklist";
 import { computeChecklist, missingBeforePublish } from "@/lib/event-checklist";
+import { getPlanExtras } from "@/lib/event-plan-data";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
@@ -64,7 +65,7 @@ export default async function EventSettingsPage({
   // Liczniki do ostrzeżenia przed publikacją — lekkie zapytania count (head), równolegle.
   const countFor = (table: "ticket_types" | "sessions" | "speakers" | "partners") =>
     admin.from(table).select("id", { count: "exact", head: true }).eq("event_id", eventId);
-  const [{ count: attendeeCount }, paidOrderCount, ticketTypes, sessions, speakers, partners, origin] = await Promise.all([
+  const [{ count: attendeeCount }, paidOrderCount, ticketTypes, sessions, speakers, partners, origin, extras] = await Promise.all([
     admin.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", eventId),
     getPaidOrderCount(eventId),
     countFor("ticket_types"),
@@ -72,6 +73,7 @@ export default async function EventSettingsPage({
     countFor("speakers"),
     countFor("partners"),
     headers().then(getOrigin),
+    getPlanExtras(eventId, event.setup_profile),
   ]);
   const checklist = computeChecklist({
     eventId,
@@ -88,6 +90,8 @@ export default async function EventSettingsPage({
     partners: partners.count ?? 0,
     publicUrl: buildEventApexUrl(event.slug, origin),
     externalSiteUrl: event.external_site_url ?? null,
+    requiresApproval: event.requires_approval,
+    ...extras,
   });
 
   return (

@@ -110,7 +110,9 @@ export function EventTour() {
         done: readDone("panel"),
         automated: navigator.webdriver === true,
         forced: params.get("samouczek") === "1",
-      })
+      }) &&
+      // Nowe wydarzenie otwiera najpierw kreator planu; przewodnik startuje po jego zamknięciu.
+      params.get("kreator") !== "1"
     ) {
       frame = window.requestAnimationFrame(() => start());
     }
