@@ -11,6 +11,9 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { SetupWizard } from "./setup-wizard";
 
+/** Zapamiętane w przeglądarce: zachęta „Dopasuj plan” (mrugnięcie) już pokazana. */
+const planHintKey = (eventId: string) => `eventro:plan-hint:${eventId}`;
+
 /** Zdarzenie okna: przywrócenie checklisty (gdy checklista i przycisk są na jednej stronie). */
 const RESTORE_EVENT = "eventro:checklist-restore";
 
@@ -59,6 +62,21 @@ export function EventChecklist({
   const [expanded, setExpanded] = useState(() => checklistStartsExpanded(checklist));
   const [confirmHide, setConfirmHide] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(Boolean(setup.autoOpen));
+  // Pierwsze wejście na pulpit bez dopasowanego planu: przycisk „Dopasuj plan” mruga dwa razy.
+  const [blink, setBlink] = useState(false);
+  const shouldBlink = !setup.profile && !setup.autoOpen;
+  useEffect(() => {
+    if (!shouldBlink) return;
+    const key = planHintKey(eventId);
+    try {
+      if (window.localStorage.getItem(key) === "1") return;
+      window.localStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => setBlink(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [eventId, shouldBlink]);
 
   useEffect(() => {
     const sync = () => setHidden(readHidden(eventId));
@@ -112,7 +130,12 @@ export function EventChecklist({
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / total) * 100}%` }} />
           </div>
         </div>
-        <Button type="button" variant="outline" size="sm" className="min-h-11 shrink-0" onClick={() => setWizardOpen(true)}>
+        <Button
+          type="button"
+          size="sm"
+          className={cn("min-h-11 shrink-0", blink && "attention-blink")}
+          onClick={() => setWizardOpen(true)}
+        >
           <Wand2 aria-hidden="true" />
           <span className="max-sm:sr-only">{setup.profile ? "Zmień plan" : "Dopasuj plan"}</span>
         </Button>

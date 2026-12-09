@@ -37,6 +37,12 @@ test("kreator planu: odpowiedzi, plan na pulpicie, zmiana scenariusza", async ({
   await page.goto(`/admin/events/${id}`);
   await expect(page.getByText("Odpowiedz na 4 pytania")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Pierwsze wejście: przycisk „Dopasuj plan” w nagłówku listy mruga; przy kolejnym już nie.
+  const planButton = page.getByRole("button", { name: "Dopasuj plan" }).first();
+  await expect(planButton).toHaveClass(/attention-blink/);
+  await page.reload();
+  await expect(page.getByText("Odpowiedz na 4 pytania")).toBeVisible();
+  await expect(planButton).not.toHaveClass(/attention-blink/);
 
   // Nowe wydarzenie: kreator otwiera się sam.
   await page.goto(`/admin/events/${id}?kreator=1`);
