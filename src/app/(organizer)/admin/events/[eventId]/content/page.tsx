@@ -1,4 +1,6 @@
-import { FileText, Plus } from "lucide-react";
+import { displaySiteUrl } from "@/lib/external-site";
+import Link from "next/link";
+import { FileText, Globe, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getEventContentSections } from "@/lib/event-content";
@@ -40,6 +42,19 @@ export default async function EventContentPage({
 
   const descriptionPanel = (
     <>
+      {event.external_site_url && (
+        <p role="note" className="flex items-start gap-2 rounded-xl border bg-muted/40 p-3 text-sm">
+          <Globe className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            Masz własną stronę wydarzenia ({displaySiteUrl(event.external_site_url)}). Strona w Eventro działa jako
+            aplikacja uczestnika: agenda, prelegenci i partnerzy pokażą się na niej same. Baner, sekcje opisu i wygląd
+            są tu opcjonalne.{" "}
+            <Link href={`/admin/events/${eventId}/settings?tab=formularz`} className="font-medium text-primary underline-offset-4 hover:underline">
+              Ustawienia własnej strony
+            </Link>
+          </span>
+        </p>
+      )}
       <BannerUpload eventId={eventId} eventSlug={event.slug} bannerUrl={event.banner_url} />
 
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">

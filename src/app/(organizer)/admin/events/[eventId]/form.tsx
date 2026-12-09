@@ -147,7 +147,7 @@ export function EventEditForm({
   brandingExtra?: React.ReactNode;
   /** Zakładka „Domena” (własna domena wydarzenia) — zbudowana na serwerze. */
   domainPanel?: React.ReactNode;
-  /** Zakładka „Formularz na stronę” (kod do osadzenia formularza rejestracji). */
+  /** Zakładka „Własna strona” (adres strony organizatora, kod do osadzenia formularza). */
   embedPanel?: React.ReactNode;
   event: Event;
   attendeeCount: number;
@@ -951,8 +951,8 @@ export function EventEditForm({
           formularz: (
         <SettingsSection
           id="formularz"
-          title="Formularz na Twoją stronę"
-          description="Rejestracja osadzona na Twojej stronie internetowej, bez budowania strony w Eventro."
+          title="Własna strona wydarzenia"
+          description="Masz stronę wydarzenia poza Eventro? Podaj jej adres i osadź na niej formularz rejestracji."
         >
           {embedPanel}
         </SettingsSection>

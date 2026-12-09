@@ -41,6 +41,10 @@ export type Event = {
   page_style?: Record<string, unknown> | null;
   /** Seria (edycje wydarzenia); brak kolumny przed migracją = undefined. */
   series_id?: string | null;
+  /** Własna strona wydarzenia organizatora (poza Eventro) albo null. */
+  external_site_url?: string | null;
+  /** Odpowiedzi z kreatora przygotowań (event-setup.ts); {} = brak. */
+  setup_profile?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
 };

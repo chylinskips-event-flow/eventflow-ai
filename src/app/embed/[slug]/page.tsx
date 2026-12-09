@@ -80,8 +80,13 @@ export default async function EmbedRegisterPage({ params }: { params: Promise<{ 
             />
           )}
           <p className="text-center text-xs text-muted-foreground">
-            <a href={eventUrl} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">
-              Strona wydarzenia
+            <a
+              href={event.external_site_url ?? eventUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:underline"
+            >
+              {event.external_site_url ? "Oficjalna strona wydarzenia" : "Strona wydarzenia"}
             </a>
           </p>
         </div>

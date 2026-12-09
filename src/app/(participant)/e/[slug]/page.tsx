@@ -10,6 +10,7 @@ import { ATTENDEE_FIELD_LABELS, missingRequiredFields, parseRequiredFields } fro
 import {
   Calendar, MapPin,
   CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
+  ExternalLink,
 } from "lucide-react";
 import {
   getEventBySlugForRegistration,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
+import { displaySiteUrl } from "@/lib/external-site";
 import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
@@ -715,6 +717,20 @@ export default async function ParticipantEventPage({
             </div>
           )}
         </div>
+        {heroEvent.external_site_url && (
+          <a
+            href={heroEvent.external_site_url}
+            target="_blank"
+            rel="noopener"
+            className={cn(
+              "inline-flex w-fit items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline",
+              onPrimary ? "text-primary-foreground/90" : "text-primary",
+            )}
+          >
+            <ExternalLink className="size-4" aria-hidden="true" />
+            Oficjalna strona wydarzenia: {displaySiteUrl(heroEvent.external_site_url)}
+          </a>
+        )}
         {!previewMode && (
           <ReturnAccessLink
             slug={slug}

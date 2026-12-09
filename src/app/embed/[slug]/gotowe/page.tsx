@@ -41,7 +41,7 @@ export default async function EmbedThanksPage({
               : `Jesteś zapisany(-a) na wydarzenie ${event.name}. Na podany adres wysłaliśmy e-mail z biletem i kodem QR.`}
           </p>
           <a
-            href={buildEventApexUrl(event.slug, origin)}
+            href={`${buildEventApexUrl(event.slug, origin)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex w-fit items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
