@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -374,12 +374,19 @@ export function EventEditForm({
   // Strona wydarzenia jest (lub była) publiczna — zmiana adresu psuje dotychczasowe linki i QR.
   const addressPublished = event.status !== "draft";
 
-  function confirmAddressChange(e: React.FormEvent<HTMLFormElement>) {
-    if (!addressPublished || slugify(slug) === event.slug) return;
-    const ok = window.confirm(
-      "Stare linki i kody QR będą przekierowywać na nowy adres, a dawnego adresu nie zajmie inne wydarzenie. Zapisać nowy adres?",
-    );
-    if (!ok) e.preventDefault();
+  // Wysyłka przez onSubmit, nie <form action>: React 19 po akcji formularza resetuje pola do wartości
+  // początkowych — kontrolowane pola wyboru (np. obowiązkowe dane uczestnika) wyglądałyby na
+  // odznaczone, a kolejny zapis wysłałby je jako odznaczone.
+  function submitGeneral(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (addressPublished && slugify(slug) !== event.slug) {
+      const ok = window.confirm(
+        "Stare linki i kody QR będą przekierowywać na nowy adres, a dawnego adresu nie zajmie inne wydarzenie. Zapisać nowy adres?",
+      );
+      if (!ok) return;
+    }
+    const data = new FormData(e.currentTarget);
+    startTransition(() => formAction(data));
   }
 
   return (
@@ -553,8 +560,7 @@ export function EventEditForm({
 
           <form
             id={GENERAL_FORM_ID}
-            action={formAction}
-            onSubmit={confirmAddressChange}
+            onSubmit={submitGeneral}
             className="flex flex-col gap-4"
           >
             <SectionCard icon={Info} title="Podstawowe informacje">
