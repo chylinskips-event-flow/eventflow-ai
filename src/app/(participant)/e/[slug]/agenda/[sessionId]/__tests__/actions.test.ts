@@ -21,6 +21,7 @@ type Op = { table: string; op: string; payload?: unknown };
 const ops: Op[] = [];
 const rows: Record<string, unknown> = {};
 let questionCount = 0;
+let insertError: null | { code: string; message: string } = null;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
@@ -31,7 +32,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         },
         eq: () => b,
         maybeSingle: async () => ({ data: rows[table] ?? null }),
-        insert: async (payload: unknown) => (ops.push({ table, op: "insert", payload }), { error: null }),
+        insert: async (payload: unknown) => (ops.push({ table, op: "insert", payload }), { error: insertError }),
         upsert: async (payload: unknown) => (ops.push({ table, op: "upsert", payload }), { error: null }),
         delete: () => ({ eq: () => ({ eq: async () => (ops.push({ table, op: "delete" }), { error: null }) }) }),
       };
@@ -52,6 +53,7 @@ beforeEach(() => {
   ops.length = 0;
   for (const k of Object.keys(rows)) delete rows[k];
   questionCount = 0;
+  insertError = null;
   ctx.attendee = { id: "att1", event_id: "ev1" };
   ctx.event = { id: "ev1", organization_id: "org1", status: "live" };
   ctx.session = { id: "s1", starts_at: "2020-01-01T10:00:00Z", speakers: [] };
@@ -108,6 +110,23 @@ describe("pytania", () => {
     questionCount = 10;
     expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
+  });
+
+  it("limit przekroczony przy równoczesnych wysłaniach (wyzwalacz w bazie): komunikat o limicie", async () => {
+    questionCount = 9;
+    insertError = { code: "P0001", message: "question_limit_reached" };
+    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toEqual({
+      status: "error",
+      message: "Możesz zadać najwyżej 10 pytań do jednej sesji.",
+    });
+  });
+
+  it("inny błąd zapisu: ogólny komunikat", async () => {
+    insertError = { code: "23514", message: "questions_content_length" };
+    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toEqual({
+      status: "error",
+      message: "Nie udało się wysłać pytania. Spróbuj ponownie.",
+    });
   });
 
   it("po zakończeniu eventu nie można pytać", async () => {
