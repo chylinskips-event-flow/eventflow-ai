@@ -4,7 +4,8 @@ import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
 import { formatPrice } from "@/lib/tickets";
 
 // Do organizatora: płatność potwierdzona po wygaśnięciu rezerwacji, a pula była już wyczerpana,
-// albo przy osiągniętym limicie uczestników z planu.
+// albo przy osiągniętym limicie uczestników z planu, albo gdy adres kupującego ma już aktywną
+// rejestrację na wydarzenie (np. równoległy zapis bezpłatny).
 // Bilet nie został wystawiony — organizator decyduje o zwrocie (brak automatycznego zwrotu).
 
 export type OverbookedOrderInfo = {
@@ -15,8 +16,11 @@ export type OverbookedOrderInfo = {
   currency: string;
   sessionId: string;
   p24OrderId: string;
-  /** Przyczyna: wyczerpana pula biletów (domyślnie) albo limit uczestników z planu. */
-  reason?: "pool" | "attendee_limit";
+  /**
+   * Przyczyna: wyczerpana pula biletów (domyślnie), limit uczestników z planu albo aktywna
+   * rejestracja tego adresu na wydarzenie.
+   */
+  reason?: "pool" | "attendee_limit" | "duplicate";
   /** Logo wydarzenia (publiczny adres pliku). */
   eventLogoUrl?: string | null;
 };
@@ -26,16 +30,22 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo, logo: Email
   const cause =
     info.reason === "attendee_limit"
       ? "wydarzenie osiągnęło limit uczestników dostępny w Twoim planie"
-      : "rezerwacja kupującego wygasła, a pula biletów została w tym czasie wyczerpana";
+      : info.reason === "duplicate"
+        ? "ten adres e-mail ma już aktywną rejestrację na to wydarzenie (np. zapisał się równolegle bezpłatnie)"
+        : "rezerwacja kupującego wygasła, a pula biletów została w tym czasie wyczerpana";
   const action =
     info.reason === "attendee_limit"
       ? "zmień plan na wyższy i dodaj uczestnika ręcznie albo zwróć płatność w panelu Przelewy24"
-      : "zwiększ pulę i wystaw bilet ręcznie albo zwróć płatność w panelu Przelewy24";
+      : info.reason === "duplicate"
+        ? "zwróć płatność w panelu Przelewy24 albo przypisz bilet ręcznie"
+        : "zwiększ pulę i wystaw bilet ręcznie albo zwróć płatność w panelu Przelewy24";
+  const heading =
+    info.reason === "duplicate" ? "Płatność od osoby już zarejestrowanej" : "Płatność bez wolnego miejsca";
   const html = renderEmail({
     title: e(info.eventName),
     eyebrow: "Płatności",
     logo,
-    heading: "Płatność bez wolnego miejsca",
+    heading,
     contentHtml: [
       emailText(`Przelewy24 potwierdziły płatność za bilet, ale ${cause}.`),
       emailNotice("<strong>Bilet nie został wystawiony.</strong>", "warning"),
@@ -48,7 +58,7 @@ export function buildOrderOverbookedEmail(info: OverbookedOrderInfo, logo: Email
       emailText(`<strong>Co zrobić:</strong> ${action} i poinformuj kupującego.`, { margin: "0" }),
     ].join("\n      "),
   });
-  return { subject: `Płatność bez wolnego miejsca: ${info.eventName}`, html };
+  return { subject: `${heading}: ${info.eventName}`, html };
 }
 
 export async function sendOrderOverbookedEmail(to: string, info: OverbookedOrderInfo, eventId?: string | null) {

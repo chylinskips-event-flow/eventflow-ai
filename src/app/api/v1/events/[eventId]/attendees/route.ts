@@ -87,12 +87,16 @@ export async function POST(request: NextRequest, { params }: Params) {
       .limit(1)
       .maybeSingle();
 
+  const alreadyRegistered = (row: Parameters<typeof apiAttendee>[0]) =>
+    apiJson({ data: apiAttendee(row), created: false, ticket_sent: false }, { status: 200 });
+
   const { data: existing } = await findExisting();
-  if (existing) {
-    return apiJson({ data: apiAttendee(existing), created: false, ticket_sent: false }, { status: 200 });
-  }
+  if (existing) return alreadyRegistered(existing);
 
   // Maile z biletem z API: osobny dzienny limit (chroni przed wysyłką masową z domeny platformy).
+  // Licznik jest zużywany przed zapisem: gdy równoległe zgłoszenie z tym samym adresem wygra
+  // wyścig (niżej → 200 created:false), jednostka limitu przepada. Rzadki przypadek, a zwrot
+  // wymagałby osobnej funkcji w bazie — świadomie zostawione.
   if (input.sendTicket && !(await consumeDailyUsage(auth.ctx.organizationId, "api_ticket_emails"))) {
     return apiError(
       429,
@@ -104,8 +108,15 @@ export async function POST(request: NextRequest, { params }: Params) {
   const result = await importGuests(event, [
     { email: input.email, firstName: input.firstName, lastName: input.lastName, company: input.company, jobTitle: input.jobTitle },
   ]);
+  // Adres zajęty w międzyczasie przez równoległe zgłoszenie (importGuests pominął wiersz albo
+  // indeks unikalny wciąż odrzuca zapis) — odpowiadamy jak przy wcześniejszym sprawdzeniu.
+  if ((result.ok && result.added === 0) || (!result.ok && result.reason === "conflict")) {
+    const { data: winner } = await findExisting();
+    if (winner) return alreadyRegistered(winner);
+    return apiError(500, "server_error", "Błąd serwera. Spróbuj ponownie.");
+  }
   if (!result.ok) {
-    const limit = /limit/i.test(result.error);
+    const limit = result.reason === "limit";
     return apiError(limit ? 422 : 500, limit ? "limit_reached" : "server_error", result.error);
   }
 

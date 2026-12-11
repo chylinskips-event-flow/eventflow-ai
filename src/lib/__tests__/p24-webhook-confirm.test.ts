@@ -111,6 +111,81 @@ describe("webhook P24: potwierdzona płatność", () => {
     ]);
   });
 
+  it("kupujący już zarejestrowany przed potwierdzeniem: mark_order_overbooked, bez biletu, reason duplicate", async () => {
+    db.results["attendees:select"] = () => ({ data: [{ status: "approved" }], error: null });
+    db.rpcResults.mark_order_overbooked = () => ({ data: "paid_overbooked", error: null });
+    const res = await notify();
+    expect(res.status).toBe(200);
+    // Bez confirm_paid_order: miejsce wraca do puli w SQL, licznik kodu rabatowego nie rośnie.
+    expect(db.rpcCalls).toEqual([{ fn: "mark_order_overbooked", args: { p_order_id: "o1", p_p24_order_id: "77" } }]);
+    expect(db.inserts("attendees")).toHaveLength(0);
+    expect(db.inserts("tickets")).toHaveLength(0);
+    expect(sent.confirmation).toHaveLength(0);
+    expect(sent.overbooked).toEqual([{ to: "org@example.com", info: expect.objectContaining({ reason: "duplicate", p24OrderId: "77" }) }]);
+  });
+
+  it("adres zarejestrowany w trakcie (konflikt indeksu): miejsce i kod oddane, zamówienie paid_overbooked, reason duplicate", async () => {
+    order.discount_code_id = "dc1";
+    db.results["orders:update"] = () => ({ data: [{ id: "o1" }], error: null });
+    db.results["attendees:insert"] = () => ({
+      data: null,
+      error: {
+        code: "23505",
+        message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
+        details: "Key (event_id, lower(btrim(email)))=(ev1, anna@example.com) already exists.",
+      },
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await notify();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ responseCode: 0 });
+      expect(db.rpcCalls).toEqual([
+        { fn: "confirm_paid_order", args: { p_order_id: "o1", p_p24_order_id: "77" } },
+        { fn: "unreserve_ticket_quantity", args: { p_ticket_type_id: "tt1", p_quantity: 1 } },
+        { fn: "release_discount_code_use", args: { p_code_id: "dc1" } },
+      ]);
+      // Zamówienie bez biletu nie zostaje 'paid' (liczyłoby się jako sprzedane, strona powrotu obiecywałaby bilet).
+      const update = db.calls.find((c) => c.table === "orders" && c.op === "update");
+      expect(update?.payload).toEqual({ status: "paid_overbooked" });
+      expect(update?.filters).toEqual(expect.arrayContaining([["eq:id", "o1"], ["eq:status", "paid"]]));
+      expect(db.inserts("tickets")).toHaveLength(0);
+      expect(sent.confirmation).toHaveLength(0);
+      expect(sent.overbooked).toEqual([
+        {
+          to: "org@example.com",
+          info: expect.objectContaining({ reason: "duplicate", buyerEmail: "anna@example.com", p24OrderId: "77" }),
+        },
+      ]);
+      // Logi bez adresu e-mail (error.details go zawiera).
+      const logged = JSON.stringify(errors.mock.calls);
+      expect(logged).not.toContain("anna@example.com");
+      expect(logged).toContain("o1");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("inny błąd zapisu uczestnika: zalogowany sam kod, bez zwalniania miejsca i bez powiadomienia", async () => {
+    db.results["attendees:insert"] = () => ({
+      data: null,
+      error: { code: "23502", message: "null value", details: "Failing row contains (anna@example.com)" },
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await notify();
+      expect(res.status).toBe(200);
+      expect(db.rpcCalls.map((c) => c.fn)).toEqual(["confirm_paid_order"]);
+      expect(db.inserts("tickets")).toHaveLength(0);
+      expect(sent.overbooked).toHaveLength(0);
+      const logged = JSON.stringify(errors.mock.calls);
+      expect(logged).toContain("23502");
+      expect(logged).not.toContain("anna@example.com");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("zamówienie anulowane po upływie rezerwacji nie jest pomijane: idzie do potwierdzenia", async () => {
     order.status = "cancelled";
     await notify();

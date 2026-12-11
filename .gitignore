@@ -46,3 +46,7 @@ next-env.d.ts
 /e2e/.*.json
 /e2e/report/
 /test-results/
+
+# testy obciążenia (lokalne dane i wyniki)
+/loadtest/.state.json
+/loadtest/wyniki/

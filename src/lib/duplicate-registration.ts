@@ -15,6 +15,19 @@ export const DUPLICATE_REGISTRATION_ERROR_MESSAGE =
 export const DUPLICATE_PENDING_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie, a zgłoszenie czeka na zatwierdzenie przez organizatora. Link do panelu wyślemy e-mailem po zatwierdzeniu.";
 
+/** Nazwa unikalnego indeksu: jeden aktywny (pending/approved) uczestnik na adres w wydarzeniu. */
+export const ATTENDEE_ACTIVE_EMAIL_INDEX = "attendees_event_email_active_key";
+
+/**
+ * Czy błąd zapisu do attendees to konflikt aktywnego adresu e-mail w wydarzeniu (23505 na
+ * indeksie attendees_event_email_active_key) — czyli równoległa rejestracja tego samego adresu.
+ * Inne unikalne kolumny attendees (tokeny, kod kontaktu) nie są tym przypadkiem.
+ */
+export function isActiveEmailConflict(error: { code?: string | null; message?: string | null; details?: string | null } | null | undefined): boolean {
+  if (!error || error.code !== "23505") return false;
+  return `${error.message ?? ""} ${error.details ?? ""}`.includes(ATTENDEE_ACTIVE_EMAIL_INDEX);
+}
+
 /** Statusy, które blokują ponowną rejestrację (bez „rejected”). */
 export const ACTIVE_REGISTRATION_STATUSES = ["pending", "approved"] as const;
 

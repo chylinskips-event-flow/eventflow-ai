@@ -82,6 +82,41 @@ export async function getBadgeLabel(
 
 // ─── Check-in po QR (check_in_token ze skanera) ──────────────────────────────
 
+/**
+ * Zapis wejścia tylko, gdy uczestnik nie jest jeszcze zameldowany (warunek w UPDATE). Ten sam kod
+ * zeskanowany naraz na kilku stanowiskach: tylko pierwsze dostaje „zameldowano”, pozostałe
+ * „już zameldowany” z godziną pierwszego wejścia (godzina nie jest nadpisywana).
+ */
+async function markCheckedIn(
+  db: ReturnType<typeof createAdminClient>,
+  eventId: string,
+  attendeeId: string,
+  name: string,
+  source: "organizer" | "staff",
+): Promise<CheckInResult> {
+  const { data: updated, error } = await db
+    .from("attendees")
+    .update({ checked_in_at: new Date().toISOString(), checked_in_by: source })
+    .eq("id", attendeeId)
+    .eq("event_id", eventId)
+    .is("checked_in_at", null)
+    .select("id");
+  if (error) throw new Error("Nie udało się zapisać wejścia. Spróbuj ponownie.");
+  if (updated && updated.length > 0) return { ok: true, name, alreadyCheckedIn: false };
+
+  const { data: current } = await db
+    .from("attendees")
+    .select("checked_in_at")
+    .eq("id", attendeeId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (current?.checked_in_at) {
+    return { ok: true, name, alreadyCheckedIn: true, checkedInAt: current.checked_in_at };
+  }
+  // Wejście cofnięte w międzyczasie albo uczestnik usunięty: brak zapisu, zgłaszamy jak brak osoby.
+  return { ok: false, error: "not_found" };
+}
+
 export async function checkInByQr(
   eventId: string,
   checkInToken: string,
@@ -107,13 +142,7 @@ export async function checkInByQr(
     return { ok: true, name, alreadyCheckedIn: true, checkedInAt: attendee.checked_in_at };
   }
 
-  await db
-    .from("attendees")
-    .update({ checked_in_at: new Date().toISOString(), checked_in_by: source })
-    .eq("id", attendee.id)
-    .eq("event_id", eventId);
-
-  return { ok: true, name, alreadyCheckedIn: false };
+  return markCheckedIn(db, eventId, attendee.id, name, source);
 }
 
 // ─── Check-in po attendee ID (przycisk na liście) ────────────────────────────
@@ -143,13 +172,7 @@ export async function checkInById(
     return { ok: true, name, alreadyCheckedIn: true, checkedInAt: attendee.checked_in_at };
   }
 
-  await db
-    .from("attendees")
-    .update({ checked_in_at: new Date().toISOString(), checked_in_by: source })
-    .eq("id", attendee.id)
-    .eq("event_id", eventId);
-
-  return { ok: true, name, alreadyCheckedIn: false };
+  return markCheckedIn(db, eventId, attendee.id, name, source);
 }
 
 // ─── Cofanie check-in ────────────────────────────────────────────────────────

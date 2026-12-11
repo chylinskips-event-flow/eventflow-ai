@@ -14,7 +14,11 @@ import {
 } from "@/lib/attendee-session";
 import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
 import { ATTENDEE_LIMIT_MESSAGE, isAttendeeLimitReached } from "@/lib/entitlements";
-import { handleDuplicateRegistration } from "@/lib/duplicate-registration";
+import {
+  DUPLICATE_REGISTRATION_ERROR_MESSAGE,
+  handleDuplicateRegistration,
+  isActiveEmailConflict,
+} from "@/lib/duplicate-registration";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
 import {
   EMAIL_MAX,
@@ -131,6 +135,18 @@ export async function registerAttendee(
     })
     .select("qr_code_token, check_in_token")
     .single();
+
+  // Równoległa rejestracja tego samego adresu wygrała wyścig (unikalny indeks w bazie):
+  // traktujemy to jak duplikat wykryty wyżej — bez cookie i bez maila potwierdzającego.
+  if (isActiveEmailConflict(error)) {
+    const conflictMessage = await handleDuplicateRegistration({
+      eventId: event.id,
+      slug: event.slug,
+      email: trimmedEmail,
+      headers: await headers(),
+    });
+    return { status: "already_registered", message: conflictMessage ?? DUPLICATE_REGISTRATION_ERROR_MESSAGE };
+  }
 
   if (error || !attendee) {
     return {
