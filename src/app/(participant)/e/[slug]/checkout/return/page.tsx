@@ -103,15 +103,15 @@ export default async function CheckoutReturnPage({
   }
 
   if (status === "paid_overbooked") {
-    // Płatność potwierdzona, ale bez wolnego miejsca (pula wyczerpana po wygaśnięciu rezerwacji
-    // albo limit uczestników wydarzenia): bez biletu, organizator dostał powiadomienie
-    // i skontaktuje się w sprawie zwrotu.
+    // Płatność potwierdzona, ale bez biletu: brak wolnego miejsca (pula wyczerpana po wygaśnięciu
+    // rezerwacji albo limit uczestników wydarzenia) lub adres był już zarejestrowany na to
+    // wydarzenie. Organizator dostał powiadomienie i skontaktuje się w sprawie zwrotu.
     return shell(
-      <CheckoutResultCard icon={Clock} tone="pending" title="Płatność przyjęta, brak wolnych miejsc" actions={backButton}>
+      <CheckoutResultCard icon={Clock} tone="pending" title="Płatność przyjęta, bilet nie został wystawiony" actions={backButton}>
         <p className="text-muted-foreground">
-          W chwili potwierdzenia płatności na wydarzeniu nie było już wolnych miejsc. Bilet nie został
-          wystawiony. Organizator otrzymał powiadomienie i skontaktuje się z Tobą w sprawie zwrotu
-          płatności.
+          W chwili potwierdzenia płatności na wydarzeniu nie było już wolnych miejsc albo ten adres
+          e-mail był już zarejestrowany na to wydarzenie. Bilet nie został wystawiony. Organizator
+          otrzymał powiadomienie i skontaktuje się z Tobą w sprawie zwrotu płatności.
         </p>
       </CheckoutResultCard>,
     );

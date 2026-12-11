@@ -28,7 +28,19 @@ vi.mock("@/lib/entitlements", () => ({
     return false;
   },
 }));
-vi.mock("@/lib/duplicate-registration", () => ({ handleDuplicateRegistration: async () => duplicate.message }));
+const duplicateChecks = vi.fn(async () => duplicate.message);
+const DUPLICATE_FALLBACK = "Ten adres jest już zarejestrowany (domyślny komunikat).";
+const UNIQUE_EMAIL_ERROR = {
+  code: "23505",
+  message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
+  details: "Key (event_id, lower(btrim(email)))=(ev1, anna@example.com) already exists.",
+};
+vi.mock("@/lib/duplicate-registration", () => ({
+  DUPLICATE_REGISTRATION_ERROR_MESSAGE: DUPLICATE_FALLBACK,
+  handleDuplicateRegistration: () => duplicateChecks(),
+  isActiveEmailConflict: (e: { code?: string; message?: string; details?: string } | null) =>
+    e?.code === "23505" && `${e.message ?? ""} ${e.details ?? ""}`.includes("attendees_event_email_active_key"),
+}));
 vi.mock("@/lib/p24", () => ({
   getPaymentConfig: () => p24.getPaymentConfig(),
   registerTransaction: () => p24.registerTransaction(),
@@ -70,6 +82,8 @@ beforeEach(() => {
   p24.getPaymentConfig.mockClear();
   p24.registerTransaction.mockClear();
   duplicate.message = null;
+  duplicateChecks.mockClear();
+  cookieSets.length = 0;
   event = { ...baseEvent };
   ticketType = { id: "tt1", price: 0, quantity_total: 10, sales_start: null, sales_end: null };
   discountCode = null;
@@ -112,6 +126,35 @@ describe("bilet darmowy", () => {
     expect(db.inserts("attendees")[0].status).toBe("approved");
     expect(mail.confirmation).toHaveBeenCalledTimes(1);
     expect(url).toContain("/checkout/success");
+  });
+
+  it("równoległa rejestracja tego samego adresu (23505): miejsce oddane, komunikat o duplikacie, bez biletu", async () => {
+    // Sprawdzenie przed rezerwacją nie widzi duplikatu; zwycięzca wyścigu zapisuje się przed nami.
+    db.results["attendees:insert"] = () => {
+      duplicate.message = "Już zarejestrowany — link wysłany.";
+      return { data: null, error: UNIQUE_EMAIL_ERROR };
+    };
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual({ status: "already_registered", message: "Już zarejestrowany — link wysłany." });
+    expect(duplicateChecks).toHaveBeenCalledTimes(2);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_reserve_ticket_quantity", "unreserve_ticket_quantity"]);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(db.inserts("tickets")).toHaveLength(0);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("anna@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("inny błąd zapisu uczestnika: miejsce oddane, ogólny błąd (jak dotąd)", async () => {
+    db.results["attendees:insert"] = () => ({ data: null, error: { code: "23505", message: "attendees_qr_code_token_key" } });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual({ status: "error", message: "Nie udało się zarejestrować. Spróbuj ponownie." });
+    expect(db.rpcCalls.map((c) => c.fn)).toContain("unreserve_ticket_quantity");
+    expect(duplicateChecks).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -166,6 +209,35 @@ describe("bilet płatny z kodem rabatowym 100%", () => {
     expect(db.inserts("attendees")[0].status).toBe("pending");
     expect(url).toContain("status=pending");
   });
+
+  it("równoległa rejestracja tego samego adresu (23505): miejsce i użycie kodu oddane, komunikat o duplikacie", async () => {
+    // Drugie sprawdzenie też nic nie zwraca (np. awaria zapytania) → domyślny komunikat.
+    db.results["attendees:insert"] = () => ({ data: null, error: UNIQUE_EMAIL_ERROR });
+    const { url, result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(url).toBeUndefined();
+    expect(result).toEqual({ status: "already_registered", message: DUPLICATE_FALLBACK });
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual([
+      "try_use_discount_code",
+      "try_reserve_ticket_quantity",
+      "unreserve_ticket_quantity",
+      "release_discount_code_use",
+    ]);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+  });
+
+  it("adres już zarejestrowany: bez użycia kodu, rezerwacji i zamówienia", async () => {
+    duplicate.message = "Już zarejestrowany — link wysłany.";
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual({ status: "already_registered", message: "Już zarejestrowany — link wysłany." });
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
 });
 
 describe("bilet płatny przez Przelewy24", () => {
@@ -210,6 +282,28 @@ describe("bilet płatny przez Przelewy24", () => {
     ]);
     expect(db.inserts("order_items")).toHaveLength(0);
     expect(p24.registerTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["bez kodu", {}],
+    ["z kodem częściowym", { discount_code: "lato" }],
+  ])("adres już zarejestrowany w wydarzeniu (%s): bez rezerwacji, zamówienia i płatności", async (_label, extra) => {
+    duplicate.message = "Już zarejestrowany — link wysłany.";
+    limitCalls.length = 0;
+    const { url, result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form(extra)),
+    );
+    expect(url).toBeUndefined();
+    expect(result).toEqual({ status: "already_registered", message: "Już zarejestrowany — link wysłany." });
+    expect(duplicateChecks).toHaveBeenCalledTimes(1);
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(db.inserts("order_items")).toHaveLength(0);
+    expect(p24.getPaymentConfig).not.toHaveBeenCalled();
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    // Sprawdzenie duplikatu przed limitem uczestników (jak przy bilecie darmowym).
+    expect(limitCalls).toHaveLength(0);
   });
 
   it("bez kodu: zamówienie oczekujące wstawiane bezpośrednio, bez funkcji rezerwującej kod", async () => {

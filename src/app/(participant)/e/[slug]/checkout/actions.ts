@@ -25,7 +25,11 @@ import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
 import { getPaymentConfig, registerTransaction, getP24BaseUrl } from "@/lib/p24";
 import { randomUUID } from "crypto";
 import { ATTENDEE_LIMIT_MESSAGE, hasFeature, isAttendeeLimitReached } from "@/lib/entitlements";
-import { handleDuplicateRegistration } from "@/lib/duplicate-registration";
+import {
+  DUPLICATE_REGISTRATION_ERROR_MESSAGE,
+  handleDuplicateRegistration,
+  isActiveEmailConflict,
+} from "@/lib/duplicate-registration";
 import { CHECKOUT_SESSION_COOKIE, CHECKOUT_SESSION_MAX_AGE_SECONDS } from "@/lib/checkout-return";
 import {
   PENDING_ORDER_TTL_MINUTES,
@@ -191,6 +195,18 @@ async function issueFreeTicket(params: {
         p_ticket_type_id: ticketTypeId,
         p_quantity: 1,
       });
+    }
+    // Równoległa rejestracja tego samego adresu (unikalny indeks w bazie): miejsce już oddane,
+    // odpowiedź jak przy duplikacie wykrytym przed rezerwacją. Wywołujący (rabat 100%) oddaje
+    // też użycie kodu.
+    if (isActiveEmailConflict(attError)) {
+      const conflictMessage = await handleDuplicateRegistration({
+        eventId,
+        slug: event.slug,
+        email: trimmedEmail,
+        headers: await headers(),
+      });
+      return { status: "already_registered", message: conflictMessage ?? DUPLICATE_REGISTRATION_ERROR_MESSAGE };
     }
     return { status: "error", message: "Nie udało się zarejestrować. Spróbuj ponownie." };
   }
@@ -379,6 +395,18 @@ export async function startPaidCheckout(
   if (missingPaid) return { status: "error", message: missingPaid };
   if (!(await hasFeature(event.organization_id, "tickets_paid")))
     return { status: "error", message: "Sprzedaż biletów płatnych jest niedostępna dla tego wydarzenia." };
+
+  // Ten sam adres już zarejestrowany w tym wydarzeniu → bez rezerwacji puli i bez zamówienia,
+  // link do panelu (jak „Wejdź ponownie”). Baza dopuszcza jednego aktywnego uczestnika na adres,
+  // więc opłacone zamówienie dla takiego adresu i tak nie dałoby biletu.
+  const duplicateMessage = await handleDuplicateRegistration({
+    eventId: event.id,
+    slug: event.slug,
+    email: trimmedEmail,
+    headers: await headers(),
+  });
+  if (duplicateMessage) return { status: "already_registered", message: duplicateMessage };
+
   if (await isAttendeeLimitReached(event, { includePendingOrders: true }))
     return { status: "error", message: ATTENDEE_LIMIT_MESSAGE };
 
@@ -411,15 +439,8 @@ export async function startPaidCheckout(
 
   // 4. Rabat pokrywa całą cenę (np. kod dla prelegenta): zamówienie bez płatności, bez P24
   // (bramka odrzuca transakcje na 0 zł). Użycie kodu liczone od razu, atomowo z limitem.
+  // Duplikat adresu sprawdzony wyżej (przed limitem uczestników).
   if (totalAmount <= 0 && discountCodeId) {
-    const duplicateMessage = await handleDuplicateRegistration({
-      eventId: event.id,
-      slug: event.slug,
-      email: trimmedEmail,
-      headers: await headers(),
-    });
-    if (duplicateMessage) return { status: "already_registered", message: duplicateMessage };
-
     const { data: codeUsed } = await supabase.rpc("try_use_discount_code", { p_code_id: discountCodeId });
     if (!codeUsed) return { status: "error", message: "Kod rabatowy wyczerpany." };
 

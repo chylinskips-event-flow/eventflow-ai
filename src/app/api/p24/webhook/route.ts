@@ -13,6 +13,7 @@ import { buyerNameParts, orderReservationHeld } from "@/lib/checkout-core";
 import { getOrganizerEmail } from "@/lib/booth-requests";
 import { sendOrderOverbookedEmail } from "@/lib/email/order-overbooked";
 import { isAttendeeLimitReached } from "@/lib/entitlements";
+import { hasActiveRegistration, isActiveEmailConflict } from "@/lib/duplicate-registration";
 
 type P24Notification = {
   merchantId: number;
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, event_id, status, total_amount, currency, buyer_name, buyer_first_name, buyer_last_name, buyer_email, marketing_consent, p24_session_id, created_at",
+      "id, event_id, status, total_amount, currency, buyer_name, buyer_first_name, buyer_last_name, buyer_email, marketing_consent, p24_session_id, created_at, discount_code_id",
     )
     .eq("p24_session_id", sessionId)
     .maybeSingle();
@@ -167,8 +168,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // 9. W przeciwnym razie idempotentne potwierdzenie (SQL, atomowo): 'paid' gdy miejsce jest
   // (aktywna rezerwacja albo wolna pula po jej wygaśnięciu), 'paid_overbooked' gdy puli już nie
   // ma, 'noop' gdy zamówienie rozliczył równoległy webhook. Licznik kodu rośnie tylko przy 'paid'.
-  const limitReached = orderReservationHeld(order) ? false : await isAttendeeLimitReached(event);
-  const { data: outcome, error: confirmError } = limitReached
+  // 8a. Kupujący ma już aktywną rejestrację na to wydarzenie (np. zapisał się bezpłatnie albo
+  // zapłacił w drugiej karcie): bilet i tak by nie powstał (jeden aktywny uczestnik na adres), więc
+  // ta sama ścieżka co brak miejsc — 'paid_overbooked', miejsce wraca do puli, kod rabatowy
+  // nie jest liczony, organizator dostaje powiadomienie i decyduje o zwrocie.
+  const duplicate = await hasActiveRegistration(order.event_id, order.buyer_email);
+  const limitReached = duplicate ? false : orderReservationHeld(order) ? false : await isAttendeeLimitReached(event);
+  const { data: outcome, error: confirmError } = duplicate || limitReached
     ? await supabase.rpc("mark_order_overbooked", {
         p_order_id: order.id,
         p_p24_order_id: String(orderId),
@@ -187,7 +193,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (outcome === "paid_overbooked") {
     // Bez biletu i bez automatycznego zwrotu: organizator dostaje powiadomienie i decyduje.
     console.error(
-      `[p24-webhook] order ${order.id} paid without a free seat (${limitReached ? "attendee limit" : "pool exhausted"})`,
+      `[p24-webhook] order ${order.id} paid without a ticket (${duplicate ? "buyer already registered" : limitReached ? "attendee limit" : "pool exhausted"})`,
     );
     try {
       const to = await getOrganizerEmail(event.organization_id);
@@ -201,7 +207,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           currency: order.currency ?? "PLN",
           sessionId: order.p24_session_id,
           p24OrderId: String(orderId),
-          reason: limitReached ? "attendee_limit" : "pool",
+          reason: duplicate ? "duplicate" : limitReached ? "attendee_limit" : "pool",
         }, event.id);
       }
     } catch (err) {
@@ -234,10 +240,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const buyerProfile = nonEmptyProfile(profileFromStored((profileRow as { buyer_profile?: unknown } | null)?.buyer_profile));
   let firstCheckInToken: string | null = null;
   let firstQrToken: string | null = null;
+  let duplicateConflicts = 0;
 
   for (const item of items ?? []) {
     for (let i = 0; i < item.quantity; i++) {
-      const { data: attendee } = await supabase
+      const { data: attendee, error: attendeeError } = await supabase
         .from("attendees")
         .insert({
           event_id: order.event_id,
@@ -252,6 +259,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         .select("id, qr_code_token, check_in_token")
         .single();
 
+      if (isActiveEmailConflict(attendeeError)) {
+        // Wyścig: adres zarejestrował się między sprawdzeniem (8a) a zapisem. Bez biletu, miejsce
+        // wraca do puli; zamówienie dostaje niżej status 'paid_overbooked' (jak przy braku miejsc).
+        // Bez adresu e-mail i error.details w logach (zawierają adres).
+        duplicateConflicts++;
+        const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
+          p_ticket_type_id: item.ticket_type_id,
+          p_quantity: 1,
+        });
+        if (unreserveError) {
+          console.error(`[p24-webhook] order ${order.id}: seat release failed (code ${unreserveError.code ?? "?"})`);
+        }
+        continue;
+      }
+      if (attendeeError) {
+        console.error(`[p24-webhook] order ${order.id}: attendee insert failed (code ${attendeeError.code ?? "?"})`);
+      }
       if (!attendee) continue;
 
       await supabase.from("tickets").insert({
@@ -269,6 +293,48 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         firstCheckInToken = attendee.check_in_token;
         firstQrToken = attendee.qr_code_token;
       }
+    }
+  }
+
+  if (duplicateConflicts > 0) {
+    // Płatność potwierdzona, ale bilet nie powstał (adres już zarejestrowany). Zamówienie bez
+    // biletu nie może zostać 'paid' (liczyłoby się jako sprzedane miejsce, a strona powrotu
+    // obiecywałaby bilet): 'paid_overbooked' i zwrot użycia kodu rabatowego, policzonego przez
+    // confirm_paid_order. Odpowiedź 0 — ponowienie przez P24 nic nie zmieni.
+    console.error(`[p24-webhook] order ${order.id} paid, but the buyer already has an active registration`);
+    if (!firstCheckInToken) {
+      const { data: marked, error: markError } = await supabase
+        .from("orders")
+        .update({ status: "paid_overbooked" })
+        .eq("id", order.id)
+        .eq("status", "paid")
+        .select("id");
+      if (markError) {
+        console.error(`[p24-webhook] order ${order.id}: status update failed (code ${markError.code ?? "?"})`);
+      } else if (marked && marked.length > 0 && order.discount_code_id) {
+        const { error: releaseError } = await supabase.rpc("release_discount_code_use", { p_code_id: order.discount_code_id });
+        if (releaseError) {
+          console.error(`[p24-webhook] order ${order.id}: discount release failed (code ${releaseError.code ?? "?"})`);
+        }
+      }
+    }
+    try {
+      const to = await getOrganizerEmail(event.organization_id);
+      if (to) {
+        await sendOrderOverbookedEmail(to, {
+          eventName: event.name,
+          eventLogoUrl: event.logo_url,
+          buyerName: order.buyer_name,
+          buyerEmail: order.buyer_email,
+          amount: order.total_amount,
+          currency: order.currency ?? "PLN",
+          sessionId: order.p24_session_id,
+          p24OrderId: String(orderId),
+          reason: "duplicate",
+        }, event.id);
+      }
+    } catch (err) {
+      console.error("P24 webhook: failed to notify organizer:", err);
     }
   }
 

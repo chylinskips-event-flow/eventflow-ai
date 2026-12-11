@@ -6,6 +6,16 @@ type Row = { id: string; event_id: string; email: string; status: string };
 type EventRow = { id: string; slug: string; requires_approval: boolean; status: string; registration_open: boolean; deleted_at: string | null };
 const db = { attendees: [] as Row[], events: [] as EventRow[], ticket_types: [] as { event_id: string; enabled: boolean }[] };
 const inserted: Row[] = [];
+// Symulacja wyścigu: równoległa rejestracja tego samego adresu zapisała się między sprawdzeniem
+// duplikatu a naszym insertem — baza odrzuca insert (23505 na indeksie aktywnego adresu).
+const race = { winner: null as Row | null };
+const UNIQUE_EMAIL_ERROR = {
+  code: "23505",
+  message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
+  details: "Key (event_id, lower(btrim(email)))=(ev1, ania@example.com) already exists.",
+};
+const mail = { confirmation: vi.fn(async () => {}), pending: vi.fn(async () => {}) };
+const cookieSets: string[] = [];
 const requestAccessLinkForEmail = vi.fn<(p: { slug: string; email: unknown }) => Promise<{ status: "sent" }>>(
   async () => ({ status: "sent" }),
 );
@@ -19,6 +29,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (table: "attendees" | "events" | "ticket_types") => {
       const filters: ((r: Record<string, unknown>) => boolean)[] = [];
       let insertRow: Row | null = null;
+      let insertError: typeof UNIQUE_EMAIL_ERROR | null = null;
       const rows = () => (db[table] as Record<string, unknown>[]).filter((r) => filters.every((f) => f(r)));
       const b = {
         select: () => b,
@@ -29,8 +40,16 @@ vi.mock("@/lib/supabase/admin", () => ({
           filters.push((r) => String(r[col]).toLowerCase() === unescapeLike(pattern).toLowerCase()), b
         ),
         maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
-        single: async () => ({ data: insertRow ? { qr_code_token: "qr-new", check_in_token: "ci-new" } : null, error: null }),
+        single: async () => ({
+          data: insertRow ? { qr_code_token: "qr-new", check_in_token: "ci-new" } : null,
+          error: insertError,
+        }),
         insert: (row: Omit<Row, "id">) => {
+          if (race.winner) {
+            db.attendees.push(race.winner);
+            insertError = UNIQUE_EMAIL_ERROR;
+            return b;
+          }
           insertRow = { id: `a${inserted.length + 1}`, ...row };
           inserted.push(insertRow);
           db.attendees.push(insertRow);
@@ -49,7 +68,7 @@ vi.mock("@/lib/access-link", () => ({
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4", origin: "https://eventro.pl" }),
-  cookies: async () => ({ set: () => {} }),
+  cookies: async () => ({ set: (name: string) => void cookieSets.push(name) }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -57,8 +76,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: async () => {},
-  sendAttendeePendingApprovalEmail: async () => {},
+  sendAttendeeConfirmationEmail: () => mail.confirmation(),
+  sendAttendeePendingApprovalEmail: () => mail.pending(),
 }));
 vi.mock("@/lib/entitlements", () => ({ ATTENDEE_LIMIT_MESSAGE: "limit", isAttendeeLimitReached: async () => false }));
 
@@ -93,6 +112,10 @@ beforeEach(() => {
   db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved" }];
   db.ticket_types = [];
   inserted.length = 0;
+  race.winner = null;
+  cookieSets.length = 0;
+  mail.confirmation.mockClear();
+  mail.pending.mockClear();
   requestAccessLinkForEmail.mockClear();
 });
 
@@ -156,6 +179,35 @@ describe("rejestracja — duplikaty adresu w jednym wydarzeniu", () => {
     db.attendees = [{ id: "a0", event_id: "ev1", email: "a_b@example.com", status: "approved" }];
     expect((await register("ev1", "expo", "a%b@example.com")).status).toBe("redirect");
     expect(inserted).toHaveLength(1);
+  });
+});
+
+describe("rejestracja — równoległe zgłoszenia tego samego adresu (unikalny indeks w bazie)", () => {
+  it("insert odrzucony 23505: komunikat o duplikacie, link do panelu, bez maila i bez cookie", async () => {
+    db.attendees = [];
+    race.winner = { id: "a-race", event_id: "ev1", email: "ania@example.com", status: "approved" };
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await register("ev1", "expo", "ania@example.com");
+    expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_MESSAGE });
+    expect(inserted).toHaveLength(0);
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    // Szczegóły błędu zawierają adres e-mail — nie trafiają do logów.
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("ania@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("zwycięzca wyścigu oczekuje na zatwierdzenie: komunikat o oczekiwaniu, bez linku", async () => {
+    db.attendees = [];
+    race.winner = { id: "a-race", event_id: "ev1", email: "ania@example.com", status: "pending" };
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_PENDING_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+    expect(mail.confirmation).not.toHaveBeenCalled();
   });
 });
 

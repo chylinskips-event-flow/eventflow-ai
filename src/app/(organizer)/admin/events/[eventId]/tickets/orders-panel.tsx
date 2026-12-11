@@ -31,7 +31,7 @@ const STATUS: Record<OrderViewStatus, { label: string; pill: string; dot: string
     dot: "bg-emerald-500",
   },
   paid_overbooked: {
-    label: "Brak miejsca",
+    label: "Bez biletu",
     pill: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200",
     dot: "bg-red-500",
   },
@@ -199,8 +199,8 @@ function OrderRow({ order: o }: { order: OrderView }) {
       {o.status === "paid_overbooked" && (
         <p className="ml-13 flex items-start gap-1.5 rounded-xl bg-red-50 px-2.5 py-1.5 text-xs text-red-900 dark:bg-red-950/40 dark:text-red-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          Płatność przyszła, gdy pula była już pełna, więc bilet nie został wystawiony. Skontaktuj się z kupującym: zwrot
-          w Przelewy24 albo dodatkowe miejsce.
+          Płatność przyszła, ale bilet nie został wystawiony (pula była już pełna albo kupujący był już zarejestrowany).
+          Skontaktuj się z kupującym: zwrot w Przelewy24 albo dodatkowe miejsce.
         </p>
       )}
     </li>

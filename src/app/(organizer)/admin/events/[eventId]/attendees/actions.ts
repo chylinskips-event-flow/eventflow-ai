@@ -11,6 +11,8 @@ import {
 } from "@/lib/email/attendee-confirmation";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
+import { isActiveEmailConflict } from "@/lib/duplicate-registration";
+import { normalizeEmail } from "@/lib/access-link-core";
 
 export type AttendeeModerationState = {
   status: "idle" | "error" | "success";
@@ -34,6 +36,15 @@ export async function approveAttendee(
     .eq("event_id", eventId)
     .select("email, first_name, qr_code_token, check_in_token")
     .single();
+
+  // Zatwierdzenie (np. wcześniej odrzuconego) zgłoszenia, gdy ten sam adres ma już inne aktywne
+  // zgłoszenie w wydarzeniu — blokuje to unikalny indeks. Nie logujemy error.details (zawiera e-mail).
+  if (isActiveEmailConflict(error)) {
+    return {
+      status: "error",
+      message: "Ten adres e-mail ma już aktywne zgłoszenie na to wydarzenie.",
+    };
+  }
 
   if (error || !attendee) {
     return {
@@ -136,6 +147,11 @@ export async function updateAttendeeAsOrganizer(
   if (typeof email !== "string" || !email.trim()) {
     return { status: "error", message: "Adres e-mail jest wymagany." };
   }
+  // Zapisujemy adres w postaci znormalizowanej (trim + małe litery), tak jak przy rejestracji.
+  const normalizedEmail = normalizeEmail(email);
+  if (!normalizedEmail) {
+    return { status: "error", message: "Podaj poprawny adres e-mail." };
+  }
 
   const admin = createAdminClient();
   const { error } = await admin
@@ -143,13 +159,19 @@ export async function updateAttendeeAsOrganizer(
     .update({
       first_name: typeof firstName === "string" ? firstName.trim() || null : null,
       last_name: typeof lastName === "string" ? lastName.trim() || null : null,
-      email: email.trim(),
+      email: normalizedEmail,
       company: typeof company === "string" ? company.trim() || null : null,
       job_title: typeof jobTitle === "string" ? jobTitle.trim() || null : null,
     })
     .eq("id", attendeeId)
     .eq("event_id", eventId);
 
+  if (isActiveEmailConflict(error)) {
+    return {
+      status: "error",
+      message: "Ten adres e-mail jest już przypisany do innego aktywnego uczestnika tego wydarzenia.",
+    };
+  }
   if (error) {
     return { status: "error", message: "Nie udało się zaktualizować danych. Spróbuj ponownie." };
   }

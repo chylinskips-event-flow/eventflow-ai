@@ -6,7 +6,24 @@ import { decodeGuestFile, GUEST_IMPORT_MAX, parseGuestList } from "@/lib/guest-i
 type Row = Record<string, unknown>;
 type Filter = (r: Row) => boolean;
 
-const db = { attendees: [] as Row[], failInsert: false };
+const db = {
+  attendees: [] as Row[],
+  failInsert: false,
+  // Konflikt indeksu przy każdym zapisie (adres „wciąż zajmowany”).
+  alwaysConflict: false,
+  inserts: 0,
+  // Wywoływane tuż przed zapisem — symuluje równoległą rejestrację między odczytem a insertem.
+  beforeInsert: null as null | ((attempt: number) => void),
+};
+
+const ACTIVE = ["pending", "approved"];
+const norm = (e: unknown) => String(e ?? "").trim().toLowerCase();
+// Błąd jak z supabase-js: details zawiera adres e-mail.
+const conflictError = (email: string) => ({
+  code: "23505",
+  message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
+  details: `Key (event_id, lower(btrim(email)))=(ev, ${email}) already exists.`,
+});
 const mail = { sent: [] as string[], failFor: new Set<string>() };
 const plan = { limit: null as number | null };
 
@@ -21,7 +38,16 @@ function builder() {
 
   const run = () => {
     if (action === "insert") {
-      if (db.failInsert) return { error: { message: "x" } };
+      db.inserts++;
+      db.beforeInsert?.(db.inserts);
+      if (db.failInsert) return { error: { code: "XX000", message: "x" } };
+      const batch = payload as Row[];
+      if (db.alwaysConflict) return { error: conflictError(String(batch[0]?.email)) };
+      // Unikalny indeks: jeden aktywny wiersz na adres w wydarzeniu — cała partia odrzucona.
+      const clash = batch.find((n) =>
+        db.attendees.some((r) => r.event_id === n.event_id && ACTIVE.includes(r.status as string) && norm(r.email) === norm(n.email)),
+      );
+      if (clash) return { error: conflictError(String(clash.email)) };
       db.attendees.push(...(payload as Row[]).map((r, i) => ({ id: `new-${db.attendees.length + i}`, ticket_sent_at: null, ...r })));
       return { error: null };
     }
@@ -56,7 +82,11 @@ function builder() {
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => builder() }) }));
 vi.mock("@/lib/entitlements", () => ({ getLimit: async () => plan.limit }));
-vi.mock("@/lib/duplicate-registration", () => ({ ACTIVE_REGISTRATION_STATUSES: ["pending", "approved"] }));
+vi.mock("@/lib/duplicate-registration", () => ({
+  ACTIVE_REGISTRATION_STATUSES: ["pending", "approved"],
+  isActiveEmailConflict: (e: { code?: string; message?: string } | null) =>
+    e?.code === "23505" && !!e.message?.includes("attendees_event_email_active_key"),
+}));
 vi.mock("@/lib/email/attendee-confirmation", () => ({
   sendAttendeeConfirmationEmail: async ({ to }: { to: string }) => {
     if (mail.failFor.has(to)) throw new Error("Resend error");
@@ -87,6 +117,9 @@ const queued = (id: string, over: Row = {}) => ({
 beforeEach(() => {
   db.attendees = [];
   db.failInsert = false;
+  db.alwaysConflict = false;
+  db.inserts = 0;
+  db.beforeInsert = null;
   mail.sent = [];
   mail.failFor = new Set();
   plan.limit = null;
@@ -175,6 +208,58 @@ describe("import", () => {
     plan.limit = 1;
     expect(await lib.importGuests(event, [guest("a@x.pl"), guest("b@x.pl")])).toMatchObject({ ok: false });
     expect(db.attendees).toHaveLength(0);
+  });
+
+  it("przekroczenie limitu ma powód limit (bez dopasowywania komunikatu)", async () => {
+    plan.limit = 1;
+    expect(await lib.importGuests(event, [guest("a@x.pl"), guest("b@x.pl")])).toMatchObject({ ok: false, reason: "limit" });
+  });
+
+  it("równoległa rejestracja w trakcie importu: zajęty adres pominięty, reszta zapisana", async () => {
+    db.beforeInsert = (attempt) => {
+      if (attempt === 1) db.attendees.push({ id: "rej", event_id: "ev", email: "B@x.pl ", status: "pending" });
+    };
+    const result = await lib.importGuests(event, [guest("a@x.pl"), guest("b@x.pl"), guest("c@x.pl")]);
+    expect(result).toEqual({ ok: true, added: 2, skipped: 1 });
+    expect(db.inserts).toBe(2);
+    expect(db.attendees.filter((r) => norm(r.email) === "b@x.pl")).toHaveLength(1);
+    expect(db.attendees.map((r) => r.email).sort()).toEqual(["B@x.pl ", "a@x.pl", "c@x.pl"]);
+  });
+
+  it("wszystkie adresy zajęte w międzyczasie: nic nie dodane, wszystkie pominięte", async () => {
+    db.beforeInsert = (attempt) => {
+      if (attempt === 1) db.attendees.push({ id: "rej", event_id: "ev", email: "a@x.pl", status: "approved" });
+    };
+    expect(await lib.importGuests(event, [guest("a@x.pl")])).toEqual({ ok: true, added: 0, skipped: 1 });
+    expect(db.inserts).toBe(1);
+    expect(db.attendees).toHaveLength(1);
+  });
+
+  it("kolejne równoległe rejestracje: ponawia z coraz mniejszą partią", async () => {
+    db.beforeInsert = (attempt) => {
+      if (attempt <= 2) db.attendees.push({ id: `r${attempt}`, event_id: "ev", email: `g${attempt}@x.pl`, status: "approved" });
+    };
+    const result = await lib.importGuests(event, [guest("g1@x.pl"), guest("g2@x.pl"), guest("g3@x.pl")]);
+    expect(result).toEqual({ ok: true, added: 1, skipped: 2 });
+    expect(db.inserts).toBe(3);
+  });
+
+  it("konflikt nie ustępuje: po 3 próbach błąd z powodem conflict, bez adresu w logach", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.alwaysConflict = true;
+    const result = await lib.importGuests(event, [guest("a@x.pl")]);
+    expect(result).toEqual({ ok: false, error: "Nie udało się dodać gości. Nikt nie został zapisany.", reason: "conflict" });
+    expect(db.inserts).toBe(3);
+    expect(JSON.stringify(log.mock.calls)).not.toContain("a@x.pl");
+    log.mockRestore();
+  });
+
+  it("inny błąd zapisu nie jest ponawiany", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.failInsert = true;
+    expect(await lib.importGuests(event, [guest("a@x.pl")])).toMatchObject({ ok: false, reason: "insert" });
+    expect(db.inserts).toBe(1);
+    log.mockRestore();
   });
 
   it("nie właściciel wydarzenia nie importuje i nie wysyła", async () => {
