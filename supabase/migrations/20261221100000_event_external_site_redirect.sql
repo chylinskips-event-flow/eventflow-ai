@@ -56,5 +56,6 @@ CREATE TABLE IF NOT EXISTS public.organization_redirect_trust (
 
 ALTER TABLE public.organization_redirect_trust ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.organization_redirect_trust FROM anon, authenticated;
+GRANT ALL ON TABLE public.organization_redirect_trust TO service_role;
 
 NOTIFY pgrst, 'reload schema';

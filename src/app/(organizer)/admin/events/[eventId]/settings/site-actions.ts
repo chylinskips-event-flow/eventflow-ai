@@ -20,11 +20,13 @@ export async function saveExternalSite(eventId: string, _prev: SiteFormState, fo
   let url: string | null = null;
   let redirectGuests = false;
   if (enabled) {
-    const parsed = parseExternalSiteUrl(formData.get("external_site_url"), process.env.ROOT_DOMAIN ?? "eventro.pl");
+    redirectGuests = formData.get("external_site_redirect") === "on";
+    const parsed = parseExternalSiteUrl(formData.get("external_site_url"), process.env.ROOT_DOMAIN ?? "eventro.pl", {
+      forRedirect: redirectGuests,
+    });
     if (!parsed.ok) return { status: "error", message: parsed.message };
     if (!parsed.url) return { status: "error", message: "Podaj adres swojej strony wydarzenia." };
     url = parsed.url;
-    redirectGuests = formData.get("external_site_redirect") === "on";
     if (redirectGuests) {
       const collision = await customDomainCollision(url);
       if (collision) return { status: "error", message: collision };

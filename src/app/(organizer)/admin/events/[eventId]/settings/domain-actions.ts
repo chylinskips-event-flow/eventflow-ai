@@ -7,6 +7,7 @@ import { isStalePendingClaim, validateCustomDomain } from "@/lib/custom-domain-c
 import { checkCustomDomain, getEventCustomDomain, type CustomDomainRow, type CustomDomainView } from "@/lib/custom-domain";
 import { addDomain, getDomainDetails, removeDomain, vercelDomainsConfigured, verifyDomain } from "@/lib/vercel-domains";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { hostVariants } from "@/lib/external-site";
 
 export type DomainActionState = {
   status: "idle" | "error" | "success";
@@ -43,6 +44,16 @@ export async function connectCustomDomain(
   const check = validateCustomDomain(typeof raw === "string" ? raw : "", ROOT_DOMAIN);
   if (!check.ok) return { status: "error", message: check.error };
   const domain = check.domain;
+  // Domena, na którą wydarzenie przekierowuje gości, zapętliłaby przekierowanie.
+  const redirectHost = ctx.event.external_site_redirect && ctx.event.external_site_url
+    ? new URL(ctx.event.external_site_url).hostname
+    : null;
+  if (redirectHost && hostVariants(redirectHost).includes(domain.toLowerCase())) {
+    return {
+      status: "error",
+      message: "Na tę domenę przekierowujesz gości (Własna strona). Wyłącz przekierowanie albo podaj inną domenę.",
+    };
+  }
 
   if (await getEventCustomDomain(eventId)) {
     return { status: "error", message: "To wydarzenie ma już domenę. Odłącz ją, żeby podpiąć inną." };

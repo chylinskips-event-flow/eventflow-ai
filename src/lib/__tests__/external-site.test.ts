@@ -19,8 +19,12 @@ describe("adres własnej strony", () => {
     expect(parseExternalSiteUrl(null, ROOT)).toEqual({ ok: true, url: null });
   });
 
-  it("poprawny adres https (także bez protokołu)", () => {
+  it("poprawny adres https (także bez protokołu i z portem)", () => {
     expect(parseExternalSiteUrl("fundacja.pl/forum", ROOT)).toEqual({ ok: true, url: "https://fundacja.pl/forum" });
+    expect(parseExternalSiteUrl("konferencja.pl:8443/rejestracja", ROOT)).toEqual({
+      ok: true,
+      url: "https://konferencja.pl:8443/rejestracja",
+    });
     expect(parseExternalSiteUrl("https://konferencja.pl/2027?ref=x", ROOT)).toEqual({
       ok: true,
       url: "https://konferencja.pl/2027?ref=x",
@@ -43,12 +47,20 @@ describe("adres własnej strony", () => {
     expect(parseExternalSiteUrl(`https://a.pl/${"x".repeat(600)}`, ROOT).ok).toBe(false);
   });
 
-  it("odrzuca adres w domenie Eventro (pętla przekierowań)", () => {
-    expect(parseExternalSiteUrl("https://eventro.pl/e/targi", ROOT).ok).toBe(false);
-    expect(parseExternalSiteUrl("https://targi.eventro.pl", ROOT).ok).toBe(false);
-    expect(parseExternalSiteUrl("https://EVENTRO.PL", ROOT).ok).toBe(false);
-    expect(parseExternalSiteUrl("https://eventro.pl./e/x", ROOT).ok).toBe(false);
-    expect(parseExternalSiteUrl("https://x.vercel.app/e/x", ROOT).ok).toBe(false);
+  it("przy przekierowaniu odrzuca adres w domenie Eventro i na vercel.app (pętla)", () => {
+    const r = { forRedirect: true };
+    expect(parseExternalSiteUrl("https://eventro.pl/e/targi", ROOT, r).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://targi.eventro.pl", ROOT, r).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://EVENTRO.PL", ROOT, r).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://eventro.pl./e/x", ROOT, r).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://x.vercel.app/e/x", ROOT, r).ok).toBe(false);
+  });
+
+  it("sam link „Oficjalna strona” może prowadzić na vercel.app (jak dotąd)", () => {
+    expect(parseExternalSiteUrl("https://mojakonferencja.vercel.app", ROOT)).toEqual({
+      ok: true,
+      url: "https://mojakonferencja.vercel.app/",
+    });
   });
 
   it("krótka postać do wyświetlenia", () => {

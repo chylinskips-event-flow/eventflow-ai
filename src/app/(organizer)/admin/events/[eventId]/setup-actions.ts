@@ -22,7 +22,9 @@ export async function saveSetupProfile(eventId: string, rawProfile: unknown, raw
 
   let externalSiteUrl: string | null = null;
   if (profile.site === "own") {
-    const parsed = parseExternalSiteUrl(rawSiteUrl, process.env.ROOT_DOMAIN ?? "eventro.pl");
+    const parsed = parseExternalSiteUrl(rawSiteUrl, process.env.ROOT_DOMAIN ?? "eventro.pl", {
+      forRedirect: Boolean(event.external_site_redirect),
+    });
     if (!parsed.ok) return { ok: false, message: parsed.message };
     if (!parsed.url) return { ok: false, message: "Podaj adres swojej strony wydarzenia." };
     externalSiteUrl = parsed.url;

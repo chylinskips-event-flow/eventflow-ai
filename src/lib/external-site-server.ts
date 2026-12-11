@@ -19,6 +19,21 @@ export const isOrganizationRedirectTrusted = cache(async (organizationId: string
 });
 
 /**
+ * Czy host adresu docelowego jest własną domeną wydarzenia w Eventro (przekierowanie prowadziłoby
+ * z powrotem do Eventro, np. domenę podpięto po włączeniu przekierowania albo kolumnę zmieniono
+ * z pominięciem formularza). Błąd odczytu = tak (bezpieczniej: zostajemy na stronie w Eventro).
+ */
+export const isCustomDomainTarget = cache(async (url: string): Promise<boolean> => {
+  const { data, error } = await createAdminClient()
+    .from("event_custom_domains")
+    .select("domain")
+    .in("domain", hostVariants(new URL(url).hostname))
+    .limit(1);
+  if (error) return true;
+  return Boolean(data && data.length > 0);
+});
+
+/**
  * Komunikat, gdy adres strony organizatora jest podpięty w Eventro jako własna domena wydarzenia
  * (przekierowanie prowadziłoby z powrotem do Eventro), albo null. Błąd odczytu też blokuje zapis.
  */

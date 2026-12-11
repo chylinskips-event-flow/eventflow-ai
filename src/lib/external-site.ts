@@ -12,19 +12,24 @@ const INVALID = "Podaj poprawny adres strony, np. https://twojafirma.pl/wydarzen
 
 /**
  * Adres strony z formularza: tylko https (baza przyjmuje wyłącznie https://), bez loginu i hasła,
- * nie w domenie Eventro, do 500 znaków. Bez schematu dopisujemy https://.
+ * do 500 znaków. Bez schematu dopisujemy https://. Z `forRedirect` (włączone przekierowanie gości)
+ * dodatkowo nie w domenie Eventro ani na vercel.app — przekierowanie zapętliłoby stronę; sam link
+ * „Oficjalna strona wydarzenia” może tam prowadzić.
  * Zwraca znormalizowany adres, null (pole puste) albo błąd.
  */
 export function parseExternalSiteUrl(
   raw: unknown,
   rootDomain: string,
+  { forRedirect = false }: { forRedirect?: boolean } = {},
 ): { ok: true; url: string | null } | { ok: false; message: string } {
   if (typeof raw !== "string" || !raw.trim()) return { ok: true, url: null };
   const value = raw.trim();
   if (/\s/.test(value)) return { ok: false, message: INVALID };
   let url: URL;
   try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`);
+    // Schemat tylko z „://” (albo javascript:/mailto: — po dopisaniu https:// i tak odpadną);
+    // „konferencja.pl:8443/x” to host z portem, nie schemat.
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`);
   } catch {
     return { ok: false, message: INVALID };
   }
@@ -33,8 +38,8 @@ export function parseExternalSiteUrl(
   if (url.username || url.password) return { ok: false, message: "Adres nie może zawierać loginu ani hasła." };
   const host = url.hostname.toLowerCase();
   if (!host.includes(".") || host.endsWith(".")) return { ok: false, message: INVALID };
-  if (isEventroHost(host, rootDomain)) {
-    return { ok: false, message: "Podaj adres własnej strony, nie adres w Eventro." };
+  if (forRedirect && isEventroHost(host, rootDomain)) {
+    return { ok: false, message: "Przekierować można tylko na własną stronę, nie na adres w Eventro." };
   }
   const normalized = url.toString();
   if (normalized.length > EXTERNAL_SITE_MAX) return { ok: false, message: "Adres strony jest za długi." };
@@ -47,7 +52,7 @@ export function parseExternalSiteUrl(
  */
 export function validExternalSiteUrl(raw: string | null | undefined, rootDomain: string): string | null {
   if (!raw) return null;
-  const result = parseExternalSiteUrl(raw, rootDomain);
+  const result = parseExternalSiteUrl(raw, rootDomain, { forRedirect: true });
   return result.ok ? result.url : null;
 }
 

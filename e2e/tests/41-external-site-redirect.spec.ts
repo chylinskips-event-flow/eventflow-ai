@@ -91,12 +91,6 @@ test.describe("panel organizatora", () => {
     await save.click();
     await expect(page.getByRole("alert").filter({ hasText: "https://" })).toBeVisible();
 
-    // Adres wdrożenia Vercel prowadzi z powrotem do Eventro.
-    await field.fill("https://eventro-test.vercel.app/e/cos");
-    await save.click();
-    await expect(page.getByRole("alert").filter({ hasText: "nie adres w Eventro" })).toBeVisible();
-    expect((await siteRow(ev.id))?.external_site_url).toBeNull();
-
     // Sam adres: link „Oficjalna strona”, strona w Eventro zostaje.
     await field.fill(SITE);
     await save.click();
@@ -112,6 +106,14 @@ test.describe("panel organizatora", () => {
     await page.locator("#external_site_redirect").click();
     await expect(page.getByText(`/e/${ev.slug}/register`)).toBeVisible();
     await expect(page.getByText(/Do czasu zatwierdzenia konta przez Eventro/)).toBeVisible();
+
+    // Przekierowanie na adres wdrożenia Vercel wróciłoby do Eventro — odrzucone, nic nie zmienione.
+    await field.fill("https://eventro-test.vercel.app/e/cos");
+    await save.click();
+    await expect(page.getByRole("alert").filter({ hasText: "nie na adres w Eventro" })).toBeVisible();
+    expect(await siteRow(ev.id)).toEqual({ external_site_url: SITE, external_site_redirect: false });
+
+    await field.fill(SITE);
     await save.click();
     await expect.poll(async () => (await siteRow(ev.id))?.external_site_redirect).toBe(true);
   });
@@ -168,6 +170,21 @@ test("zatwierdzony organizator: gość trafia od razu na stronę organizatora, r
   await expect(page).toHaveURL(new RegExp(`/e/${ev.slug}$`));
   await expect(page.getByText(/Cześć, Olga/)).toBeVisible();
   await ctx.close();
+});
+
+test("adres na własnej domenie wydarzenia w Eventro (www) nie przekierowuje — bez pętli", async ({ browser }) => {
+  const other = await createEvent("domena");
+  const domain = `www.${new URL(SITE).hostname}`;
+  const { error } = await admin().from("event_custom_domains").insert({ event_id: other.id, domain });
+  if (error) throw new Error(`[41] domena: ${error.message}`);
+  try {
+    const ctx = await browser.newContext(NO_SESSION);
+    const res = await ctx.request.get(`/e/${ev.slug}`, { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    await ctx.close();
+  } finally {
+    await admin().from("event_custom_domains").delete().eq("domain", domain);
+  }
 });
 
 test("szkic i wydarzenie z samym adresem nie przekierowują", async ({ browser }) => {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
+import { isCustomDomainTarget, isOrganizationRedirectTrusted } from "@/lib/external-site-server";
 import { ExternalSiteInterstitial } from "./external-site-interstitial";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
@@ -22,7 +22,7 @@ import {
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
-import { displaySiteUrl, shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
+import { displaySiteUrl, hostVariants, shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
 import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
@@ -500,7 +500,8 @@ export default async function ParticipantEventPage({
 
   // Przekierowanie na stronę organizatora: gość trafia na nią. Zalogowany uczestnik (wyżej) widzi
   // panel, a organizator w podglądzie stronę w Eventro. Potwierdzenie usunięcia danych
-  // (?deleted=1) zostaje w Eventro. Hamulec: adres na tym samym hoście co żądanie zapętliłby stronę.
+  // (?deleted=1) zostaje w Eventro. Hamulec: adres na tym samym hoście co żądanie (także www/bez www)
+  // albo na własnej domenie wydarzenia w Eventro zapętliłby stronę — wtedy zostaje strona w Eventro.
   // Od razu (307) tylko u organizacji zatwierdzonych przez operatora; pozostałe pokazują stronę
   // pośrednią z adresem docelowym (bez ukrytego przekierowania z domeny Eventro).
   // Adres sprawdzamy ponownie: organizator może zmienić kolumnę z pominięciem formularza
@@ -508,7 +509,13 @@ export default async function ParticipantEventPage({
   const externalUrl = shouldSendToExternalSite(event)
     ? validExternalSiteUrl(event.external_site_url, process.env.ROOT_DOMAIN ?? "eventro.pl")
     : null;
-  if (!previewMode && deleted !== "1" && externalUrl && !sameHost(externalUrl, origin)) {
+  if (
+    !previewMode &&
+    deleted !== "1" &&
+    externalUrl &&
+    !sameHost(externalUrl, origin) &&
+    !(await isCustomDomainTarget(externalUrl))
+  ) {
     if (await isOrganizationRedirectTrusted(event.organization_id)) redirect(externalUrl);
     const freeRegistration = event.registration_open && !(await eventUsesTickets(event.id));
     return (
@@ -1083,9 +1090,14 @@ export default async function ParticipantEventPage({
   );
 }
 
+/** Ten sam host (z portem) albo wariant www/bez www — przekierowanie wróciłoby na tę stronę. */
 function sameHost(url: string, origin: string): boolean {
   try {
-    return new URL(url).host.toLowerCase() === new URL(origin).host.toLowerCase();
+    const target = new URL(url);
+    const current = new URL(origin);
+    if (target.port !== current.port) return false;
+    const variants = hostVariants(current.hostname);
+    return hostVariants(target.hostname).some((h) => variants.includes(h));
   } catch {
     return false;
   }
