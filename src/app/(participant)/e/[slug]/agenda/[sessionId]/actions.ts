@@ -36,6 +36,13 @@ async function participantContext(slug: string, sessionId: string) {
   return { attendee, event, session } as const;
 }
 
+const QUESTION_LIMIT_MESSAGE = `Możesz zadać najwyżej ${MAX_QUESTIONS_PER_ATTENDEE} pytań do jednej sesji.`;
+
+/** Błąd wyzwalacza enforce_question_limit (limit pytań przekroczony przy równoczesnych wysłaniach). */
+function isQuestionLimitError(error: { code?: string; message?: string }): boolean {
+  return error.code === "P0001" && (error.message ?? "").includes("question_limit_reached");
+}
+
 function revalidateSession(slug: string, sessionId: string) {
   revalidatePath(`/e/${slug}/agenda/${sessionId}`);
 }
@@ -71,9 +78,9 @@ export async function askQuestion(
     .select("id", { count: "exact", head: true })
     .eq("session_id", sessionId)
     .eq("attendee_id", ctx.attendee.id);
-  if ((count ?? 0) >= MAX_QUESTIONS_PER_ATTENDEE) {
-    return { status: "error", message: `Możesz zadać najwyżej ${MAX_QUESTIONS_PER_ATTENDEE} pytań do jednej sesji.` };
-  }
+  // Szybka odpowiedź bez zapisu; limit przy równoczesnych wysłaniach pilnuje wyzwalacz w bazie
+  // (enforce_question_limit, ten sam limit).
+  if ((count ?? 0) >= MAX_QUESTIONS_PER_ATTENDEE) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
 
   const { error } = await admin.from("questions").insert({
     session_id: sessionId,
@@ -82,7 +89,11 @@ export async function askQuestion(
     is_anonymous: formData.get("anonymous") === "on",
     target_speaker_id: targetSpeakerId,
   });
-  if (error) return { status: "error", message: "Nie udało się wysłać pytania. Spróbuj ponownie." };
+  if (error) {
+    if (isQuestionLimitError(error)) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
+    console.error("[qa] question insert failed:", error.code ?? "");
+    return { status: "error", message: "Nie udało się wysłać pytania. Spróbuj ponownie." };
+  }
 
   revalidateSession(slug, sessionId);
   return { status: "success", message: "Pytanie wysłane." };
