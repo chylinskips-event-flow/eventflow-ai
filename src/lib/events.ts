@@ -43,6 +43,8 @@ export type Event = {
   series_id?: string | null;
   /** Własna strona wydarzenia organizatora (poza Eventro) albo null. */
   external_site_url?: string | null;
+  /** Goście trafiają na external_site_url zamiast strony w Eventro (external-site.ts); brak kolumny przed migracją = undefined. */
+  external_site_redirect?: boolean | null;
   /** Odpowiedzi z kreatora przygotowań (event-setup.ts); {} = brak. */
   setup_profile?: Record<string, unknown> | null;
   created_at: string;

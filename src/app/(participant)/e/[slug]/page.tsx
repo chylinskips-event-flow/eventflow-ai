@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { isCustomDomainTarget, isOrganizationRedirectTrusted } from "@/lib/external-site-server";
+import { ExternalSiteInterstitial } from "./external-site-interstitial";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
 import type { LucideIcon } from "lucide-react";
@@ -20,7 +22,7 @@ import {
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
-import { displaySiteUrl } from "@/lib/external-site";
+import { displaySiteUrl, hostVariants, shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
 import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
@@ -82,6 +84,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!event) return {};
   // Szkic: bez nazwy, opisu i obrazka wydarzenia, z noindex.
   if (isDraftEvent(event)) return NEUTRAL_EVENT_METADATA;
+  // Przekierowanie na stronę organizatora: goście trafiają tam, a tej strony wyszukiwarki nie indeksują.
+  if (shouldSendToExternalSite(event)) return { title: event.name, robots: { index: false, follow: false } };
 
   // event_content_sections has no RLS policy yet (blocked for anon) — use admin client.
   // Opis i własna domena równolegle (wcześniej jedno po drugim).
@@ -491,6 +495,35 @@ export default async function ParticipantEventPage({
           {navGrid}
         </div>
       </main>
+    );
+  }
+
+  // Przekierowanie na stronę organizatora: gość trafia na nią. Zalogowany uczestnik (wyżej) widzi
+  // panel, a organizator w podglądzie stronę w Eventro. Potwierdzenie usunięcia danych
+  // (?deleted=1) zostaje w Eventro. Hamulec: adres na tym samym hoście co żądanie (także www/bez www)
+  // albo na własnej domenie wydarzenia w Eventro zapętliłby stronę — wtedy zostaje strona w Eventro.
+  // Od razu (307) tylko u organizacji zatwierdzonych przez operatora; pozostałe pokazują stronę
+  // pośrednią z adresem docelowym (bez ukrytego przekierowania z domeny Eventro).
+  // Adres sprawdzamy ponownie: organizator może zmienić kolumnę z pominięciem formularza
+  // (RLS pozwala na UPDATE własnych wydarzeń), a błędny adres ignorujemy.
+  const externalUrl = shouldSendToExternalSite(event)
+    ? validExternalSiteUrl(event.external_site_url, process.env.ROOT_DOMAIN ?? "eventro.pl")
+    : null;
+  if (
+    !previewMode &&
+    deleted !== "1" &&
+    externalUrl &&
+    !sameHost(externalUrl, origin) &&
+    !(await isCustomDomainTarget(externalUrl))
+  ) {
+    if (await isOrganizationRedirectTrusted(event.organization_id)) redirect(externalUrl);
+    const freeRegistration = event.registration_open && !(await eventUsesTickets(event.id));
+    return (
+      <ExternalSiteInterstitial
+        event={event}
+        url={externalUrl}
+        registerHref={freeRegistration ? buildEventInternalPath(slug, "/register", origin) : null}
+      />
     );
   }
 
@@ -1055,4 +1088,17 @@ export default async function ParticipantEventPage({
       )}
     </main>
   );
+}
+
+/** Ten sam host (z portem) albo wariant www/bez www — przekierowanie wróciłoby na tę stronę. */
+function sameHost(url: string, origin: string): boolean {
+  try {
+    const target = new URL(url);
+    const current = new URL(origin);
+    if (target.port !== current.port) return false;
+    const variants = hostVariants(current.hostname);
+    return hostVariants(target.hostname).some((h) => variants.includes(h));
+  } catch {
+    return false;
+  }
 }

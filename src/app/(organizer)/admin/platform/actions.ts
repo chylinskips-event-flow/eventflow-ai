@@ -368,3 +368,35 @@ export async function setInquiryStatus(
     revalidatePath("/admin/platform/inquiries");
   }, "Status zapisany.");
 }
+
+/**
+ * Zaufany organizator: jego wydarzenia ze stroną u organizatora przekierowują gości od razu.
+ * Bez zaufania goście widzą stronę pośrednią z adresem docelowym.
+ */
+export async function trustOrganizationRedirect(organizationId: string): Promise<PlatformActionState> {
+  const actor = await requireSuperAdmin();
+  if (!UUID.test(organizationId)) return { status: "error", message: "Nieprawidłowa organizacja." };
+
+  const admin = createAdminClient();
+  return withAudit(async () => {
+    const { error } = await admin
+      .from("organization_redirect_trust")
+      .upsert({ organization_id: organizationId, trusted_by: actor.userId }, { onConflict: "organization_id" });
+    if (error) throw new Error(error.message);
+    await auditLog(actor, "trust_external_redirect", { type: "organization", id: organizationId });
+    revalidateOrg(organizationId);
+  }, "Organizator zatwierdzony: goście trafiają od razu na jego stronę.");
+}
+
+export async function untrustOrganizationRedirect(organizationId: string): Promise<PlatformActionState> {
+  const actor = await requireSuperAdmin();
+  if (!UUID.test(organizationId)) return { status: "error", message: "Nieprawidłowa organizacja." };
+
+  const admin = createAdminClient();
+  return withAudit(async () => {
+    const { error } = await admin.from("organization_redirect_trust").delete().eq("organization_id", organizationId);
+    if (error) throw new Error(error.message);
+    await auditLog(actor, "untrust_external_redirect", { type: "organization", id: organizationId });
+    revalidateOrg(organizationId);
+  }, "Zatwierdzenie cofnięte: goście zobaczą stronę pośrednią.");
+}

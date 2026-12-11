@@ -6,6 +6,7 @@ import { hidesPlatformBranding } from "@/lib/platform-branding";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getEventBySlugForRegistration } from "@/lib/events";
 import { getEventThemeStyle } from "@/lib/event-theme";
+import { shouldSendToExternalSite } from "@/lib/external-site";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getOrigin } from "@/lib/request-origin";
@@ -18,11 +19,16 @@ import { PendingContent } from "@/components/navigation-progress";
 import { ParticipantPageSkeleton } from "@/components/page-skeletons";
 
 // White-label: tytuły stron wydarzenia bez dopisku „· Eventro” (szablon z app/layout.tsx).
+// Przekierowanie na stronę organizatora: podstrony w Eventro (rejestracja, kasa…) bez indeksowania.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const event = await getEventBySlugForRegistration(slug);
-  if (!event || !(await hidesPlatformBranding(event.organization_id))) return {};
-  return { title: { template: "%s", default: event.name } };
+  if (!event) return {};
+  const metadata: Metadata = shouldSendToExternalSite(event) ? { robots: { index: false, follow: false } } : {};
+  if (await hidesPlatformBranding(event.organization_id)) {
+    metadata.title = { template: "%s", default: event.name };
+  }
+  return metadata;
 }
 
 export default async function ParticipantEventLayout({

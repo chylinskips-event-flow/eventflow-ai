@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseExternalSiteUrl } from "@/lib/external-site";
+import { customDomainCollision } from "@/lib/external-site-server";
 import { parseSetupProfile } from "@/lib/setup-profile";
 
 export type SetupResult = { ok: true } | { ok: false; message: string };
@@ -21,10 +22,17 @@ export async function saveSetupProfile(eventId: string, rawProfile: unknown, raw
 
   let externalSiteUrl: string | null = null;
   if (profile.site === "own") {
-    const parsed = parseExternalSiteUrl(rawSiteUrl);
+    const parsed = parseExternalSiteUrl(rawSiteUrl, process.env.ROOT_DOMAIN ?? "eventro.pl", {
+      forRedirect: Boolean(event.external_site_redirect),
+    });
     if (!parsed.ok) return { ok: false, message: parsed.message };
     if (!parsed.url) return { ok: false, message: "Podaj adres swojej strony wydarzenia." };
     externalSiteUrl = parsed.url;
+    // Przy włączonym przekierowaniu adres nie może prowadzić z powrotem do Eventro (własna domena).
+    if (event.external_site_redirect) {
+      const collision = await customDomainCollision(externalSiteUrl);
+      if (collision) return { ok: false, message: collision };
+    }
   }
 
   const update: Record<string, unknown> = {
@@ -32,6 +40,8 @@ export async function saveSetupProfile(eventId: string, rawProfile: unknown, raw
     external_site_url: externalSiteUrl,
     updated_at: new Date().toISOString(),
   };
+  // Strona w Eventro jako główna: bez adresu nie ma dokąd przekierować.
+  if (!externalSiteUrl && event.external_site_redirect) update.external_site_redirect = false;
   if (profile.entry === "free") update.requires_approval = false;
   if (profile.entry === "approval") update.requires_approval = true;
 

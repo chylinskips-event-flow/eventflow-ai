@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { CalendarDays, Check, CreditCard, Mail, Package, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
+import { CalendarDays, Check, CreditCard, ExternalLink, Mail, Package, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
 import { planTheme } from "@/components/pricing/plan-theme";
 import { formatPct } from "@/components/pricing/plan-card";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -13,7 +13,7 @@ import { currentAccess, type PlatformSelection } from "@/lib/platform-selection"
 import { cn } from "@/lib/utils";
 import { pluralizePl } from "@/lib/format";
 import { auditLog, requireSuperAdmin } from "@/lib/platform-admin";
-import { getOrganization, getPlans, listEvents } from "@/lib/platform-data";
+import { getOrganization, getPlans, getRedirectTrust, listEvents, listExternalSiteEvents } from "@/lib/platform-data";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +26,9 @@ import {
   setPlanSelection,
   setPlanOverride,
   suspendOrganization,
+  trustOrganizationRedirect,
   unsuspendOrganization,
+  untrustOrganizationRedirect,
 } from "../../actions";
 import { PlatformEventTable } from "../../event-table";
 import { PlanBadge, formatDate, formatDateTime } from "../../plan-badge";
@@ -53,10 +55,12 @@ export default async function PlatformOrganizationPage({
   const { orgId } = await params;
   if (!UUID.test(orgId)) notFound();
 
-  const [org, plans, events] = await Promise.all([
+  const [org, plans, events, redirectTrust, externalEvents] = await Promise.all([
     getOrganization(orgId),
     getPlans(),
     listEvents(orgId),
+    getRedirectTrust(orgId),
+    listExternalSiteEvents(orgId),
   ]);
   if (!org) notFound();
   await auditLog(actor, "view_organization", { type: "organization", id: org.id });
@@ -250,6 +254,45 @@ export default async function PlatformOrganizationPage({
               <Input name="reason" placeholder="Powód zawieszenia" required maxLength={500} />
             </PlatformActionForm>
           )}
+      </PlatformCard>
+
+      <PlatformCard
+        icon={ExternalLink}
+        title="Przekierowanie na stronę organizatora"
+        description="Zatwierdzony organizator: goście jego wydarzeń trafiają od razu na jego stronę. Bez zatwierdzenia widzą stronę pośrednią z adresem docelowym i przyciskiem „Przejdź”."
+      >
+        <div className="flex flex-col gap-3 text-sm">
+          {externalEvents.length === 0 ? (
+            <p className="text-muted-foreground">Żadne wydarzenie nie kieruje gości na stronę organizatora.</p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {externalEvents.map((e) => (
+                <li key={e.id} className="flex flex-col gap-0.5">
+                  <span className="font-medium">{e.name}</span>
+                  <span className="break-all text-xs text-muted-foreground">
+                    /e/{e.slug} → <span className="font-mono">{e.external_site_url}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {redirectTrust ? (
+            <>
+              <p>Zatwierdzony {formatDate(redirectTrust.created_at)}.</p>
+              <PlatformActionForm
+                action={untrustOrganizationRedirect.bind(null, org.id)}
+                submitLabel="Cofnij zatwierdzenie"
+                variant="outline"
+              />
+            </>
+          ) : (
+            <PlatformActionForm
+              action={trustOrganizationRedirect.bind(null, org.id)}
+              submitLabel="Zatwierdź bezpośrednie przekierowanie"
+              confirm={`Zatwierdzić „${org.name}”? Goście jego wydarzeń będą od razu przekierowywani na adresy podane przez organizatora.`}
+            />
+          )}
+        </div>
       </PlatformCard>
 
       <section className="flex flex-col gap-3">
