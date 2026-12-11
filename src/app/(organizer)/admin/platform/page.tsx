@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Ban, Building2, ChevronRight, CreditCard, Package, SlidersHorizontal } from "lucide-react";
 import { auditLog, requireSuperAdmin } from "@/lib/platform-admin";
 import { isBillingEnabled } from "@/lib/entitlements";
-import { listOrganizations } from "@/lib/platform-data";
+import { listExternalSiteEvents, listOrganizations } from "@/lib/platform-data";
 import { selectionCounts } from "@/lib/platform-selection";
 import { pluralizePl } from "@/lib/format";
 import { StatTile } from "@/components/admin-section";
@@ -12,7 +12,9 @@ import { InitialsTile, PlatformHeading } from "./platform-heading";
 
 export default async function PlatformOrganizationsPage() {
   const actor = await requireSuperAdmin();
-  const organizations = await listOrganizations();
+  const [organizations, externalEvents] = await Promise.all([listOrganizations(), listExternalSiteEvents()]);
+  // Najpierw niezatwierdzone — to te warto przejrzeć.
+  const externalSorted = [...externalEvents].sort((a, b) => Number(a.trusted) - Number(b.trusted));
   await auditLog(actor, "view_organizations", { type: "platform" }, { count: organizations.length });
 
   const paid = organizations.filter((o) => o.effective.planKey && o.effective.planKey !== "free").length;
@@ -141,6 +143,35 @@ export default async function PlatformOrganizationsPage() {
             </table>
           </div>
         </>
+      )}
+
+      {externalSorted.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-semibold">
+            Strony wydarzeń u organizatorów{" "}
+            <span className="font-normal text-muted-foreground">({externalSorted.length})</span>
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Dokąd prowadzą adresy wydarzeń w Eventro. Niezatwierdzeni organizatorzy pokazują gościom
+            stronę pośrednią; zatwierdzenie jest na stronie organizacji.
+          </p>
+          <ul className="flex flex-col divide-y rounded-2xl border bg-card">
+            {externalSorted.map((e) => (
+              <li key={e.id} className="flex flex-col gap-0.5 px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href={`/admin/platform/organizations/${e.organization_id}`} className="font-medium hover:underline">
+                    {e.organization_name ?? "—"}
+                  </Link>
+                  <span className="text-muted-foreground">· {e.name}</span>
+                  <Badge variant={e.trusted ? "secondary" : "outline"}>{e.trusted ? "zatwierdzony" : "strona pośrednia"}</Badge>
+                </div>
+                <span className="break-all text-xs text-muted-foreground">
+                  /e/{e.slug} → <span className="font-mono">{e.external_site_url}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

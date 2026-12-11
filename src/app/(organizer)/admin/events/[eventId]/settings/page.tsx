@@ -13,7 +13,11 @@ import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
 import { SubdomainStatus } from "../subdomain-status";
-import { featureGate } from "@/lib/entitlements";
+import { featureGate, hasFeature } from "@/lib/entitlements";
+import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
+import { eventUsesTickets } from "@/lib/tickets";
+import { ticketLinkNote, type TicketLinkInput } from "@/lib/external-site";
+import { formatDate } from "@/lib/format";
 import { checkCustomDomain, getEventCustomDomain } from "@/lib/custom-domain";
 import { CustomDomainPanel } from "./custom-domain-panel";
 import { PageStylePanel } from "./page-style-panel";
@@ -36,12 +40,30 @@ export default async function EventSettingsPage({
   }
 
   const isPublished = event.status === "published" || event.status === "live";
-  const [subdomainsGate, badgesGate, domainGate, domainRow] = await Promise.all([
-    featureGate(event.organization_id, "subdomains"),
-    featureGate(event.organization_id, "badges"),
-    featureGate(event.organization_id, "custom_domain"),
-    getEventCustomDomain(eventId),
-  ]);
+  const [subdomainsGate, badgesGate, domainGate, domainRow, usesTickets, ticketTypesRpc, paidTicketsAllowed, redirectTrusted] =
+    await Promise.all([
+      featureGate(event.organization_id, "subdomains"),
+      featureGate(event.organization_id, "badges"),
+      featureGate(event.organization_id, "custom_domain"),
+      getEventCustomDomain(eventId),
+      eventUsesTickets(eventId),
+      // Wszystkie włączone bilety (także przed i po oknie sprzedaży) — do linków na stronę organizatora.
+      createAdminClient().rpc("get_ticket_types_with_availability", { p_event_id: eventId }),
+      hasFeature(event.organization_id, "tickets_paid"),
+      isOrganizationRedirectTrusted(event.organization_id),
+    ]);
+  const enabledTicketTypes = ((ticketTypesRpc.data ?? []) as (TicketLinkInput & { enabled: boolean })[]).filter(
+    (tt) => tt.enabled,
+  );
+  const now = new Date();
+  const ticketNoteText = (tt: TicketLinkInput): string | undefined => {
+    const note = ticketLinkNote(tt, paidTicketsAllowed, now);
+    if (!note) return undefined;
+    if (note.kind === "paid_locked") return "Płatne bilety wymagają wyższego planu — link pokaże „Bilet niedostępny”.";
+    if (note.kind === "before") return `Sprzedaż od ${formatDate(note.from, event.timezone)} — wcześniej link pokaże „Bilet niedostępny”.`;
+    if (note.kind === "ended") return "Sprzedaż zakończona — link pokaże „Bilet niedostępny”.";
+    return "Wyprzedany.";
+  };
   const domainView = domainRow && domainGate.ok ? await checkCustomDomain(domainRow) : null;
   const rootDomain = process.env.ROOT_DOMAIN ?? "eventro.pl";
   let subdomainInitialState: "active" | "activating" | "error" | "unknown" = "unknown";
@@ -106,7 +128,21 @@ export default async function EventSettingsPage({
       brandingExtra={<PageStylePanel eventId={eventId} eventName={event.name} initial={event.page_style} />}
       embedPanel={
         <div className="flex flex-col gap-6">
-        <OwnSiteCard eventId={eventId} initialUrl={event.external_site_url ?? null} />
+        <OwnSiteCard
+          eventId={eventId}
+          initialUrl={event.external_site_url ?? null}
+          initialRedirect={Boolean(event.external_site_redirect)}
+          trusted={redirectTrusted}
+          registrationLinks={
+            usesTickets
+              ? enabledTicketTypes.map((tt) => ({
+                  label: `Bilet: ${tt.name}`,
+                  url: `${buildEventApexUrl(event.slug, origin)}/checkout?ticket=${tt.id}`,
+                  note: ticketNoteText(tt),
+                }))
+              : [{ label: "Formularz rejestracji", url: `${buildEventApexUrl(event.slug, origin)}/register` }]
+          }
+        />
         <EmbedPanel
           slug={event.slug}
           appOrigin={process.env.NEXT_PUBLIC_ROOT_DOMAIN ? `https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN}` : origin}

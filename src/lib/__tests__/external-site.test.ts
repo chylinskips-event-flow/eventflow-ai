@@ -1,20 +1,122 @@
 import { describe, expect, it } from "vitest";
-import { displaySiteUrl, parseExternalSiteUrl } from "@/lib/external-site";
+import {
+  displaySiteUrl,
+  hostVariants,
+  isEventroHost,
+  parseExternalSiteUrl,
+  shouldSendToExternalSite,
+  ticketLinkNote,
+  validExternalSiteUrl,
+} from "@/lib/external-site";
 import { computeChecklist, type ChecklistData } from "@/lib/event-checklist";
 
+const ROOT = "eventro.pl";
+
 describe("adres własnej strony", () => {
-  it("dopisuje https, akceptuje http(s), odrzuca śmieci", () => {
-    expect(parseExternalSiteUrl("fundacja.pl/forum")).toEqual({ ok: true, url: "https://fundacja.pl/forum" });
-    expect(parseExternalSiteUrl("http://fundacja.pl")).toEqual({ ok: true, url: "http://fundacja.pl/" });
-    expect(parseExternalSiteUrl("  ")).toEqual({ ok: true, url: null });
-    expect(parseExternalSiteUrl("javascript:alert(1)").ok).toBe(false);
-    expect(parseExternalSiteUrl("nie adres").ok).toBe(false);
-    expect(parseExternalSiteUrl("localhost").ok).toBe(false);
-    expect(parseExternalSiteUrl(`https://a.pl/${"x".repeat(600)}`).ok).toBe(false);
+  it("pusty adres = brak własnej strony", () => {
+    expect(parseExternalSiteUrl("", ROOT)).toEqual({ ok: true, url: null });
+    expect(parseExternalSiteUrl("  ", ROOT)).toEqual({ ok: true, url: null });
+    expect(parseExternalSiteUrl(null, ROOT)).toEqual({ ok: true, url: null });
+  });
+
+  it("poprawny adres https (także bez protokołu)", () => {
+    expect(parseExternalSiteUrl("fundacja.pl/forum", ROOT)).toEqual({ ok: true, url: "https://fundacja.pl/forum" });
+    expect(parseExternalSiteUrl("https://konferencja.pl/2027?ref=x", ROOT)).toEqual({
+      ok: true,
+      url: "https://konferencja.pl/2027?ref=x",
+    });
+  });
+
+  it("http odrzucone z jasnym komunikatem (baza przyjmuje tylko https)", () => {
+    expect(parseExternalSiteUrl("http://fundacja.pl", ROOT)).toEqual({
+      ok: false,
+      message: "Adres musi zaczynać się od https://.",
+    });
+  });
+
+  it("odrzuca inne protokoły, login w adresie, adresy bez domeny i śmieci", () => {
+    expect(parseExternalSiteUrl("javascript:alert(1)", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://jan:haslo@konferencja.pl", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://localhost:3000", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("localhost", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("nie adres", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl(`https://a.pl/${"x".repeat(600)}`, ROOT).ok).toBe(false);
+  });
+
+  it("odrzuca adres w domenie Eventro (pętla przekierowań)", () => {
+    expect(parseExternalSiteUrl("https://eventro.pl/e/targi", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://targi.eventro.pl", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://EVENTRO.PL", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://eventro.pl./e/x", ROOT).ok).toBe(false);
+    expect(parseExternalSiteUrl("https://x.vercel.app/e/x", ROOT).ok).toBe(false);
   });
 
   it("krótka postać do wyświetlenia", () => {
     expect(displaySiteUrl("https://fundacja.pl/forum/")).toBe("fundacja.pl/forum");
+  });
+});
+
+describe("kiedy gość trafia na stronę organizatora", () => {
+  const url = "https://konferencja.pl/";
+  it("tylko z włączonym przekierowaniem i adresem, poza szkicem", () => {
+    const on = { external_site_url: url, external_site_redirect: true };
+    expect(shouldSendToExternalSite({ status: "published", ...on })).toBe(true);
+    expect(shouldSendToExternalSite({ status: "live", ...on })).toBe(true);
+    expect(shouldSendToExternalSite({ status: "completed", ...on })).toBe(true);
+    expect(shouldSendToExternalSite({ status: "draft", ...on })).toBe(false);
+    expect(shouldSendToExternalSite({ status: "published", external_site_url: null, external_site_redirect: true })).toBe(false);
+  });
+
+  it("sam adres (link „Oficjalna strona”) nie przekierowuje", () => {
+    expect(shouldSendToExternalSite({ status: "published", external_site_url: url })).toBe(false);
+    expect(shouldSendToExternalSite({ status: "published", external_site_url: url, external_site_redirect: false })).toBe(false);
+    expect(shouldSendToExternalSite({ status: "published" })).toBe(false);
+  });
+});
+
+describe("hosty prowadzące z powrotem do Eventro", () => {
+  it("domena główna, subdomeny, kropka na końcu i wdrożenia Vercel", () => {
+    expect(isEventroHost("eventro.pl", ROOT)).toBe(true);
+    expect(isEventroHost("targi.eventro.pl", ROOT)).toBe(true);
+    expect(isEventroHost("eventro.pl.", ROOT)).toBe(true);
+    expect(isEventroHost("eventro-git-x-my-event-flow.vercel.app", ROOT)).toBe(true);
+    expect(isEventroHost("konferencja.pl", ROOT)).toBe(false);
+  });
+
+  it("warianty z www i bez do porównania z własnymi domenami", () => {
+    expect(hostVariants("www.Konferencja.pl")).toEqual(["konferencja.pl", "www.konferencja.pl"]);
+    expect(hostVariants("konferencja.pl")).toEqual(["konferencja.pl", "www.konferencja.pl"]);
+  });
+});
+
+describe("uwaga przy linku do biletu", () => {
+  const now = new Date("2026-12-08T12:00:00Z");
+  const base = { id: "t1", name: "Standard", price: 0, sales_start: null, sales_end: null, quantity_total: null };
+  it("bilet w sprzedaży nie ma uwagi", () => {
+    expect(ticketLinkNote(base, false, now)).toBeNull();
+  });
+  it("płatny bez planu, przedsprzedaż, koniec sprzedaży, wyprzedany", () => {
+    expect(ticketLinkNote({ ...base, price: 100 }, false, now)).toEqual({ kind: "paid_locked" });
+    expect(ticketLinkNote({ ...base, price: 100 }, true, now)).toBeNull();
+    expect(ticketLinkNote({ ...base, sales_start: "2027-01-01T00:00:00Z" }, true, now)).toEqual({
+      kind: "before",
+      from: "2027-01-01T00:00:00Z",
+    });
+    expect(ticketLinkNote({ ...base, sales_end: "2026-12-01T00:00:00Z" }, true, now)).toEqual({ kind: "ended" });
+    expect(ticketLinkNote({ ...base, quantity_total: 10, paid_quantity: 8, active_pending_quantity: 2 }, true, now)).toEqual({
+      kind: "sold_out",
+    });
+  });
+});
+
+describe("adres z bazy przy wyświetlaniu strony", () => {
+  it("błędny lub prowadzący do Eventro adres jest ignorowany", () => {
+    expect(validExternalSiteUrl("https://konferencja.pl/", ROOT)).toBe("https://konferencja.pl/");
+    expect(validExternalSiteUrl("https://", ROOT)).toBeNull();
+    expect(validExternalSiteUrl("https://a b", ROOT)).toBeNull();
+    expect(validExternalSiteUrl("http://konferencja.pl/", ROOT)).toBeNull();
+    expect(validExternalSiteUrl("https://targi.eventro.pl", ROOT)).toBeNull();
+    expect(validExternalSiteUrl(null, ROOT)).toBeNull();
   });
 });
 
