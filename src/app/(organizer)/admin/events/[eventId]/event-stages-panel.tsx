@@ -4,7 +4,15 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronDown, ExternalLink, Eye, EyeOff, Globe, Lock, UserRound } from "lucide-react";
-import { currentStageKey, type EventStage, type StageKey, type StageState } from "@/lib/event-stages";
+import {
+  currentStageKey,
+  type EventStage,
+  type PremiereKind,
+  type StageKey,
+  type StageState,
+} from "@/lib/event-stages";
+import type { StageNoticeSummary } from "@/lib/stage-notice-core";
+import { NoticeOptIn, NoticeProgressView, NoticeStatus, useStageNoticeRun } from "./stage-notice-sender";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { setStageVisibility } from "./stage-actions";
@@ -23,7 +31,16 @@ const STATE_TONE: Record<StageState, { dot: string; text: string }> = {
  * bieżący etap (pierwszy niezamknięty). W rozwiniętym etapie: kroki, efekt dla uczestnika i strony,
  * a w etapach z premierą („Program”, „Partnerzy i atrakcje”) — pokazanie treści uczestnikom.
  */
-export function EventStagesPanel({ eventId, stages }: { eventId: string; stages: EventStage[] }) {
+export function EventStagesPanel({
+  eventId,
+  stages,
+  notices = {},
+}: {
+  eventId: string;
+  stages: EventStage[];
+  /** Mail do uczestników przy premierze; brak wpisu = szkic albo migracja nieuruchomiona (bez maila). */
+  notices?: Partial<Record<PremiereKind, StageNoticeSummary>>;
+}) {
   const current = currentStageKey(stages);
   const [open, setOpen] = useState<ReadonlySet<StageKey>>(() => new Set(current ? [current] : []));
   const allOpen = stages.every((s) => open.has(s.key));
@@ -185,7 +202,9 @@ export function EventStagesPanel({ eventId, stages }: { eventId: string; stages:
                       )}
                     </div>
 
-                    {stage.premiere && <PremiereControl eventId={eventId} stage={stage} />}
+                    {stage.premiere && (
+                      <PremiereControl eventId={eventId} stage={stage} notice={notices[stage.premiere.kind]} />
+                    )}
                   </div>
                 )}
               </section>
@@ -197,12 +216,25 @@ export function EventStagesPanel({ eventId, stages }: { eventId: string; stages:
   );
 }
 
-function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStage }) {
+function PremiereControl({
+  eventId,
+  stage,
+  notice,
+}: {
+  eventId: string;
+  stage: EventStage;
+  notice?: StageNoticeSummary;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const premiere = stage.premiere!;
+  const sender = useStageNoticeRun(eventId, premiere.kind);
+  // Mail przy premierze, gdy jest do kogo pisać (każdy dostaje go raz, także przy ponownej premierze).
+  const canNotify = !!notice && notice.pendingNow > 0;
+  const [notify, setNotify] = useState(true);
+  const [note, setNote] = useState("");
   const what = premiere.kind === "program" ? "agendę i prelegentów" : "partnerów";
   const incomplete = premiere.hidden && stage.state !== "ready";
 
@@ -215,6 +247,14 @@ function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStag
         return;
       }
       setConfirm(false);
+      if (visible && canNotify && notify) await sender.run(note.trim() || null);
+      router.refresh();
+    });
+  }
+
+  function sendNotice() {
+    startTransition(async () => {
+      await sender.run(null);
       router.refresh();
     });
   }
@@ -229,6 +269,16 @@ function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStag
               : `Uczestnicy i goście na stronie zobaczą ${what}.`}
           </span>
           {/* Fokus na potwierdzeniu: przycisk otwierający znika po kliknięciu. */}
+          {canNotify && (
+            <NoticeOptIn
+              kind={premiere.kind}
+              audience={notice.pendingNow}
+              checked={notify}
+              onCheckedChange={setNotify}
+              note={note}
+              onNoteChange={setNote}
+            />
+          )}
           <Button type="button" size="sm" className="min-h-11" disabled={pending} autoFocus onClick={() => apply(true)}>
             <Eye aria-hidden="true" /> Pokaż teraz
           </Button>
@@ -236,6 +286,9 @@ function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStag
             Anuluj
           </Button>
         </div>
+      ) : premiere.hidden && sender.progress && !sender.progress.done ? (
+        // Etap już pokazany, wysyłka trwa; widok odświeży się po jej końcu.
+        <NoticeProgressView progress={sender.progress} total={notice?.pendingNow ?? 0} />
       ) : premiere.hidden ? (
         <Button
           type="button"
@@ -247,16 +300,28 @@ function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStag
           <Eye aria-hidden="true" /> Zamknij etap i pokaż uczestnikom
         </Button>
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="min-h-11 w-fit"
-          disabled={pending}
-          onClick={() => apply(false)}
-        >
-          <EyeOff aria-hidden="true" /> Ukryj do premiery
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {notice && (
+            <NoticeStatus
+              kind={premiere.kind}
+              notice={notice}
+              progress={sender.progress}
+              error={sender.error}
+              busy={sender.running || pending}
+              onSend={sendNotice}
+            />
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-h-11 w-fit"
+            disabled={pending || sender.running}
+            onClick={() => apply(false)}
+          >
+            <EyeOff aria-hidden="true" /> Ukryj do premiery
+          </Button>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
