@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 import { checklistHiddenKey, checklistStartsExpanded, type Checklist } from "@/lib/event-checklist";
 import { describeSetupProfile, type SetupProfile } from "@/lib/setup-profile";
-import { currentStageKey, type EventStage } from "@/lib/event-stages";
+import { currentStageKey, type EventStage, type PremiereKind } from "@/lib/event-stages";
+import type { StageNoticeSummary } from "@/lib/stage-notice-core";
 import { EventStagesPanel } from "./event-stages-panel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -45,12 +46,15 @@ export function EventChecklist({
   eventId,
   checklist,
   stages,
+  notices = {},
   setup,
 }: {
   eventId: string;
   checklist: Checklist;
   /** Kroki planu pogrupowane w etapy realizacji (event-stages.ts). */
   stages: EventStage[];
+  /** Mail do uczestników przy premierze etapu (stage-notice.ts). */
+  notices?: Partial<Record<PremiereKind, StageNoticeSummary>>;
   setup: {
     /** Zapisane odpowiedzi albo null (lista ogólna). */
     profile: SetupProfile | null;
@@ -182,7 +186,7 @@ export function EventChecklist({
               </Button>
             </div>
           )}
-          <EventStagesPanel eventId={eventId} stages={stages} />
+          <EventStagesPanel eventId={eventId} stages={stages} notices={notices} />
           <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3 text-sm">
             {confirmHide ? (
               <>

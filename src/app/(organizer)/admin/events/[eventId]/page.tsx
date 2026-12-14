@@ -27,6 +27,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { computeChecklist } from "@/lib/event-checklist";
 import { computeEventStages } from "@/lib/event-stages";
+import { getStageNoticeSummaries } from "@/lib/stage-notice";
 import { getPlanExtras } from "@/lib/event-plan-data";
 import { suggestSetupProfile } from "@/lib/setup-profile";
 import { buildEventApexUrl } from "@/lib/event-url";
@@ -136,6 +137,14 @@ export default async function EventDashboardPage({
     partners_hidden: event.partners_hidden,
     partners_released_at: event.partners_released_at,
   });
+  // Mail do uczestników przy premierze: liczby do potwierdzenia i postęp wysyłki (tylko po publikacji).
+  const notices =
+    event.status === "draft"
+      ? {}
+      : await getStageNoticeSummaries(
+          event,
+          stages.flatMap((s) => (s.premiere ? [s.premiere.kind] : [])),
+        ).catch(() => ({}));
   const suggestedProfile = suggestSetupProfile({
     externalSiteUrl: event.external_site_url ?? null,
     requiresApproval: event.requires_approval,
@@ -291,6 +300,7 @@ export default async function EventDashboardPage({
         eventId={eventId}
         checklist={checklist}
         stages={stages}
+        notices={notices}
         setup={{
           profile: extras.profile,
           suggested: suggestedProfile,
