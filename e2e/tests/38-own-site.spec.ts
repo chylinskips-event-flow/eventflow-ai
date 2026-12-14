@@ -62,7 +62,11 @@ test("przełącznik własnej strony: zapis, linki, lista przygotowań, wyłącze
   await page.evaluate((id) => window.localStorage.removeItem(`eventro:checklist-hidden:${id}`), ev!.id);
   await page.reload();
   const programRow = page.locator("li").filter({ hasText: "Program" }).first();
-  if (!(await programRow.isVisible())) await page.getByRole("button", { name: /Przygotuj wydarzenie|Rozwiń|Pokaż/ }).first().click();
+  if (!(await programRow.isVisible())) {
+    const expand = page.getByRole("button", { name: "Rozwiń checklistę" });
+    if (await expand.isVisible()) await expand.click();
+    await page.getByRole("button", { name: "Rozwiń wszystkie etapy" }).click();
+  }
   await expect(page.locator("li").filter({ hasText: "Program" }).first()).toContainText("(opcjonalnie)");
   await expect(page.getByRole("link", { name: "Twoja strona" })).toHaveAttribute("href", `https://konferencja-${RUN}.example.com/2027`);
 

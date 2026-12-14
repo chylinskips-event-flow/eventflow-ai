@@ -3,116 +3,196 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Eye, EyeOff, ExternalLink, Globe, UserRound } from "lucide-react";
-import { currentStageKey, type EventStage, type StageState } from "@/lib/event-stages";
+import { ArrowRight, Check, ChevronDown, ExternalLink, Eye, EyeOff, Globe, Lock, UserRound } from "lucide-react";
+import { currentStageKey, type EventStage, type StageKey, type StageState } from "@/lib/event-stages";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { setStageVisibility } from "./stage-actions";
 
-const STATE_STYLE: Record<StageState, string> = {
-  done: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  ready: "bg-primary/10 text-primary",
-  in_progress: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  todo: "bg-muted text-muted-foreground",
-  upcoming: "bg-muted text-muted-foreground",
+/** Kolor etykiety stanu (kropka + tekst) w nagłówku etapu. */
+const STATE_TONE: Record<StageState, { dot: string; text: string }> = {
+  done: { dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400" },
+  ready: { dot: "bg-primary", text: "text-primary" },
+  in_progress: { dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400" },
+  todo: { dot: "bg-muted-foreground/40", text: "text-muted-foreground" },
+  upcoming: { dot: "bg-muted-foreground/40", text: "text-muted-foreground" },
 };
 
 /**
- * Etapy przygotowań (pulpit): przy każdym etapie kroki, stan i efekt dla uczestnika oraz strony.
- * Etapy z premierą („Program”, „Partnerzy i atrakcje”) mają przycisk pokazania uczestnikom.
+ * Etapy przygotowań (pulpit) jako oś czasu z rozwijanymi etapami. Domyślnie rozwinięty jest tylko
+ * bieżący etap (pierwszy niezamknięty). W rozwiniętym etapie: kroki, efekt dla uczestnika i strony,
+ * a w etapach z premierą („Program”, „Partnerzy i atrakcje”) — pokazanie treści uczestnikom.
  */
 export function EventStagesPanel({ eventId, stages }: { eventId: string; stages: EventStage[] }) {
   const current = currentStageKey(stages);
+  const [open, setOpen] = useState<ReadonlySet<StageKey>>(() => new Set(current ? [current] : []));
+  const allOpen = stages.every((s) => open.has(s.key));
+
+  const toggle = (key: StageKey) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
   return (
-    <div className="divide-y">
-      {stages.map((stage, i) => (
-        <section
-          key={stage.key}
-          aria-labelledby={`etap-${stage.key}`}
-          className={cn("flex flex-col gap-3 px-4 py-4", stage.key === current && "bg-primary/[0.03]")}
-          aria-current={stage.key === current ? "step" : undefined}
+    <div className="px-4 py-3 sm:px-5">
+      <div className="mb-1 flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="min-h-11 text-muted-foreground"
+          onClick={() => setOpen(allOpen ? new Set() : new Set(stages.map((s) => s.key)))}
         >
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span
-              className={cn(
-                "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-                stage.state === "done" ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
-              )}
-              aria-hidden
-            >
-              {stage.state === "done" ? <Check className="size-4" /> : i + 1}
-            </span>
-            <h3 id={`etap-${stage.key}`} className="text-sm font-semibold">
-              <span className="sr-only">Etap {i + 1}: </span>
-              {stage.title}
-            </h3>
-            <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", STATE_STYLE[stage.state])}>
-              {stage.stateLabel}
-            </span>
-          </div>
+          {allOpen ? "Zwiń wszystkie etapy" : "Rozwiń wszystkie etapy"}
+        </Button>
+      </div>
+      {/* Etapy jako bloki (nie lista), żeby lista kroków w etapie nie była zagnieżdżona w innej liście. */}
+      <div className="flex flex-col">
+        {stages.map((stage, i) => {
+          const isOpen = open.has(stage.key);
+          const isCurrent = stage.key === current;
+          const isLast = i === stages.length - 1;
+          const required = stage.steps.filter((s) => !s.optional);
+          const counted = required.length > 0 ? required : stage.steps;
+          const doneCount = counted.filter((s) => s.done).length;
+          const tone = STATE_TONE[stage.state];
+          const bodyId = `etap-${stage.key}-tresc`;
+          const labelId = `etap-${stage.key}`;
+          return (
+            <div key={stage.key} className="relative grid grid-cols-[2rem_1fr] gap-x-3 sm:gap-x-4">
+              {/* Oś: znacznik etapu i linia do następnego. */}
+              <div className="relative flex justify-center" aria-hidden="true">
+                {!isLast && <span className="absolute top-9 bottom-0 w-px bg-border" />}
+                <span
+                  className={cn(
+                    "relative z-10 mt-2.5 flex size-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
+                    stage.state === "done"
+                      ? "bg-primary text-primary-foreground"
+                      : isCurrent
+                        ? "bg-background text-primary ring-2 ring-primary"
+                        : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {stage.state === "done" ? <Check className="size-4" /> : i + 1}
+                </span>
+              </div>
 
-          {stage.steps.length > 0 && (
-            <ul className="flex flex-col gap-2 sm:pl-10">
-              {stage.steps.map((s) => (
-                <li key={s.key} className="flex min-w-0 flex-wrap items-center gap-3">
-                  <span
+              <section aria-labelledby={labelId} className={cn("min-w-0", !isLast && "pb-3")}>
+                <h3 className="m-0">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={bodyId}
+                    onClick={() => toggle(stage.key)}
                     className={cn(
-                      "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                      s.done ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
+                      "flex min-h-12 w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isOpen && "bg-muted/40",
                     )}
-                    aria-hidden
                   >
-                    {s.done && <Check className="size-3" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">
-                      {s.title}
-                      {s.optional && <span className="font-normal text-muted-foreground"> (opcjonalnie)</span>}
-                      <span className="sr-only">{s.done ? ", zrobione" : ", do zrobienia"}</span>
-                    </p>
-                    <p className="text-xs text-muted-foreground">{s.description}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {s.extraLink && (
-                      <Button asChild variant="ghost" size="sm" className="min-h-11">
-                        <a href={s.extraLink.href} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink /> {s.extraLink.label}
-                        </a>
-                      </Button>
+                    <span className="min-w-0 flex-1">
+                      <span id={labelId} className="block text-sm font-semibold">
+                        <span className="sr-only">Etap {i + 1}: </span>
+                        {stage.title}
+                      </span>
+                      <span className={cn("mt-0.5 flex items-start gap-1.5 text-xs", tone.text)}>
+                        <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", tone.dot)} aria-hidden="true" />
+                        {stage.premiere?.hidden && <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />}
+                        <span>{stage.stateLabel}</span>
+                      </span>
+                    </span>
+                    {counted.length > 0 && (
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {doneCount}/{counted.length}
+                        <span className="sr-only"> kroków zrobionych</span>
+                      </span>
                     )}
-                    <Button asChild variant={s.done ? "ghost" : "outline"} size="sm" className="min-h-11">
-                      <Link href={s.href}>Przejdź</Link>
-                    </Button>
+                    <ChevronDown
+                      className={cn("size-4 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-180")}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </h3>
+
+                {isOpen && (
+                  <div id={bodyId} className="flex flex-col gap-3 px-3 pt-2 pb-1">
+                    {stage.steps.length > 0 && (
+                      <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                        {stage.steps.map((s) => (
+                          <li key={s.key} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                            <span
+                              className={cn(
+                                "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                                s.done ? "border-emerald-500 bg-emerald-500 text-white" : "border-muted-foreground/30",
+                              )}
+                              aria-hidden
+                            >
+                              {s.done && <Check className="size-3" />}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className={cn("text-sm font-medium", s.done && "text-muted-foreground")}>
+                                {s.title}
+                                {s.optional && <span className="font-normal text-muted-foreground"> (opcjonalnie)</span>}
+                                <span className="sr-only">{s.done ? ", zrobione" : ", do zrobienia"}</span>
+                              </p>
+                              <p className="text-xs text-muted-foreground">{s.description}</p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {s.extraLink && (
+                                <Button asChild variant="ghost" size="sm" className="min-h-11">
+                                  <a href={s.extraLink.href} target="_blank" rel="noopener noreferrer">
+                                    <ExternalLink /> {s.extraLink.label}
+                                  </a>
+                                </Button>
+                              )}
+                              <Button asChild variant={s.done ? "ghost" : "outline"} size="sm" className="min-h-11">
+                                <Link href={s.href}>
+                                  Przejdź <ArrowRight aria-hidden="true" />
+                                </Link>
+                              </Button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="flex gap-2.5 rounded-lg border border-dashed px-3 py-2.5">
+                        <UserRound className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <div className="min-w-0 text-xs">
+                          <p className="font-medium text-foreground">Uczestnik</p>
+                          <p className="text-muted-foreground">
+                            {stage.attendeeEffect}
+                            {stage.premiere?.hidden && (
+                              <>
+                                {" "}Do premiery widzi „
+                                {stage.premiere.kind === "program" ? "Program pojawi się wkrótce" : "Partnerzy pojawią się wkrótce"}”.
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      {stage.siteEffect && (
+                        <div className="flex gap-2.5 rounded-lg border border-dashed px-3 py-2.5">
+                          <Globe className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                          <div className="min-w-0 text-xs">
+                            <p className="font-medium text-foreground">Strona i obsługa</p>
+                            <p className="text-muted-foreground">{stage.siteEffect}</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {stage.premiere && <PremiereControl eventId={eventId} stage={stage} />}
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2 text-xs sm:ml-10">
-            <p className="flex gap-2">
-              <UserRound className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>
-                <span className="font-medium">Uczestnik: </span>
-                {stage.attendeeEffect}
-                {stage.premiere?.hidden && (
-                  <span className="text-muted-foreground">
-                    {" "}Do premiery widzi „{stage.premiere.kind === "program" ? "Program pojawi się wkrótce" : "Partnerzy pojawią się wkrótce"}”.
-                  </span>
                 )}
-              </span>
-            </p>
-            {stage.siteEffect && (
-              <p className="flex gap-2">
-                <Globe className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span>{stage.siteEffect}</span>
-              </p>
-            )}
-          </div>
-
-          {stage.premiere && <PremiereControl eventId={eventId} stage={stage} />}
-        </section>
-      ))}
+              </section>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -140,7 +220,7 @@ function PremiereControl({ eventId, stage }: { eventId: string; stage: EventStag
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:ml-10">
+    <div className="flex flex-col gap-2 border-t pt-3">
       {confirm ? (
         <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-live="polite">
           <span className="text-muted-foreground">
