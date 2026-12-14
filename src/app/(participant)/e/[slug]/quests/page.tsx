@@ -6,6 +6,7 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isPartnersVisible } from "@/lib/event-stages";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionHero } from "@/components/participant/section-hero";
 import { PointsLevelWidget } from "@/components/participant/points-level-widget";
@@ -58,7 +59,9 @@ export default async function QuestsPage({
     boothLocation: string | null;
   };
 
-  const quests: QuestRow[] = (rawQuests ?? []).map((q) => {
+  // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez zadań przy stoiskach partnerów.
+  const partnersVisible = isPartnersVisible(event);
+  const quests: QuestRow[] = (rawQuests ?? []).filter((q) => partnersVisible || !q.partner_id).map((q) => {
     const partnerRaw = q.partners as
       | { name: string; booth_location: string | null }
       | { name: string; booth_location: string | null }[]

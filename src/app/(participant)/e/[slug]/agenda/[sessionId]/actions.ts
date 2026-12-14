@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { isProgramVisible } from "@/lib/event-stages";
 import { getEventSessionById } from "@/lib/sessions";
 import { hasFeature } from "@/lib/entitlements";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,6 +31,8 @@ async function participantContext(slug: string, sessionId: string) {
   if (!attendee) return { error: SESSION_EXPIRED } as const;
   const event = await getEventBySlugForRegistration(slug);
   if (!event || event.id !== attendee.event_id) return { error: SESSION_EXPIRED } as const;
+  // Program ukryty do premiery etapu (event-stages.ts) — bez pytań, ankiet i ocen.
+  if (!isProgramVisible(event)) return { error: "Sesja nie istnieje." } as const;
   const session = await getEventSessionById(event.id, sessionId);
   if (!session) return { error: "Sesja nie istnieje." } as const;
   if (!(await hasFeature(event.organization_id, "live_qa"))) return { error: UNAVAILABLE } as const;

@@ -140,6 +140,14 @@ export async function createEvent(
     };
   }
 
+  // Etapy z premierą (event-stages.ts): program i partnerzy pokażą się uczestnikom po zamknięciu etapu.
+  // Osobno, żeby brak kolumn (migracja jeszcze nie uruchomiona) nie blokował tworzenia wydarzenia.
+  const { error: premiereError } = await supabase
+    .from("events")
+    .update({ program_hidden: true, partners_hidden: true })
+    .eq("id", event.id);
+  if (premiereError) console.error("[events/new] premiere flags failed", JSON.stringify({ code: premiereError.code }));
+
   // Nowe wydarzenie: pulpit z kreatorem planu przygotowań (strona, zapisy, agenda, dodatki).
   redirect(`/admin/events/${event.id}?kreator=1`);
 }

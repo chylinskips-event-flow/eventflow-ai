@@ -105,17 +105,17 @@ describe("checklista startowa — postęp", () => {
 });
 
 describe("ostrzeżenie przed publikacją", () => {
-  it("wymienia brakujące wymagane kroki, bez partnerów i samej publikacji", () => {
+  it("wymienia tylko brakujące kroki startu zapisów — bez programu, partnerów i publikacji", () => {
     const missing = missingBeforePublish(computeChecklist(fresh)).map((s) => s.title);
     expect(missing.length).toBeGreaterThan(0);
     expect(missing).not.toContain("Partnerzy");
     expect(missing).not.toContain("Opublikuj");
     const steps = computeChecklist(fresh).steps;
-    expect(missing).toContain(steps.find((s) => s.key === "program")!.title);
+    expect(missing).not.toContain(steps.find((s) => s.key === "program")!.title);
   });
 
   it("gotowe wydarzenie nie ma braków", () => {
-    const ready = { ...fresh, logoUrl: "https://x/logo.png", registrationOpen: true, sessions: 2 };
+    const ready = { ...fresh, logoUrl: "https://x/logo.png", registrationOpen: true };
     expect(missingBeforePublish(computeChecklist(ready))).toEqual([]);
   });
 });

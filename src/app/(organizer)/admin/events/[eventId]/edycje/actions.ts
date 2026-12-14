@@ -110,6 +110,14 @@ export async function createNextEdition(
     .eq("id", newId);
   if (settingsError) console.error("[editions] settings copy failed:", settingsError.message);
 
+  // Nowa edycja zaczyna od premiery: skopiowany program i partnerzy są ukryci, dopóki organizator
+  // nie zamknie etapu (event-stages.ts). Osobno, żeby brak kolumn nie blokował kopii ustawień.
+  const { error: premiereError } = await admin
+    .from("events")
+    .update({ program_hidden: true, partners_hidden: true })
+    .eq("id", newId);
+  if (premiereError) console.error("[editions] premiere flags failed:", premiereError.code);
+
   // Wyłączone pytania z sali przy sesjach: funkcja klonowania kopiuje sesje z przesunięciem dat
   // o różnicę początków wydarzeń — dopasowujemy po tytule i przesuniętym początku.
   await copySessionQuestionSettings(admin, event, newId, startsIso).catch((e) =>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CalendarDays, ExternalLink } from "lucide-react";
 import { getEventSessionsForParticipant } from "@/lib/sessions";
 import { getEventThemeStyle } from "@/lib/event-theme";
+import { isProgramVisible } from "@/lib/event-stages";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { AgendaSessionList } from "@/app/(participant)/e/[slug]/agenda/agenda-session-list";
 import { EmbedFrame } from "../embed-frame";
@@ -17,7 +18,8 @@ export const metadata: Metadata = { title: "Agenda", robots: { index: false, fol
 export default async function EmbedAgendaPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event, eventUrl } = await loadEmbedEvent(slug);
-  const sessions = await getEventSessionsForParticipant(event.id);
+  // Program ukryty do premiery etapu (event-stages.ts) — „Program pojawi się wkrótce”.
+  const sessions = isProgramVisible(event) ? await getEventSessionsForParticipant(event.id) : [];
 
   return (
     <div

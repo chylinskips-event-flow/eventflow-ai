@@ -3,6 +3,7 @@ import { getEventBySlugForRegistration } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { signedMaterialUrl } from "@/lib/partner-portal";
+import { isPartnersVisible } from "@/lib/event-stages";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,7 +18,8 @@ export async function GET(
   if (!UUID.test(partnerId) || !UUID.test(materialId)) return notFound;
 
   const event = await getEventBySlugForRegistration(slug);
-  if (!event) return notFound;
+  // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez materiałów.
+  if (!event || !isPartnersVisible(event)) return notFound;
   const isPublic = event.status === "published" || event.status === "live";
   if (!isPublic && !(await getCurrentAttendee(slug))) return notFound;
 

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronDown, ExternalLink, RotateCcw, Wand2 } from "lucide-react";
+import { ChevronDown, RotateCcw, Wand2 } from "lucide-react";
 import { checklistHiddenKey, checklistStartsExpanded, type Checklist } from "@/lib/event-checklist";
 import { describeSetupProfile, type SetupProfile } from "@/lib/setup-profile";
+import { currentStageKey, type EventStage } from "@/lib/event-stages";
+import { EventStagesPanel } from "./event-stages-panel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -43,10 +44,13 @@ function writeHidden(eventId: string, hidden: boolean) {
 export function EventChecklist({
   eventId,
   checklist,
+  stages,
   setup,
 }: {
   eventId: string;
   checklist: Checklist;
+  /** Kroki planu pogrupowane w etapy realizacji (event-stages.ts). */
+  stages: EventStage[];
   setup: {
     /** Zapisane odpowiedzi albo null (lista ogólna). */
     profile: SetupProfile | null;
@@ -102,9 +106,13 @@ export function EventChecklist({
       firstRun={Boolean(setup.autoOpen)}
     />
   );
-  if (hidden !== false) return wizard;
+  // Treść czekająca na premierę: etapy zostają na pulpicie, bo tylko tu da się je zamknąć.
+  const premierePending = stages.some((s) => s.premiere?.hidden);
+  if (hidden === null || (hidden && !premierePending)) return wizard;
 
-  const { steps, done, total, complete } = checklist;
+  const { done, total } = checklist;
+  const complete = checklist.complete && !premierePending;
+  const currentIndex = stages.findIndex((s) => s.key === currentStageKey(stages));
   const bodyId = `checklist-${eventId}`;
 
   function hide() {
@@ -123,6 +131,11 @@ export function EventChecklist({
               {" "}· {done} z {total} {total === 1 ? "kroku" : "kroków"}
             </span>
           </p>
+          {currentIndex >= 0 && (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              Teraz: etap {currentIndex + 1} z {stages.length} · {stages[currentIndex].title}
+            </p>
+          )}
           {setup.profile && (
             <p className="mt-0.5 truncate text-xs text-muted-foreground">Plan: {describeSetupProfile(setup.profile)}</p>
           )}
@@ -169,41 +182,7 @@ export function EventChecklist({
               </Button>
             </div>
           )}
-          <ul className="divide-y">
-            {steps.map((s) => (
-              <li key={s.key} className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3">
-                <span
-                  className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full border",
-                    s.done ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground",
-                  )}
-                  aria-hidden
-                >
-                  {s.done && <Check className="size-4" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">
-                    {s.title}
-                    {s.optional && <span className="font-normal text-muted-foreground"> (opcjonalnie)</span>}
-                    <span className="sr-only">{s.done ? ", zrobione" : ", do zrobienia"}</span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">{s.description}</p>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {s.extraLink && (
-                    <Button asChild variant="ghost" size="sm" className="min-h-11">
-                      <a href={s.extraLink.href} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink /> {s.extraLink.label}
-                      </a>
-                    </Button>
-                  )}
-                  <Button asChild variant={s.done ? "ghost" : "outline"} size="sm" className="min-h-11">
-                    <Link href={s.href}>Przejdź</Link>
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <EventStagesPanel eventId={eventId} stages={stages} />
           <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3 text-sm">
             {confirmHide ? (
               <>
@@ -215,6 +194,8 @@ export function EventChecklist({
                   Anuluj
                 </Button>
               </>
+            ) : premierePending ? (
+              <span className="text-muted-foreground">Checklistę ukryjesz po premierze ukrytych etapów.</span>
             ) : (
               <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={() => setConfirmHide(true)}>
                 Ukryj checklistę

@@ -74,6 +74,7 @@ import { CheckinQr } from "@/components/checkin-qr";
 import { ReturnAccessLink } from "./return-access-link";
 import { isDraftEvent, NEUTRAL_EVENT_METADATA, NEUTRAL_EVENT_TITLE } from "@/lib/event-metadata";
 import { getActiveCustomDomain } from "@/lib/custom-domain";
+import { isPartnersVisible, isProgramVisible } from "@/lib/event-stages";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -185,11 +186,14 @@ export default async function ParticipantEventPage({
     const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp] = await Promise.all([
       hasActiveMixerForAttendee(attendee.id),
       canSeeGallery(event, attendee),
-      createAdminClient()
-        .from("partners")
-        .select("id", { count: "exact", head: true })
-        .eq("event_id", event.id)
-        .then((r) => r.count ?? 0),
+      // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez kafelka.
+      isPartnersVisible(event)
+        ? createAdminClient()
+            .from("partners")
+            .select("id", { count: "exact", head: true })
+            .eq("event_id", event.id)
+            .then((r) => r.count ?? 0)
+        : Promise.resolve(0),
       getAttendeeAccessNames(attendee.id),
       countContactsToFollowUp(event.id, attendee.id),
     ]);
@@ -457,7 +461,8 @@ export default async function ParticipantEventPage({
     if (event.status === "live") {
       // Prelegenci przychodzą razem z sesjami (nested select).
       const [sessions, agendaSessionIds] = await Promise.all([
-        getEventSessionsForParticipant(event.id),
+        // Program ukryty do premiery etapu — „Teraz trwa” bez sesji.
+        isProgramVisible(event) ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
         getAttendeeAgendaSessionIds(attendee.id),
       ]);
 
@@ -555,16 +560,18 @@ export default async function ParticipantEventPage({
     );
   }
 
+  const programVisible = isProgramVisible(event);
   // Zawsze service_role: dostęp jest już ustalony wyżej (published/live albo podgląd właściciela).
   // Publicznych polityk RLS na tych tabelach nie ma — wystawiały kolumny z tokenami.
   const [sections, sessions, speakers, eventSections, publicTicketTypes, partners, usesTickets, paidTicketsAllowed] =
     await Promise.all([
       getEventContentSectionsForPreview(event.id),
-      getEventSessionsForParticipant(event.id),
-      getEventSpeakersForParticipant(event.id),
+      // Program i partnerzy ukryci do premiery etapu (event-stages.ts) — bez bloków i liczników.
+      programVisible ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
+      programVisible ? getEventSpeakersForParticipant(event.id) : Promise.resolve([]),
       getEventSections(event.id),
       getPublicTicketTypes(event.id),
-      getEventPartnersForParticipant(event.id),
+      isPartnersVisible(event) ? getEventPartnersForParticipant(event.id) : Promise.resolve([]),
       eventUsesTickets(event.id),
       hasFeature(event.organization_id, "tickets_paid"),
     ]);

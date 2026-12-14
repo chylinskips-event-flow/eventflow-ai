@@ -121,7 +121,7 @@ describe("computeEventPlan", () => {
     const p: SetupProfile = { ...profile, gamification: true };
     const c = computeChecklist({ ...base, profile: p });
     expect(c.steps.map((s) => s.key)).toContain("zadania");
-    expect(missingBeforePublish(c).map((m) => m.title)).toEqual(["Wygląd strony", "Zadania grywalizacji"]);
+    expect(missingBeforePublish(c).map((m) => m.title)).toEqual(["Wygląd strony"]);
     // Bez profilu — lista ogólna.
     expect(computeChecklist(base).steps.map((s) => s.key)).toEqual(["podstawy", "wyglad", "bilety", "program", "partnerzy", "publikacja"]);
   });

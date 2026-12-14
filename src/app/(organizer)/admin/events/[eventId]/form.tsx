@@ -468,6 +468,20 @@ export function EventEditForm({
                         </p>
                       </div>
                     )}
+                    {(event.program_hidden || event.partners_hidden) && (
+                      <p role="note" className="rounded-md border bg-muted/50 p-3 text-sm">
+                        {event.program_hidden && event.partners_hidden
+                          ? "Agenda, prelegenci i partnerzy"
+                          : event.program_hidden
+                            ? "Agenda i prelegenci"
+                            : "Partnerzy"}{" "}
+                        pozostaną ukryci do premiery. Pokażesz ich, zamykając etap na{" "}
+                        <Link href={`/admin/events/${event.id}`} className="underline" onClick={() => setIsPublishOpen(false)}>
+                          pulpicie
+                        </Link>
+                        .
+                      </p>
+                    )}
                     {publishError && (
                       <p className="text-sm text-destructive">{publishError}</p>
                     )}

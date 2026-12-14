@@ -89,6 +89,8 @@ test("kreator planu: odpowiedzi, plan na pulpicie, zmiana scenariusza", async ({
 
   // Plan na pulpicie.
   await expect(page.getByText("Plan: własna strona · rejestracja z akceptacją · agenda · grywalizacja · posiłki")).toBeVisible();
+  // Etapy są rozwijane — domyślnie otwarty tylko bieżący.
+  await page.getByRole("button", { name: "Rozwiń wszystkie etapy" }).click();
   const checklist = page.locator("li").filter({ hasText: "Zadania grywalizacji" });
   await expect(checklist.getByRole("link", { name: "Przejdź" })).toHaveAttribute("href", `/admin/events/${id}/quests`);
   await expect(page.locator("li").filter({ hasText: "Posiłki" }).getByRole("link", { name: "Przejdź" })).toHaveAttribute(

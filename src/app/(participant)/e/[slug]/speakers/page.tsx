@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { MicVocal } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { isProgramVisible, PROGRAM_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
@@ -26,7 +27,9 @@ export default async function SpeakersPage({
   const event = await getEventBySlugForRegistration(slug);
   if (!event) redirect(eventRoot);
 
-  const speakers = await getEventSpeakersForParticipant(event.id);
+  // Prelegenci należą do programu — ukryci do premiery etapu (event-stages.ts).
+  const programVisible = isProgramVisible(event);
+  const speakers = programVisible ? await getEventSpeakersForParticipant(event.id) : [];
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
@@ -46,7 +49,7 @@ export default async function SpeakersPage({
           <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
             <MicVocal className="size-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Organizator nie dodał jeszcze prelegentów.
+              {programVisible ? "Organizator nie dodał jeszcze prelegentów." : PROGRAM_SOON_TEXT}
             </p>
           </CardContent>
         </Card>

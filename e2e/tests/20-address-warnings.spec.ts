@@ -130,13 +130,14 @@ test.describe("panel organizatora", () => {
       .toBe(suggested);
   });
 
-  test("publikacja bez agendy i wyglądu: ostrzeżenie z listą braków, można opublikować mimo to", async ({ page }) => {
+  test("publikacja bez wyglądu: ostrzeżenie z listą braków startu zapisów (bez agendy), można opublikować mimo to", async ({ page }) => {
     const ev = await createEvent("publikacja", { status: "draft" });
     await page.goto(`/admin/events/${ev.id}/settings`);
     await page.getByRole("button", { name: "Opublikuj event" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText("Strona nie jest jeszcze gotowa. Brakuje:")).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Program" })).toBeVisible();
+    // Agenda należy do kolejnego etapu — nie blokuje otwarcia zapisów.
+    await expect(dialog.getByRole("link", { name: "Program" })).toHaveCount(0);
     await expect(dialog.getByRole("link", { name: "Wygląd strony" })).toBeVisible();
     await dialog.getByRole("button", { name: "Opublikuj mimo to" }).click();
     await expect
