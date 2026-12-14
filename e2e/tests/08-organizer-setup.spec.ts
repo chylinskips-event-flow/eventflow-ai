@@ -243,6 +243,8 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       await expect(confirm.getByRole("heading", { name: "Opublikować event?" })).toBeVisible();
       // Wydarzenie bez logo i koloru: okno ostrzega o brakującym wyglądzie strony.
       await expect(confirm.getByRole("link", { name: "Wygląd strony" })).toBeVisible();
+      // Nowe wydarzenie z formularza: program czeka na premierę etapu — okno o tym mówi.
+      await expect(confirm.getByText(/pozostaną ukryci do premiery/)).toBeVisible();
       await confirm.getByRole("button", { name: "Opublikuj mimo to" }).click();
       await expect(confirm).toBeHidden();
       await expect(page.getByText("Wydarzenie opublikowane")).toBeVisible();
@@ -256,6 +258,11 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       const res = await v.goto(`/e/${EVENT.slug}`);
       expect(res?.status()).toBe(200);
       await expect(v.getByRole("heading", { level: 1, name: EVENT.editedName })).toBeVisible();
+      await expect(v.getByText(SESSION_TITLE)).toHaveCount(0);
+
+      // Premiera etapu „Program” (pulpit; pełny przebieg w 42-stage-premiere) — agenda i prelegent widoczni.
+      await admin().from("events").update({ program_hidden: false }).eq("id", eventId);
+      await v.goto(`/e/${EVENT.slug}`);
       await expect(v.getByText(SESSION_TITLE).first()).toBeVisible();
       await expect(v.getByText(`${SPEAKER.first} ${SPEAKER.last}`).first()).toBeVisible();
       await expect(v.getByText(TICKET_NAME).first()).toBeVisible();

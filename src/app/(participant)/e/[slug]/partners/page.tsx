@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Handshake } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { isPartnersVisible, PARTNERS_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
@@ -20,7 +21,9 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
   const isPublic = event.status === "published" || event.status === "live";
   if (!isPublic && !(await getCurrentAttendee(slug))) redirect(eventRoot);
 
-  const partners = await getEventPartnersForParticipant(event.id);
+  // Partnerzy ukryci do premiery etapu (event-stages.ts).
+  const partnersVisible = isPartnersVisible(event);
+  const partners = partnersVisible ? await getEventPartnersForParticipant(event.id) : [];
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">
@@ -36,7 +39,7 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
       {partners.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            Organizator nie dodał jeszcze partnerów.
+            {partnersVisible ? "Organizator nie dodał jeszcze partnerów." : PARTNERS_SOON_TEXT}
           </CardContent>
         </Card>
       ) : (

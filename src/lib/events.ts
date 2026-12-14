@@ -47,6 +47,11 @@ export type Event = {
   external_site_redirect?: boolean | null;
   /** Odpowiedzi z kreatora przygotowań (event-setup.ts); {} = brak. */
   setup_profile?: Record<string, unknown> | null;
+  /** Premiera etapów (event-stages.ts); brak kolumny przed migracją = undefined = widoczne. */
+  program_hidden?: boolean | null;
+  program_released_at?: string | null;
+  partners_hidden?: boolean | null;
+  partners_released_at?: string | null;
   created_at: string;
   updated_at: string;
 };

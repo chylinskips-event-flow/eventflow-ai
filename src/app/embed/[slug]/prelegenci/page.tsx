@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Mic } from "lucide-react";
 import { getEventSpeakersForParticipant } from "@/lib/speakers";
 import { getEventThemeStyle } from "@/lib/event-theme";
+import { isProgramVisible } from "@/lib/event-stages";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { SpeakerList } from "@/app/(participant)/e/[slug]/speaker-list";
 import { EmbedFrame } from "../embed-frame";
@@ -13,7 +14,8 @@ export const metadata: Metadata = { title: "Prelegenci", robots: { index: false,
 export default async function EmbedSpeakersPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event } = await loadEmbedEvent(slug);
-  const speakers = await getEventSpeakersForParticipant(event.id);
+  // Prelegenci należą do programu — ukryci do premiery etapu (event-stages.ts).
+  const speakers = isProgramVisible(event) ? await getEventSpeakersForParticipant(event.id) : [];
 
   return (
     <div

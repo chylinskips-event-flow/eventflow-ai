@@ -8,6 +8,7 @@ import { getEventSpeakers } from "@/lib/speakers";
 import { Button } from "@/components/ui/button";
 import { SpeakerFormDialog } from "./speaker-form-dialog";
 import { SpeakerCard } from "./speaker-card";
+import { PremiereNotice } from "../premiere-notice";
 
 export default async function EventSpeakersPage({
   params,
@@ -58,6 +59,7 @@ export default async function EventSpeakersPage({
         />
       }
     >
+      <PremiereNotice eventId={eventId} event={event} kind="program" />
       {speakers.length === 0 ? (
         <EmptyList
           icon={Mic}

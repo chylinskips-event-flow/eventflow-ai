@@ -13,6 +13,7 @@ import { partnerTierLabel } from "@/lib/partner-options";
 import { getPartnerMaterials } from "@/lib/partner-portal";
 import { MATERIAL_TYPES, SOCIAL_KEYS, SOCIAL_LABELS, formatBytes, parseSocialLinks } from "@/lib/partner-portal-core";
 import { Card, CardContent } from "@/components/ui/card";
+import { isPartnersVisible } from "@/lib/event-stages";
 import { SectionHero } from "@/components/participant/section-hero";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,7 +23,8 @@ type Props = { params: Promise<{ slug: string; partnerId: string }> };
 async function loadPartner(slug: string, partnerId: string) {
   if (!UUID.test(partnerId)) return null;
   const event = await getEventBySlugForRegistration(slug);
-  if (!event) return null;
+  // Partnerzy ukryci do premiery etapu (event-stages.ts) — wizytówka nie istnieje.
+  if (!event || !isPartnersVisible(event)) return null;
   const { data } = await createAdminClient()
     .from("partners")
     .select("*")

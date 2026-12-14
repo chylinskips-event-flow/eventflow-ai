@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, Clock, LogIn, MapPin, Tag } from "lucide-react";
 import { getEventBySlugForRegistration, getRegistrationUnavailableReason } from "@/lib/events";
 import { getCurrentAttendee } from "@/lib/attendee-session";
+import { isProgramVisible } from "@/lib/event-stages";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getEventSessionById } from "@/lib/sessions";
@@ -37,6 +38,8 @@ export default async function SessionPage({
   ]);
   if (!event) redirect(eventRoot);
   if (!UUID.test(sessionId)) notFound();
+  // Program ukryty do premiery etapu (event-stages.ts) — sesje nie istnieją dla gości i uczestników.
+  if (!isProgramVisible(event)) notFound();
 
   if (!attendee) {
     // Np. wejście z kodu QR na rzutniku na telefonie bez zalogowanego uczestnika —

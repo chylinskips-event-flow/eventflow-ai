@@ -26,6 +26,7 @@ import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { computeChecklist } from "@/lib/event-checklist";
+import { computeEventStages } from "@/lib/event-stages";
 import { getPlanExtras } from "@/lib/event-plan-data";
 import { suggestSetupProfile } from "@/lib/setup-profile";
 import { buildEventApexUrl } from "@/lib/event-url";
@@ -120,6 +121,20 @@ export default async function EventDashboardPage({
     externalSiteUrl: event.external_site_url ?? null,
     requiresApproval: event.requires_approval,
     ...extras,
+  });
+  const stages = computeEventStages(checklist, {
+    status: event.status,
+    startsAt: event.starts_at,
+    endsAt: event.ends_at,
+    ownSite: extras.profile ? extras.profile.site === "own" : Boolean(event.external_site_url),
+    gamification: extras.profile ? extras.profile.gamification : event.gamification_enabled,
+    mixer: extras.profile ? extras.profile.mixer : extras.mixers > 0,
+    meals: extras.profile ? extras.profile.onsite.includes("meals") : extras.meals > 0,
+    zones: extras.profile ? extras.profile.onsite.includes("zones") : extras.accessLevels > 0,
+    program_hidden: event.program_hidden,
+    program_released_at: event.program_released_at,
+    partners_hidden: event.partners_hidden,
+    partners_released_at: event.partners_released_at,
   });
   const suggestedProfile = suggestSetupProfile({
     externalSiteUrl: event.external_site_url ?? null,
@@ -275,6 +290,7 @@ export default async function EventDashboardPage({
       <EventChecklist
         eventId={eventId}
         checklist={checklist}
+        stages={stages}
         setup={{
           profile: extras.profile,
           suggested: suggestedProfile,

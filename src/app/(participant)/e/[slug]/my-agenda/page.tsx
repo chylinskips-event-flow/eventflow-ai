@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { isProgramVisible, PROGRAM_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
@@ -34,8 +35,10 @@ export default async function MyAgendaPage({
   }
 
   // Prelegenci przychodzą razem z sesjami (nested select).
+  // Program ukryty do premiery etapu (event-stages.ts) — bez sesji, z komunikatem „wkrótce”.
+  const programVisible = isProgramVisible(event);
   const [allSessions, agendaSessionIds] = await Promise.all([
-    getEventSessionsForParticipant(event.id),
+    programVisible ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
     getAttendeeAgendaSessionIds(attendee.id),
   ]);
 
@@ -56,7 +59,11 @@ export default async function MyAgendaPage({
         }
       />
 
-      {sessions.length === 0 ? (
+      {!programVisible ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">{PROGRAM_SOON_TEXT}</CardContent>
+        </Card>
+      ) : sessions.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
             <p className="text-sm text-muted-foreground">

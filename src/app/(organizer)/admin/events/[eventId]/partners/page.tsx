@@ -12,6 +12,7 @@ import { BOOTH_ERROR_HINT_ORGANIZER, BoothLoadError } from "@/components/booth-l
 import { Button } from "@/components/ui/button";
 import { PartnerFormDialog } from "./partner-form-dialog";
 import { PartnerCard } from "./partner-card";
+import { PremiereNotice } from "../premiere-notice";
 
 export default async function EventPartnersPage({
   params,
@@ -69,6 +70,7 @@ export default async function EventPartnersPage({
         </>
       }
     >
+      <PremiereNotice eventId={eventId} event={event} kind="partners" />
 
       {!boothStatuses.ok && (
         <BoothLoadError title="Nie udało się wczytać wniosków o zapotrzebowanie na stoisko" hint={BOOTH_ERROR_HINT_ORGANIZER} />

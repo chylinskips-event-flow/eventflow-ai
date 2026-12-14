@@ -313,10 +313,16 @@ export function computeEventPlan(d: ChecklistData, p: SetupProfile): Checklist {
   return summarize(steps);
 }
 
-/** Wymagane kroki (bez samej publikacji), których brakuje — ostrzeżenie w oknie „Opublikować event?”. */
+/** Kroki etapu „Start zapisów” (event-stages.ts) — tylko one są potrzebne do publikacji. */
+const REGISTRATION_START_STEPS: ReadonlySet<ChecklistStepKey> = new Set(["podstawy", "strona", "wyglad", "bilety"]);
+
+/**
+ * Wymagane kroki etapu „Start zapisów”, których brakuje — ostrzeżenie w oknie „Opublikować event?”.
+ * Program, partnerzy i atrakcje dochodzą w kolejnych etapach, więc nie blokują otwarcia zapisów.
+ */
 export function missingBeforePublish(c: Checklist): { title: string; href: string }[] {
   return c.steps
-    .filter((s) => !s.optional && !s.done && s.key !== "publikacja")
+    .filter((s) => REGISTRATION_START_STEPS.has(s.key) && !s.optional && !s.done)
     .map((s) => ({ title: s.title, href: s.href }));
 }
 

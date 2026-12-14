@@ -10,6 +10,7 @@ import { getEventSpeakers } from "@/lib/speakers";
 import { Button } from "@/components/ui/button";
 import { SessionFormDialog } from "./session-form-dialog";
 import { SessionList } from "./session-list";
+import { PremiereNotice } from "../premiere-notice";
 
 export default async function EventSessionsPage({
   params,
@@ -67,6 +68,7 @@ export default async function EventSessionsPage({
         />
       }
     >
+      <PremiereNotice eventId={eventId} event={event} kind="program" />
 
       {sessions.length === 0 ? (
         <EmptyList

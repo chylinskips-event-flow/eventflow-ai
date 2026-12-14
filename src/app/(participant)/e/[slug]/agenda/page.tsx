@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { isProgramVisible, PROGRAM_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
@@ -43,8 +44,10 @@ export default async function AgendaPage({
   const event = await getEventBySlugForRegistration(slug);
   if (!event) redirect(eventRoot);
 
+  // Program ukryty do premiery etapu (event-stages.ts) — bez sesji, z komunikatem „wkrótce”.
+  const programVisible = isProgramVisible(event);
   const [sessions, agendaSessionIds] = await Promise.all([
-    getEventSessionsForParticipant(event.id),
+    programVisible ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
     getAttendeeAgendaSessionIds(attendee.id),
   ]);
 
@@ -103,7 +106,7 @@ export default async function AgendaPage({
           <CardContent className="flex flex-col items-center gap-4 py-8 text-center">
             <CalendarDays className="size-10 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Organizator jeszcze nie opublikował agendy tego wydarzenia.
+              {programVisible ? "Organizator jeszcze nie opublikował agendy tego wydarzenia." : PROGRAM_SOON_TEXT}
             </p>
           </CardContent>
         </Card>
