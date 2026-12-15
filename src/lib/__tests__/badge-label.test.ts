@@ -102,7 +102,7 @@ describe("dane etykiety — dostęp", () => {
     name: "Żaneta Grzęślewicz",
     company: "Firma",
     eventName: "Next Stop Łódź",
-    qrUrl: "https://eventro.pl/e/next-stop-lodz/connect/ABC123",
+    qrUrl: "https://eventro.pl/next-stop-lodz/connect/ABC123",
   };
 
   it("organizator i link recepcji dostają etykietę z adresem wymiany kontaktów", async () => {

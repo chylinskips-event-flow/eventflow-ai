@@ -320,9 +320,9 @@ test.describe("zalogowany organizator", () => {
     const { eventId, slug } = await ensureEvent();
     const lunch = (await mealByName(LUNCH))!;
     const first = lunch.access_token!;
-    const firstPath = `/e/${slug}/posilek/${first}`;
+    const firstPath = `/${slug}/posilek/${first}`;
 
-    // Adres z karty: schowek przeglądarki (apex /e/{slug}/posilek/{token}).
+    // Adres z karty: schowek przeglądarki (krótki adres /{slug}/posilek/{token}).
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(`/admin/events/${eventId}/meals`);
     await mealCard(page, LUNCH).getByRole("button", { name: "Kopiuj link obsługi" }).click();
@@ -360,7 +360,7 @@ test.describe("zalogowany organizator", () => {
     await s.reload();
     await expect(s.getByText("Link nieaktywny")).toBeVisible();
     await expect(s.getByRole("button", { name: "Wydaj" })).toHaveCount(0);
-    const secondPath = `/e/${slug}/posilek/${second}`;
+    const secondPath = `/${slug}/posilek/${second}`;
     await s.goto(secondPath);
     await expect(s.getByRole("heading", { name: LUNCH })).toBeVisible();
 
@@ -515,7 +515,7 @@ test.describe("zalogowany organizator", () => {
     await expect(copy).toBeVisible();
     await expect.poll(readToken, { message: "token recepcji w bazie" }).not.toBeNull();
     const token = (await readToken())!;
-    const expected = `http://localhost:3100/e/${slug}/recepcja/${token}`;
+    const expected = `http://localhost:3100/${slug}/recepcja/${token}`;
     await expect(copy).toHaveAttribute("title", expected);
     expect(await copy.getAttribute("title")).not.toContain(`${slug}.`);
 

@@ -79,12 +79,16 @@ const PAGES: Record<string, string> = {
   zdjecia: "gallery",
 };
 
-/** Podstrona z ścieżki (z prefiksem /e/{slug} albo bez — subdomena, własna domena). */
+/** Podstrona z ścieżki: z prefiksem /e/{slug}, krótkim /{slug} albo bez (subdomena, własna domena). */
 export function pageFromPath(pathname: unknown, slug: string): string | null {
   if (typeof pathname !== "string" || pathname.length > 300) return null;
   let rest = pathname.split("?")[0];
-  const prefix = `/e/${slug}`;
-  if (rest === prefix || rest.startsWith(`${prefix}/`)) rest = rest.slice(prefix.length);
+  for (const prefix of [`/e/${slug}`, `/${slug}`]) {
+    if (rest === prefix || rest.startsWith(`${prefix}/`)) {
+      rest = rest.slice(prefix.length);
+      break;
+    }
+  }
   const first = rest.replace(/^\/+/, "").split("/")[0] ?? "";
   return PAGES[first] ?? null;
 }

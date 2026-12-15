@@ -104,7 +104,7 @@ test.describe("panel organizatora", () => {
 
     // Przełącznik przekierowania: linki do wstawienia i informacja o zatwierdzeniu.
     await page.locator("#external_site_redirect").click();
-    await expect(page.getByText(`/e/${ev.slug}/register`)).toBeVisible();
+    await expect(page.getByText(`/${ev.slug}/register`)).toBeVisible();
     await expect(page.getByText(/Do czasu zatwierdzenia konta przez Eventro/)).toBeVisible();
 
     // Przekierowanie na adres wdrożenia Vercel wróciłoby do Eventro — odrzucone, nic nie zmienione.
@@ -136,7 +136,7 @@ test("niezatwierdzony organizator: gość widzi stronę pośrednią z adresem i 
   await expect(page.getByRole("link", { name: "Przejdź na stronę wydarzenia" })).toHaveAttribute("href", SITE);
   await expect(page.getByRole("link", { name: "Zarejestruj się w Eventro" })).toHaveAttribute(
     "href",
-    new RegExp(`/e/${ev.slug}/register$`),
+    new RegExp(`(?:/e)?/${ev.slug}/register$`),
   );
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await ctx.close();
@@ -167,7 +167,7 @@ test("zatwierdzony organizator: gość trafia od razu na stronę organizatora, r
   await page.getByRole("button", { name: "Zarejestruj się" }).click();
   await expect(page).toHaveURL(/\/welcome/);
   await page.goto(`/e/${ev.slug}`);
-  await expect(page).toHaveURL(new RegExp(`/e/${ev.slug}$`));
+  await expect(page).toHaveURL(new RegExp(`(?:/e)?/${ev.slug}$`));
   await expect(page.getByText(/Cześć, Olga/)).toBeVisible();
   await ctx.close();
 });

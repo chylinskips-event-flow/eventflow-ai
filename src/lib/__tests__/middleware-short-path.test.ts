@@ -1,0 +1,60 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Krótki adres wydarzenia eventro.pl/{slug}/… w middleware: przepisanie na /e/{slug}/…, strony
+// platformy bez zmian, dawny adres → przekierowanie na nowy krótki, zawieszone → 404.
+
+const status = vi.fn<(slug: string) => Promise<{ kind: string; slug?: string }>>(async () => ({ kind: "ok" }));
+vi.mock("@/lib/supabase/middleware", () => ({
+  getCustomDomainRoute: async () => ({ kind: "none" }),
+  getEventRouteStatus: (slug: string) => status(slug),
+  isEventSuspended: async () => false,
+  updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
+}));
+
+const { middleware } = await import("../../../middleware");
+const { NextRequest } = await import("next/server");
+
+const req = (url: string) => new NextRequest(url, { headers: { host: new URL(url).host } });
+const rewriteOf = (res: Response) => res.headers.get("x-middleware-rewrite");
+
+beforeEach(() => {
+  status.mockReset();
+  status.mockResolvedValue({ kind: "ok" });
+});
+
+describe("middleware — krótki adres wydarzenia", () => {
+  it("eventro.pl/{slug} i podstrony → /e/{slug}/… z parametrami", async () => {
+    expect(rewriteOf(await middleware(req("https://eventro.pl/sbca")))).toBe("https://eventro.pl/e/sbca");
+    expect(rewriteOf(await middleware(req("https://eventro.pl/sbca/agenda?dzien=2")))).toBe(
+      "https://eventro.pl/e/sbca/agenda?dzien=2",
+    );
+    expect(status).toHaveBeenCalledWith("sbca");
+  });
+
+  it("działa też lokalnie i na Preview", async () => {
+    expect(rewriteOf(await middleware(req("http://localhost:3000/sbca")))).toBe("http://localhost:3000/e/sbca");
+    expect(rewriteOf(await middleware(req("https://eventro-git-x.vercel.app/sbca")))).toBe(
+      "https://eventro-git-x.vercel.app/e/sbca",
+    );
+  });
+
+  it("strony platformy i nazwy zarezerwowane nie są przechwytywane", async () => {
+    for (const path of ["/", "/cennik", "/admin/events", "/login", "/e/sbca", "/api/v1/x", "/blog"]) {
+      expect(rewriteOf(await middleware(req(`https://eventro.pl${path}`)))).toBeNull();
+    }
+    expect(status).not.toHaveBeenCalledWith("cennik");
+    expect(status).not.toHaveBeenCalledWith("blog");
+  });
+
+  it("dawny adres → przekierowanie na nowy krótki adres z resztą ścieżki", async () => {
+    status.mockResolvedValue({ kind: "redirect", slug: "sbca-2027" });
+    const res = await middleware(req("https://eventro.pl/sbca/agenda?x=1"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("https://eventro.pl/sbca-2027/agenda?x=1");
+  });
+
+  it("zawieszone wydarzenie → 404", async () => {
+    status.mockResolvedValue({ kind: "suspended" });
+    expect(rewriteOf(await middleware(req("https://eventro.pl/sbca")))).toBe("https://eventro.pl/_event-unavailable");
+  });
+});

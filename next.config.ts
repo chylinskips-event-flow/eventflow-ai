@@ -12,7 +12,15 @@ export const NOINDEX_PATHS = [
   "/admin/:path*",
   "/g/:path*",
   "/embed/:path*",
-  ...EVENT_PRIVATE_SEGMENTS.flatMap((s) => [`/e/:slug/${s}`, `/e/:slug/${s}/:path*`, `/${s}`, `/${s}/:path*`]),
+  // Krótki adres eventro.pl/{slug}/… (middleware przepisuje go na /e/{slug}/…) — te same segmenty.
+  ...EVENT_PRIVATE_SEGMENTS.flatMap((s) => [
+    `/e/:slug/${s}`,
+    `/e/:slug/${s}/:path*`,
+    `/:slug/${s}`,
+    `/:slug/${s}/:path*`,
+    `/${s}`,
+    `/${s}/:path*`,
+  ]),
 ];
 
 // Nagłówki bezpieczeństwa dla wszystkich odpowiedzi.

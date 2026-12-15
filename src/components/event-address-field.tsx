@@ -4,19 +4,19 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { checkEventSlugAvailability } from "@/app/(organizer)/admin/events/slug-actions";
 import type { EventSlugCheck } from "@/lib/event-slug";
-import { SLUG_MAX_LENGTH, sanitizeSlugInput, slugify, validateSlug } from "@/lib/slug";
+import { SLUG_MAX_LENGTH, eventPublicPath, sanitizeSlugInput, slugify, validateSlug } from "@/lib/slug";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RequiredMark } from "@/components/required-mark";
 
-/** Adres publiczny pokazywany w podglądzie (strona działa zawsze pod eventro.pl/e/<adres>). */
+/** Adres publiczny pokazywany w podglądzie: eventro.pl/<adres> (dawny eventro.pl/e/<adres> też działa). */
 const PUBLIC_HOST = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventro.pl";
 const CHECK_DELAY_MS = 500;
 
 type Availability = { slug: string; result: EventSlugCheck | null } | null;
 
 /**
- * Pole „Adres strony wydarzenia” (slug): stały początek `eventro.pl/e/` + edytowalna końcówka,
+ * Pole „Adres strony wydarzenia” (slug): stały początek `eventro.pl/` + edytowalna końcówka,
  * podgląd pełnego adresu, opis, dozwolone znaki i sprawdzanie dostępności na żywo z propozycją
  * wolnego adresu. Przy opublikowanym wydarzeniu zmiana adresu pokazuje ostrzeżenie (potwierdzenie
  * przy zapisie robi formularz Ustawień).
@@ -48,7 +48,7 @@ export function EventAddressField({
   const [availability, setAvailability] = useState<Availability>(null);
   const finalSlug = slugify(value);
   const unchanged = originalSlug !== null && finalSlug === originalSlug;
-  const formatError = finalSlug ? validateSlug(finalSlug) : null;
+  const formatError = finalSlug ? validateSlug(finalSlug, originalSlug) : null;
 
   useEffect(() => {
     if (!finalSlug || unchanged || formatError) return;
@@ -75,7 +75,7 @@ export function EventAddressField({
       </Label>
       <div className="flex min-w-0 items-stretch overflow-hidden rounded-md border focus-within:ring-2 focus-within:ring-ring">
         <span className="flex shrink-0 items-center border-r bg-muted px-2 text-sm text-muted-foreground">
-          {PUBLIC_HOST}/e/
+          {PUBLIC_HOST}/
         </span>
         <Input
           id={id}
@@ -99,7 +99,7 @@ export function EventAddressField({
         {finalSlug && (
           <>
             {" "}
-            Pełny adres: <span className="break-all font-mono text-foreground">{`${PUBLIC_HOST}/e/${finalSlug}`}</span>
+            Pełny adres: <span className="break-all font-mono text-foreground">{`${PUBLIC_HOST}${eventPublicPath(finalSlug)}`}</span>
           </>
         )}
       </p>

@@ -38,7 +38,8 @@ export async function updateEvent(
   _prevState: EventFormState,
   formData: FormData,
 ): Promise<EventFormState> {
-  if (!(await getOwnEvent(eventId))) return { status: "error", message: "Event nie znaleziony." };
+  const ownEvent = await getOwnEvent(eventId);
+  if (!ownEvent) return { status: "error", message: "Event nie znaleziony." };
   const name = formData.get("name");
   const rawSlug = formData.get("slug");
   // Końcowy myślnik z wpisywania na bieżąco porządkujemy tu (slugify jest idempotentny).
@@ -81,7 +82,8 @@ export async function updateEvent(
     return { status: "error", message: "Podaj adres URL eventu." };
   }
 
-  const slugError = validateSlug(slug);
+  // Niezmieniony adres przechodzi, nawet jeśli trafił na rozszerzoną listę zarezerwowanych.
+  const slugError = validateSlug(slug, ownEvent.slug);
   if (slugError) return { status: "error", message: slugError };
 
   if (typeof startsAt !== "string" || !startsAt) {

@@ -351,12 +351,12 @@ test.describe("zalogowany organizator", () => {
     // Strona główna wydarzenia (widok mobilny): kafelek i pozycja w „Więcej”.
     const { context, page: p } = await participant(browser, event.slug, need("ola"), { mobile: true });
     const tile = p.locator('a[href$="/zdjecia"]').first();
-    await expect(tile).toHaveAttribute("href", new RegExp(`/e/${event.slug}/zdjecia$`));
+    await expect(tile).toHaveAttribute("href", new RegExp(`(?:/e)?/${event.slug}/zdjecia$`));
     await p.getByRole("button", { name: "Więcej" }).click();
     const navLink = p.getByRole("link", { name: "Zdjęcia", exact: true }).last();
     await expect(navLink).toBeVisible();
     await navLink.click();
-    await expect(p).toHaveURL(new RegExp(`/e/${event.slug}/zdjecia$`));
+    await expect(p).toHaveURL(new RegExp(`(?:/e)?/${event.slug}/zdjecia$`));
     await expect(p.getByRole("heading", { level: 1, name: "Zdjęcia", exact: true })).toBeVisible();
     await context.close();
   });
@@ -382,7 +382,7 @@ test("osoba anonimowa: /zdjecia przekierowuje na stronę wydarzenia, bez adresó
   const body = await res.text();
   expect(res.status()).toBeGreaterThanOrEqual(300);
   expect(res.status()).toBeLessThan(400);
-  expect(res.headers()["location"] ?? "").toMatch(new RegExp(`/e/${event.slug}/?$`));
+  expect(res.headers()["location"] ?? "").toMatch(new RegExp(`(?:/e)?/${event.slug}/?$`));
   expect(body.includes("/storage/v1/object/sign/")).toBe(false);
   for (const id of need("uploadedIds")) expect(body.includes(id)).toBe(false);
   await api.dispose();

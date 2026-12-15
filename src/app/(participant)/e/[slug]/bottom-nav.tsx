@@ -76,11 +76,16 @@ export function BottomNav({
     { href: `${basePath}/profile`,   icon: User,      label: "Profil"      },
   ];
 
+  // Dawny adres /e/{slug}/… przy krótkich linkach /{slug}/… — porównujemy bez „/e”.
+  const legacyPrefix = basePath ? `/e${basePath}` : null;
+  const currentPath =
+    legacyPrefix && (pathname === legacyPrefix || pathname.startsWith(`${legacyPrefix}/`)) ? pathname.slice(2) : pathname;
+
   function isMainActive(href: string) {
-    return href === homeHref ? pathname === href : pathname.startsWith(href);
+    return href === homeHref ? currentPath === href : currentPath.startsWith(href);
   }
 
-  const isMoreActive = !moreOpen && sheetItems.some((i) => pathname.startsWith(i.href));
+  const isMoreActive = !moreOpen && sheetItems.some((i) => currentPath.startsWith(i.href));
 
   return (
     <>
