@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
 // Nawigacja panelu wydarzenia: menu w sekcjach (etykiety i adresy bez zmian), nagłówek w jednym
-// rzędzie oraz linia subdomeny: neutralna bez konfiguracji Vercela, z „Włącz subdomenę”, gdy jej brakuje.
+// rzędzie oraz neutralna linia subdomeny bez „Ponów”, gdy subdomena nie dotyczy wydarzenia.
 
 const nav = { pathname: "/admin/events/ev1/engagement" };
 
@@ -135,7 +135,7 @@ describe("nagłówek wydarzenia", () => {
 });
 
 describe("linia subdomeny", () => {
-  it("celowo nieaktywna: neutralne wyjaśnienie, bez „nieaktywna” i bez „Ponów”", () => {
+  it("nie dotyczy wydarzenia: neutralne wyjaśnienie, bez „nieaktywna” i bez „Ponów”", () => {
     const html = renderToStaticMarkup(<SubdomainStatus eventId="ev1" slug="next-stop" initialState="unknown" />);
     expect(html).toContain("Dodatkowy adres (subdomena) nie jest aktywny. Strona działa pod");
     expect(html).toContain("eventro.pl/e/next-stop");
@@ -147,13 +147,5 @@ describe("linia subdomeny", () => {
     const html = renderToStaticMarkup(<SubdomainStatus eventId="ev1" slug="next-stop" initialState="error" />);
     expect(html).toContain("nieaktywna");
     expect(html).toContain("Ponów");
-  });
-
-  it("brak domeny w Vercelu przy planie z subdomeną: przycisk „Włącz subdomenę”", () => {
-    const html = renderToStaticMarkup(<SubdomainStatus eventId="ev1" slug="next-stop" initialState="missing" />);
-    expect(html).toContain("Włącz subdomenę");
-    expect(html).toContain("next-stop.eventro.pl");
-    expect(html).toContain("Subdomena nie jest włączona (to tylko dodatkowy adres).");
-    expect(html).not.toContain("Ponów");
   });
 });

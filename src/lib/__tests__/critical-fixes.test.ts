@@ -108,7 +108,7 @@ describe("akcje wydarzenia wymagają właściciela", () => {
     expect(calls.vercel).toEqual(["remove cudzy.eventro.pl"]);
   });
 
-  it("„Włącz subdomenę”: stan po kliknięciu zgodny z tym, co faktycznie jest w Vercelu", async () => {
+  it("„Ponów”: stan po kliknięciu zgodny z tym, co faktycznie jest w Vercelu", async () => {
     own.event = { id: "e" };
     vercel.status = { name: "cudzy.eventro.pl", verified: true };
     expect(await eventActions.retrySubdomain("e")).toBe("activating"); // świeżo dodana: certyfikat w drodze

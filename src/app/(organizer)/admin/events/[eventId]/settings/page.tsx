@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getOwnEvent } from "@/lib/events";
 import { getPaidOrderCount } from "@/lib/orders";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getDomainStatus, vercelDomainsConfigured } from "@/lib/vercel-domains";
+import { vercelDomainsConfigured } from "@/lib/vercel-domains";
 import { EventEditForm } from "../form";
 import { ChecklistRestoreButton } from "../event-checklist";
 import { computeChecklist, missingBeforePublish } from "@/lib/event-checklist";
@@ -12,7 +12,9 @@ import { getPlanExtras } from "@/lib/event-plan-data";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
-import { SubdomainStatus, type SubdomainState } from "../subdomain-status";
+import { SubdomainStatus } from "../subdomain-status";
+import { after } from "next/server";
+import { ensureEventSubdomain, readEventSubdomain, type SubdomainState } from "@/lib/event-subdomain";
 import { featureGate, hasFeature } from "@/lib/entitlements";
 import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
 import { eventUsesTickets } from "@/lib/tickets";
@@ -65,23 +67,17 @@ export default async function EventSettingsPage({
     return "Wyprzedany.";
   };
   const domainView = domainRow && domainGate.ok ? await checkCustomDomain(domainRow) : null;
-  const rootDomain = process.env.ROOT_DOMAIN ?? "eventro.pl";
-  let subdomainInitialState: SubdomainState = "unknown";
-
-  if (isPublished && subdomainsGate.ok && vercelDomainsConfigured()) {
-    const domainStatus = await getDomainStatus(`${event.slug}.${rootDomain}`);
-    if (domainStatus === "missing") {
-      // Plan pozwala, a domeny nie ma w projekcie Vercel (np. dodanie przy publikacji przepadło):
-      // organizator może ją włączyć przyciskiem.
-      subdomainInitialState = "missing";
-    } else if (domainStatus === null) {
-      subdomainInitialState = "error";
-    } else if (domainStatus.verified) {
-      subdomainInitialState = "active";
-    } else {
-      subdomainInitialState = "activating";
-    }
+  // Subdomena powstaje sama: tu tylko odczyt (jedno zapytanie), a brakującą dodajemy w tle po wysłaniu
+  // strony — Ustawienia nie czekają na Vercela.
+  const subdomainRead = isPublished && subdomainsGate.ok ? await readEventSubdomain(event) : "unknown";
+  if (subdomainRead === "missing") {
+    after(() =>
+      ensureEventSubdomain(event).catch((err) =>
+        console.error("[subdomain] ensure failed:", err instanceof Error ? err.name : "unknown"),
+      ),
+    );
   }
+  const subdomainInitialState: SubdomainState = subdomainRead === "missing" ? "activating" : subdomainRead;
 
   const admin = createAdminClient();
 

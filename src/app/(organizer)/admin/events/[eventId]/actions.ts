@@ -399,11 +399,13 @@ export async function retrySubdomain(
   const supabase = await createClient();
   const { data: event } = await supabase
     .from("events")
-    .select("slug, organization_id")
+    .select("slug, organization_id, status")
     .eq("id", eventId)
     .maybeSingle();
 
   if (!event) return "error";
+  // Subdomena tylko dla opublikowanego wydarzenia (jak przy publikacji).
+  if (event.status !== "published" && event.status !== "live") return "error";
   if (!(await hasFeature(event.organization_id, "subdomains"))) return "error";
   if (!hasVercelConfig()) return "error";
 

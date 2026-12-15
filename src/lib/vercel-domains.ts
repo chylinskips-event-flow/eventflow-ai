@@ -37,7 +37,7 @@ function projectPathV9(suffix = "") {
 }
 
 export type DomainResult = { ok: true; alreadyExists?: true } | { ok: false; error: string };
-/** "missing" = domeny nie ma w projekcie (404), np. dodanie przy publikacji się nie udało; panel pokazuje „Włącz subdomenę”. */
+/** "missing" = domeny nie ma w projekcie (404), np. dodanie przy publikacji się nie udało; panel dodaje ją sam (event-subdomain.ts). */
 export type DomainStatus = { verified: boolean; name: string } | "missing" | null;
 
 /** Rejestruje domenę w projekcie Vercel. Idempotentna — domain_already_in_use → ok. */

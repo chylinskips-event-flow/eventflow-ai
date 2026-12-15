@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { ensureEventSubdomainThrottled } from "@/lib/event-subdomain";
 import {
   AlertTriangle,
   CalendarClock,
@@ -62,6 +64,16 @@ export default async function EventDashboardPage({
 
   const event = await getOwnEvent(eventId);
   if (!event) notFound();
+
+  // Samonaprawa subdomeny po wysłaniu strony (nie spowalnia pulpitu), najwyżej raz na 15 minut:
+  // gdy opublikowanemu wydarzeniu brakuje subdomeny w projekcie Vercel, dodajemy ją.
+  if (event.status === "published" || event.status === "live") {
+    after(() =>
+      ensureEventSubdomainThrottled(event).catch((err) =>
+        console.error("[subdomain] ensure failed:", err instanceof Error ? err.name : "unknown"),
+      ),
+    );
+  }
 
   const admin = createAdminClient();
   const countFor = (table: "ticket_types" | "sessions" | "speakers" | "partners") =>
