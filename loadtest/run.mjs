@@ -5,29 +5,41 @@
 //   rejestracja — N nowych osób wysyła formularz rejestracji w oknie --window sekund
 //   checkin     — N osób przechodzi przez --stations stanowisk recepcji w oknie --window sekund
 // Użycie: node loadtest/run.mjs <scenariusz> --vus 100,200,300,500 [--duration 120] [--window 60]
+//         [--target staging] [--yes] [--max-errors 5]
+// --max-errors: próg odsetka błędów (%); po jego przekroczeniu bieżący poziom kończy się wcześniej
+// i kolejne poziomy się nie uruchamiają. Na stagingu domyślnie 5%, lokalnie bez progu.
 import { execSync } from "node:child_process";
 import {
-  APP_URL,
+  TARGET,
   actionId,
+  appGet,
   attendeeCookie,
   callAction,
   callFormAction,
+  confirmTarget,
+  deploymentMarker,
+  email,
   loadState,
   parseArgs,
+  preflight,
   saveResult,
   sleep,
   summarize,
 } from "./lib.mjs";
+import { parseMaxErrors, shouldAbort } from "./target.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const scenario = args._[0];
 const levels = String(args.vus ?? "100").split(",").map(Number);
 const durationS = Number(args.duration ?? 120);
 const windowS = Number(args.window ?? 60);
+const maxErrors = parseMaxErrors(args["max-errors"], TARGET);
 const st = loadState();
 const L = st.live;
+let aborted = false;
 
 function dbTransactions() {
+  if (TARGET !== "local") return NaN; // liczba transakcji tylko z lokalnej bazy w Dockerze
   try {
     const out = execSync(
       `docker exec supabase_db_${process.env.LT_PROJECT ?? "Event-Flow"} psql -U postgres -tAc "select xact_commit+xact_rollback from pg_stat_database where datname='postgres'"`,
@@ -52,14 +64,13 @@ async function timed(name, samples, fn) {
     err = e?.name === "TimeoutError" ? "timeout" : String(e?.cause?.code ?? e?.message ?? e).slice(0, 60);
   }
   samples.push({ name, ok, ms: performance.now() - t0, err, t: Date.now() });
+  if (!aborted && shouldAbort(samples, maxErrors)) {
+    aborted = true;
+    console.warn(`[stop] Odsetek błędów powyżej ${maxErrors}% — kończę bieżący poziom i nie uruchamiam kolejnych.`);
+  }
 }
 
-const get = (path, cookie, rsc = false) =>
-  fetch(`${APP_URL}${path}`, {
-    headers: { Cookie: cookie, ...(rsc ? { RSC: "1" } : {}) },
-    redirect: "manual",
-    signal: AbortSignal.timeout(60_000),
-  });
+const get = (path, cookie, rsc = false) => appGet(path, { cookie, rsc });
 
 function byName(samples) {
   const groups = {};
@@ -71,8 +82,8 @@ function byName(samples) {
 async function sesja(vus) {
   const samples = [];
   const sessionPath = `/e/${L.slug}/agenda/${L.sessionId}`;
-  const voteId = actionId("agenda/[sessionId]/actions.ts", "toggleQuestionVote");
-  const pollId = actionId("agenda/[sessionId]/actions.ts", "answerPoll");
+  const voteId = await actionId("toggleQuestionVote", st);
+  const pollId = await actionId("answerPoll", st);
   const end = Date.now() + durationS * 1000;
   const users = st.attendees.slice(0, vus);
   await Promise.all(
@@ -80,7 +91,7 @@ async function sesja(vus) {
       const cookie = attendeeCookie(L.id, a.token);
       await sleep(Math.random() * 10_000); // telefony nie odświeżają się w tej samej sekundzie
       let tick = 0;
-      while (Date.now() < end) {
+      while (Date.now() < end && !aborted) {
         const next = Date.now() + 10_000;
         await timed("odświeżenie sesji (RSC)", samples, () => get(sessionPath, cookie, true));
         // co ~5. odświeżenie: głos na pytanie albo odpowiedź w ankiecie
@@ -113,7 +124,7 @@ async function strona(vus) {
     users.map(async (a) => {
       const cookie = attendeeCookie(L.id, a.token);
       await sleep(Math.random() * 8000);
-      while (Date.now() < end) {
+      while (Date.now() < end && !aborted) {
         await timed("strona wydarzenia", samples, () => get(`/e/${L.slug}`, cookie));
         await think();
         await timed("agenda", samples, () => get(`/e/${L.slug}/agenda`, cookie));
@@ -129,17 +140,18 @@ async function strona(vus) {
 async function rejestracja(vus, levelIdx) {
   const samples = [];
   const R = st.register;
-  const id = actionId("register/actions.ts", "registerAttendee");
+  const id = await actionId("registerAttendee", st);
   const tag = `${Date.now().toString(36)}-${levelIdx}`;
   await Promise.all(
     Array.from({ length: vus }, async (_, i) => {
       await sleep(Math.random() * windowS * 1000);
+      if (aborted) return;
       await timed("rejestracja (formularz)", samples, () =>
         callFormAction(
           `/e/${R.slug}/register`,
           id,
           [R.id, R.slug],
-          { first_name: `Nowy${i}`, last_name: "Rejestrujący", email: `r${i}-${tag}@load.test`, gdpr_consent: "on" },
+          { first_name: `Nowy${i}`, last_name: "Rejestrujący", email: email(`r${i}-${tag}`), gdpr_consent: "on" },
           { headers: { "X-Forwarded-For": `10.${levelIdx}.${i >> 8}.${i & 255}` } },
         ),
       );
@@ -151,7 +163,7 @@ async function rejestracja(vus, levelIdx) {
 async function checkin(vus, levelIdx) {
   const samples = [];
   const stations = Number(args.stations ?? 4);
-  const id = actionId("recepcja/[token]/actions.ts", "staffCheckInByQr");
+  const id = await actionId("staffCheckInByQr", st);
   const path = `/e/${L.slug}/recepcja/${L.receptionToken}`;
   // każdy poziom używa innych osób (pula 600), żeby skan nie był „już zameldowany”
   const offset = [0, 100, 300, 0][levelIdx] ?? 0;
@@ -161,7 +173,7 @@ async function checkin(vus, levelIdx) {
   const waits = [];
   await Promise.all(
     Array.from({ length: stations }, async () => {
-      while (queue.length) {
+      while (queue.length && !aborted) {
         const item = queue.shift();
         const delay = item.at - Date.now();
         if (delay > 0) await sleep(delay);
@@ -182,12 +194,24 @@ if (!SCENARIOS[scenario]) {
   process.exit(1);
 }
 
+if (!levels.length || levels.some((n) => !Number.isInteger(n) || n < 1)) {
+  console.error("--vus wymaga listy dodatnich liczb całkowitych, np. 50,100,200.");
+  process.exit(1);
+}
+await confirmTarget(`Scenariusz „${scenario}”, poziomy ${levels.join(", ")} osób, próg błędów ${maxErrors}%`);
+await preflight(st);
+const marker = TARGET === "staging" ? await deploymentMarker(st) : null;
+
 const results = [];
 for (const [idx, vus] of levels.entries()) {
   if (scenario === "checkin" && idx === 3) {
     // 500 osób: reset zameldowań przed ostatnim poziomem
     const { admin } = await import("./lib.mjs");
     await admin().from("attendees").update({ checked_in_at: null, checked_in_by: null }).eq("event_id", L.id);
+  }
+  if (marker && (await deploymentMarker(st)) !== marker) {
+    console.error("[stop] Gałąź staging ma nowe wdrożenie — identyfikatory akcji są nieaktualne. Uruchom test od nowa.");
+    break;
   }
   const tx0 = dbTransactions();
   const t0 = Date.now();
@@ -207,6 +231,10 @@ for (const [idx, vus] of levels.entries()) {
   results.push(res);
   console.log(JSON.stringify({ vus, rps: res.rps, dbTxPerRequest: res.dbTxPerRequest, ...res.all, queueWaitP95: res.queueWaitP95 }));
   for (const [k, v] of Object.entries(res.byName)) console.log(`   ${k}: n=${v.requests} p50=${v.p50} p95=${v.p95} p99=${v.p99} błędy=${v.errorRate}%`);
+  if (aborted) {
+    console.warn(`[stop] Przerwano na poziomie ${vus} osób (błędy ${res.all.errorRate}%).`);
+    break;
+  }
   await sleep(5000);
 }
 saveResult(`${scenario}-${Date.now()}`, results);

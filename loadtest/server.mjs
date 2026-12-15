@@ -2,7 +2,12 @@
 // i build produkcyjny Next na lokalnym Supabase. Te same zmienne co w playwright.config.ts.
 // Użycie: node loadtest/server.mjs [--build]   (bez --build używa istniejącego .next)
 import { spawn, spawnSync } from "node:child_process";
-import { APP_PORT, APP_URL, FAKE_MAIL_URL, MAIL_PORT, ROOT, localSupabase, parseArgs, sleep } from "./lib.mjs";
+import { APP_PORT, APP_URL, FAKE_MAIL_URL, MAIL_PORT, ROOT, TARGET, localSupabase, parseArgs, sleep } from "./lib.mjs";
+
+if (TARGET !== "local") {
+  console.error("server.mjs uruchamia lokalny serwer — na stagingu aplikacja działa na Vercelu (bez --target staging).");
+  process.exit(1);
+}
 
 const args = parseArgs(process.argv.slice(2));
 const sb = localSupabase();

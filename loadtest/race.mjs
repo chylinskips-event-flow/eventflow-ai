@@ -1,7 +1,20 @@
 // Testy zapisów w tej samej chwili (poprawność, nie szybkość): wiele żądań naraz,
-// potem sprawdzenie stanu w LOKALNEJ bazie. Każdy test zwraca ZALICZONY / NIEZALICZONY.
-// Użycie: node loadtest/race.mjs [nazwa…]
-import { actionId, admin, attendeeCookie, callAction, callFormAction, loadState, parseArgs, saveResult, sleep } from "./lib.mjs";
+// potem sprawdzenie stanu w bazie celu. Każdy test zwraca ZALICZONY / NIEZALICZONY.
+// Użycie: node loadtest/race.mjs [nazwa…] [--target staging] [--yes]
+import {
+  actionId,
+  admin,
+  attendeeCookie,
+  callAction,
+  callFormAction,
+  confirmTarget,
+  email,
+  loadState,
+  parseArgs,
+  preflight,
+  saveResult,
+  sleep,
+} from "./lib.mjs";
 
 const st = loadState();
 const L = st.live;
@@ -28,7 +41,7 @@ const TESTS = {
   // 30 osób naraz po 5 ostatnich darmowych biletów
   async ostatnieBilety() {
     const T = st.tickets;
-    const id = actionId("checkout/actions.ts", "completeFreeCheckout");
+    const id = await actionId("completeFreeCheckout", st);
     const res = await Promise.all(
       Array.from({ length: 30 }, (_, i) =>
         statusOf(
@@ -36,7 +49,7 @@ const TESTS = {
             `/e/${T.slug}/checkout?ticket=${T.ticketTypeId}`,
             id,
             [T.id, T.slug, T.ticketTypeId],
-            { first_name: `Kupujący${i}`, last_name: "Wyścig", email: `bilet${i}-${tag}@load.test`, gdpr_consent: "on" },
+            { first_name: `Kupujący${i}`, last_name: "Wyścig", email: email(`bilet${i}-${tag}`), gdpr_consent: "on" },
             { headers: xff(i) },
           ),
         ),
@@ -55,21 +68,21 @@ const TESTS = {
   // ten sam e-mail wysłany 10 razy naraz (podwójne kliknięcie, kilka kart)
   async tenSamEmail() {
     const R = st.register;
-    const id = actionId("register/actions.ts", "registerAttendee");
-    const email = `duplikat-${tag}@load.test`;
+    const id = await actionId("registerAttendee", st);
+    const dup = email(`duplikat-${tag}`);
     const res = await Promise.all(
       Array.from({ length: 10 }, (_, i) =>
-        statusOf(callFormAction(`/e/${R.slug}/register`, id, [R.id, R.slug], { first_name: "Podwójny", last_name: "Klik", email, gdpr_consent: "on" }, { headers: xff(100 + i) })),
+        statusOf(callFormAction(`/e/${R.slug}/register`, id, [R.id, R.slug], { first_name: "Podwójny", last_name: "Klik", email: dup, gdpr_consent: "on" }, { headers: xff(100 + i) })),
       ),
     );
-    const { count } = await db.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", R.id).ilike("email", email);
+    const { count } = await db.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", R.id).ilike("email", dup);
     return { pass: count === 1, details: { rekordyZTymEmailem: count, oczekiwane: 1, http: tally(res) } };
   },
 
   // limit 10 pytań na osobę: 20 pytań wysłanych naraz
   async limitPytan() {
     const a = st.attendees[550];
-    const id = actionId("agenda/[sessionId]/actions.ts", "askQuestion");
+    const id = await actionId("askQuestion", st);
     const path = `/e/${L.slug}/agenda/${L.sessionId}`;
     const cookie = attendeeCookie(L.id, a.token);
     const res = await Promise.all(
@@ -83,7 +96,7 @@ const TESTS = {
   async podwojnySkan() {
     const a = st.attendees[560];
     await db.from("attendees").update({ checked_in_at: null, checked_in_by: null }).eq("id", a.id);
-    const id = actionId("recepcja/[token]/actions.ts", "staffCheckInByQr");
+    const id = await actionId("staffCheckInByQr", st);
     const path = `/e/${L.slug}/recepcja/${L.receptionToken}`;
     const res = await Promise.all(Array.from({ length: 3 }, () => statusOf(callAction(path, id, [L.receptionToken, a.checkIn]))));
     const firstTime = res.filter((r) => /"alreadyCheckedIn":false/.test(r.body)).length;
@@ -93,7 +106,7 @@ const TESTS = {
   // 150 osób głosuje (i część cofa głos) na jedno pytanie naraz: licznik = liczba głosów
   async licznikGlosow() {
     const q = L.questionIds[39];
-    const id = actionId("agenda/[sessionId]/actions.ts", "toggleQuestionVote");
+    const id = await actionId("toggleQuestionVote", st);
     const path = `/e/${L.slug}/agenda/${L.sessionId}`;
     const voters = st.attendees.slice(100, 250);
     const res = (await Promise.all(
@@ -111,7 +124,7 @@ const TESTS = {
 
   // 200 osób odpowiada w ankiecie, każda 3 razy naraz z różnymi odpowiedziami
   async ankieta() {
-    const id = actionId("agenda/[sessionId]/actions.ts", "answerPoll");
+    const id = await actionId("answerPoll", st);
     const path = `/e/${L.slug}/agenda/${L.sessionId}`;
     const people = st.attendees.slice(300, 500);
     const ids = people.map((p) => p.id);
@@ -137,6 +150,13 @@ function tally(res) {
 }
 
 const names = args._.length ? args._ : Object.keys(TESTS);
+const unknown = names.filter((n) => !TESTS[n]);
+if (unknown.length) {
+  console.error(`Nieznane testy: ${unknown.join(", ")}. Dostępne: ${Object.keys(TESTS).join(", ")}`);
+  process.exit(1);
+}
+await confirmTarget(`Testy wyścigów: ${names.join(", ")}`);
+await preflight(st);
 const results = {};
 for (const n of names) {
   const r = await TESTS[n]();

@@ -48,5 +48,5 @@ next-env.d.ts
 /test-results/
 
 # testy obciążenia (lokalne dane i wyniki)
-/loadtest/.state.json
+/loadtest/.state*.json
 /loadtest/wyniki/
