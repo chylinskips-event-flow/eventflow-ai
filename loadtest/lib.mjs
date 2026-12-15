@@ -6,6 +6,8 @@
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
+import http from "node:http";
+import https from "node:https";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
@@ -150,11 +152,54 @@ export function attendeeCookie(eventId, token) {
   return `${name}=${token}`;
 }
 
+// Żądania do aplikacji idą przez node:http(s) z własną pulą połączeń HTTP/1.1, a nie przez
+// globalny fetch: fetch w Node wysyłał równoległe POST-y (Server Actions) jeden po drugim,
+// co w pomiarach wyglądało jak kolejka po stronie serwera (sprawdzone curl-em równolegle).
+const AGENTS = {
+  "http:": new http.Agent({ keepAlive: true, maxSockets: Infinity }),
+  "https:": new https.Agent({ keepAlive: true, maxSockets: Infinity }),
+};
+
+/** Żądanie do aplikacji (ścieżka względem APP_URL). */
+export function appRequest(path, opts) {
+  return requestUrl(`${APP_URL}${path}`, opts);
+}
+
+/** Żądanie HTTP(S); zwraca standardowy Response (bez podążania za przekierowaniami). */
+export async function requestUrl(target, { method = "GET", headers = {}, body, timeoutMs = 60_000 } = {}) {
+  const url = new URL(target);
+  const lib = url.protocol === "https:" ? https : http;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let payload = body;
+  const outHeaders = { ...headers };
+  if (body instanceof FormData) {
+    const req = new Request(url, { method: "POST", body });
+    payload = Buffer.from(await req.arrayBuffer());
+    outHeaders["Content-Type"] = req.headers.get("content-type");
+  }
+  if (payload !== undefined) outHeaders["Content-Length"] = Buffer.byteLength(payload);
+  return new Promise((resolve, reject) => {
+    const rq = lib.request(url, { method, headers: outHeaders, agent: AGENTS[url.protocol], signal }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("error", reject);
+      res.on("end", () => {
+        const h = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) for (const item of [].concat(v)) h.append(k, item);
+        resolve(new Response(res.statusCode === 204 || res.statusCode === 304 ? null : Buffer.concat(chunks), { status: res.statusCode, headers: h }));
+      });
+    });
+    rq.on("error", (e) => reject(signal.aborted ? signal.reason : e));
+    if (payload !== undefined) rq.write(payload);
+    rq.end();
+  });
+}
+
 /** GET do aplikacji (opcjonalnie jako odświeżenie RSC). */
 export function appGet(path, { cookie, rsc = false, timeoutMs = 60_000 } = {}) {
   const headers = appHeaders(rsc ? { RSC: "1" } : {});
   if (cookie) headers.Cookie = cookie;
-  return fetch(`${APP_URL}${path}`, { headers, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+  return appRequest(path, { headers, timeoutMs });
 }
 
 /** Nazwa wydarzenia na żywo z seeda — znacznik, że aplikacja czyta bazę seeda. */
@@ -286,7 +331,7 @@ export const localManifestActionId = (name) => manifestActionId(ACTIONS[name].fi
 export async function callAction(path, id, args, { cookie, timeoutMs = 60_000 } = {}) {
   const headers = appHeaders({ "Next-Action": id, Accept: "text/x-component", "Content-Type": "text/plain;charset=UTF-8" });
   if (cookie) headers.Cookie = cookie;
-  return fetch(`${APP_URL}${path}`, { method: "POST", headers, body: JSON.stringify(args), redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+  return appRequest(path, { method: "POST", headers, body: JSON.stringify(args), timeoutMs });
 }
 
 /** Wywołanie Server Action z formularzem (useActionState): bound args + prevState + FormData. */
@@ -299,7 +344,7 @@ export async function callFormAction(path, id, boundArgs, fields, { cookie, head
   fd.append("0", JSON.stringify([...boundArgs, { status: "idle" }, "$K1"]));
   const headers = appHeaders({ "Next-Action": id, Accept: "text/x-component", ...extra });
   if (cookie) headers.Cookie = cookie;
-  return fetch(`${APP_URL}${path}`, { method: "POST", headers, body: fd, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+  return appRequest(path, { method: "POST", headers, body: fd, timeoutMs });
 }
 
 // --- Statystyki ---
