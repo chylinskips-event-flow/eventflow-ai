@@ -225,7 +225,6 @@ function buildFormatter(
 
 const dayFormatterCache = new Map<string, Intl.DateTimeFormat>();
 const dateKeyFormatterCache = new Map<string, Intl.DateTimeFormat>();
-const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
 const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 // Nagłówek dnia, np. "wtorek, 15 lipca".
@@ -266,20 +265,20 @@ export function formatDate(
   }).format(new Date(value));
 }
 
-// Data + godzina, np. "15 lip 2026, 14:00" (hero publicznej strony).
+// Data + godzina, np. "15 lipca 2026, 14:00" (hero publicznej strony).
+// Pełna nazwa miesiąca w dopełniaczu: skrót z dateStyle "medium" dawał
+// "13 maj 2027" (skrót maja to mianownik), co czyta się jak błąd. Datę i
+// godzinę składamy osobno, bo dateStyle "long" + timeStyle gubi przecinek.
 export function formatDateTime(
   value: string | null,
   timeZone?: string | null,
 ): string | null {
   if (!value) return null;
-  return buildFormatter(dateTimeFormatterCache, timeZone, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return `${formatDate(value, timeZone)}, ${formatTime(value, timeZone)}`;
 }
 
 // Zakres data+godzina bez redundancji: gdy start i koniec są tego samego dnia
-// (w strefie eventu) pokazujemy datę raz — "15 lip 2026, 08:30 – 16:00";
+// (w strefie eventu) pokazujemy datę raz — "15 lipca 2026, 08:30 – 16:00";
 // przy różnych dniach pełny zakres z datą po obu stronach.
 export function formatDateTimeRange(
   startsAt: string | null,
