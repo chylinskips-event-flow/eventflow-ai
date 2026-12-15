@@ -1,11 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { getCurrentAttendee } from "@/lib/attendee-session";
-import { getEventBySlugForRegistration } from "@/lib/events";
-import { isProgramVisible } from "@/lib/event-stages";
-import { getEventSessionById } from "@/lib/sessions";
-import { hasFeature } from "@/lib/entitlements";
+import type { Attendee } from "@/lib/attendees";
+import { getSessionAccessCached, type SessionAccess } from "@/lib/engagement-live";
+import type { ParticipantQuestion } from "@/lib/engagement";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   FEEDBACK_COMMENT_MAX_LENGTH,
@@ -13,30 +11,57 @@ import {
   canAskQuestions,
   canRateSession,
   parsePollOptions,
+  publicAuthorName,
   validateQuestionContent,
-  type EventStatus,
 } from "@/lib/engagement-core";
 
-export type EngagementActionState = { status: "idle" | "success" | "error"; message?: string };
+// Akcje NIE przeliczają strony (bez revalidatePath): zwracają nowy stan, a klient pokazuje go od razu.
+// Pozostali uczestnicy zobaczą zmianę przy najbliższym odświeżeniu (trasa …/state, co ok. 10 s).
+// `at` = chwila po zapisie (czas serwera); klient trzyma swój stan, dopóki nie dostanie nowszej migawki.
+
+export type EngagementActionState = {
+  status: "idle" | "success" | "error";
+  message?: string;
+  /** askQuestion: nowe pytanie do pokazania od razu na liście. */
+  question?: ParticipantQuestion;
+  at?: string;
+};
+
+export type VoteResult =
+  | { status: "success"; voted: boolean; vote_count: number; at: string }
+  | { status: "error"; message: string };
+
+export type PollAnswerResult = { status: "success"; at: string } | { status: "error"; message: string };
 
 const SESSION_EXPIRED = "Sesja wygasła. Zeskanuj swój kod QR ponownie, aby się zalogować.";
 const UNAVAILABLE = "Ta funkcja nie jest dostępna dla tego wydarzenia.";
+const TRY_AGAIN = "Nie udało się połączyć. Spróbuj ponownie za chwilę.";
 
 /**
  * Kontekst akcji: uczestnik WYŁĄCZNIE z cookie (nigdy z parametru), sesja musi należeć
  * do eventu uczestnika, a organizator musi mieć funkcję live_qa w planie.
+ * Wydarzenie i sesja z krótkiego cache (engagement-live.ts); błąd bazy ≠ „sesja wygasła”.
  */
-async function participantContext(slug: string, sessionId: string) {
-  const attendee = await getCurrentAttendee(slug);
-  if (!attendee) return { error: SESSION_EXPIRED } as const;
-  const event = await getEventBySlugForRegistration(slug);
-  if (!event || event.id !== attendee.event_id) return { error: SESSION_EXPIRED } as const;
-  // Program ukryty do premiery etapu (event-stages.ts) — bez pytań, ankiet i ocen.
-  if (!isProgramVisible(event)) return { error: "Sesja nie istnieje." } as const;
-  const session = await getEventSessionById(event.id, sessionId);
-  if (!session) return { error: "Sesja nie istnieje." } as const;
-  if (!(await hasFeature(event.organization_id, "live_qa"))) return { error: UNAVAILABLE } as const;
-  return { attendee, event, session } as const;
+async function participantContext(
+  slug: string,
+  sessionId: string,
+): Promise<
+  | { error: string }
+  | { attendee: Attendee; event: SessionAccess["event"]; session: SessionAccess["session"] }
+> {
+  let attendee: Attendee | null;
+  let access: SessionAccess | null;
+  try {
+    [attendee, access] = await Promise.all([getCurrentAttendee(slug), getSessionAccessCached(slug, sessionId)]);
+  } catch {
+    return { error: TRY_AGAIN };
+  }
+  if (!attendee) return { error: SESSION_EXPIRED };
+  // Nie ma wydarzenia o tym adresie, sesji albo program czeka na premierę.
+  if (!access) return { error: "Sesja nie istnieje." };
+  if (access.event.id !== attendee.event_id) return { error: SESSION_EXPIRED };
+  if (!access.liveQa) return { error: UNAVAILABLE };
+  return { attendee, event: access.event, session: access.session };
 }
 
 const QUESTION_LIMIT_MESSAGE = `Możesz zadać najwyżej ${MAX_QUESTIONS_PER_ATTENDEE} pytań do jednej sesji.`;
@@ -44,10 +69,6 @@ const QUESTION_LIMIT_MESSAGE = `Możesz zadać najwyżej ${MAX_QUESTIONS_PER_ATT
 /** Błąd wyzwalacza enforce_question_limit (limit pytań przekroczony przy równoczesnych wysłaniach). */
 function isQuestionLimitError(error: { code?: string; message?: string }): boolean {
   return error.code === "P0001" && (error.message ?? "").includes("question_limit_reached");
-}
-
-function revalidateSession(slug: string, sessionId: string) {
-  revalidatePath(`/e/${slug}/agenda/${sessionId}`);
 }
 
 export async function askQuestion(
@@ -58,10 +79,10 @@ export async function askQuestion(
 ): Promise<EngagementActionState> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
-  if (ctx.session.questions_enabled === false) {
+  if (!ctx.session.questions_enabled) {
     return { status: "error", message: "Pytania do tej sesji są wyłączone." };
   }
-  if (!canAskQuestions(ctx.event.status as EventStatus)) {
+  if (!canAskQuestions(ctx.event.status)) {
     return { status: "error", message: "Pytania można zadawać przed wydarzeniem i w jego trakcie." };
   }
 
@@ -71,83 +92,118 @@ export async function askQuestion(
   // Adresat pytania (panel): tylko prelegent przypisany do TEJ sesji.
   const rawTarget = formData.get("target_speaker_id");
   const targetSpeakerId = typeof rawTarget === "string" && rawTarget ? rawTarget : null;
-  if (targetSpeakerId && !ctx.session.speakers.some(({ speaker }) => speaker.id === targetSpeakerId)) {
+  const target = targetSpeakerId ? ctx.session.speakers.find((sp) => sp.id === targetSpeakerId) : null;
+  if (targetSpeakerId && !target) {
     return { status: "error", message: "Wybrany prelegent nie występuje w tej sesji." };
   }
 
   const admin = createAdminClient();
-  const { count } = await admin
+  const { count, error: countError } = await admin
     .from("questions")
     .select("id", { count: "exact", head: true })
     .eq("session_id", sessionId)
     .eq("attendee_id", ctx.attendee.id);
+  if (countError) return { status: "error", message: TRY_AGAIN };
   // Szybka odpowiedź bez zapisu; limit przy równoczesnych wysłaniach pilnuje wyzwalacz w bazie
   // (enforce_question_limit, ten sam limit).
   if ((count ?? 0) >= MAX_QUESTIONS_PER_ATTENDEE) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
 
-  const { error } = await admin.from("questions").insert({
-    session_id: sessionId,
-    attendee_id: ctx.attendee.id,
-    content: validated.content,
-    is_anonymous: formData.get("anonymous") === "on",
-    target_speaker_id: targetSpeakerId,
-  });
-  if (error) {
-    if (isQuestionLimitError(error)) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
-    console.error("[qa] question insert failed:", error.code ?? "");
+  const isAnonymous = formData.get("anonymous") === "on";
+  const { data: created, error } = await admin
+    .from("questions")
+    .insert({
+      session_id: sessionId,
+      attendee_id: ctx.attendee.id,
+      content: validated.content,
+      is_anonymous: isAnonymous,
+      target_speaker_id: targetSpeakerId,
+    })
+    .select("id, status, vote_count, created_at")
+    .single();
+  if (error || !created) {
+    if (error && isQuestionLimitError(error)) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
+    console.error("[qa] question insert failed:", error?.code ?? "");
     return { status: "error", message: "Nie udało się wysłać pytania. Spróbuj ponownie." };
   }
 
-  revalidateSession(slug, sessionId);
-  return { status: "success", message: "Pytanie wysłane." };
+  return {
+    status: "success",
+    message: "Pytanie wysłane.",
+    at: new Date().toISOString(),
+    question: {
+      id: created.id,
+      content: validated.content,
+      status: created.status === "hidden" ? "pending" : created.status,
+      vote_count: created.vote_count ?? 0,
+      created_at: created.created_at,
+      author: publicAuthorName(isAnonymous, ctx.attendee),
+      target: target?.name || null,
+      is_mine: true,
+      has_voted: false,
+    },
+  };
 }
 
-export async function toggleQuestionVote(
+/**
+ * Głos na pytanie według intencji (`voted`), a nie przełącznik stanu w bazie: powtórzone
+ * albo spóźnione kliknięcie „zagłosuj” nie cofa głosu. Zwraca nowy licznik.
+ */
+export async function setQuestionVote(
   slug: string,
   sessionId: string,
   questionId: string,
-): Promise<EngagementActionState> {
+  voted: boolean,
+): Promise<VoteResult> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
-  if (ctx.session.questions_enabled === false) {
+  if (!ctx.session.questions_enabled) {
     return { status: "error", message: "Pytania do tej sesji są wyłączone." };
   }
 
   const admin = createAdminClient();
-  const { data: question } = await admin
+  const { data: question, error: readError } = await admin
     .from("questions")
-    .select("id, attendee_id, status")
+    .select("id, attendee_id, status, vote_count")
     .eq("id", questionId)
     .eq("session_id", sessionId)
     .maybeSingle();
+  if (readError) return { status: "error", message: TRY_AGAIN };
   if (!question || question.status === "hidden") {
     return { status: "error", message: "Pytanie nie istnieje." };
   }
   if (question.attendee_id === ctx.attendee.id) {
     return { status: "error", message: "Nie możesz głosować na własne pytanie." };
   }
+  if (question.status === "answered") {
+    return { status: "error", message: "To pytanie ma już odpowiedź." };
+  }
 
-  const { data: existing } = await admin
-    .from("question_votes")
-    .select("question_id")
-    .eq("question_id", questionId)
-    .eq("attendee_id", ctx.attendee.id)
-    .maybeSingle();
-
-  const { error } = existing
+  // Zapis zwraca wiersz tylko wtedy, gdy coś się zmieniło (brak = głos już był / już go nie było).
+  const { data: changed, error } = voted
     ? await admin
+        .from("question_votes")
+        .upsert(
+          { question_id: questionId, attendee_id: ctx.attendee.id },
+          { onConflict: "question_id,attendee_id", ignoreDuplicates: true },
+        )
+        .select("question_id")
+    : await admin
         .from("question_votes")
         .delete()
         .eq("question_id", questionId)
         .eq("attendee_id", ctx.attendee.id)
-    : await admin.from("question_votes").insert({ question_id: questionId, attendee_id: ctx.attendee.id });
-  // 23505 = równoległy podwójny klik — głos już jest, stan poprawny.
-  if (error && error.code !== "23505") {
-    return { status: "error", message: "Nie udało się zapisać głosu." };
-  }
+        .select("question_id");
+  if (error) return { status: "error", message: "Nie udało się zapisać głosu." };
 
-  revalidateSession(slug, sessionId);
-  return { status: "success" };
+  // Licznik z odczytu przed zapisem ± moja zmiana (wyzwalacz w bazie liczy dokładnie; inni
+  // mogli zagłosować w międzyczasie — to wyrówna najbliższe odświeżenie).
+  const delta = (changed?.length ?? 0) > 0 ? (voted ? 1 : -1) : 0;
+  return {
+    status: "success",
+    voted,
+    vote_count: Math.max(0, (question.vote_count ?? 0) + delta),
+    at: new Date().toISOString(),
+  };
 }
 
 export async function answerPoll(
@@ -155,18 +211,19 @@ export async function answerPoll(
   sessionId: string,
   pollId: string,
   optionId: string,
-): Promise<EngagementActionState> {
+): Promise<PollAnswerResult> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
 
   const admin = createAdminClient();
-  const { data: poll } = await admin
+  const { data: poll, error: readError } = await admin
     .from("polls")
     .select("id, status, options")
     .eq("id", pollId)
     .eq("session_id", sessionId)
     .eq("event_id", ctx.event.id)
     .maybeSingle();
+  if (readError) return { status: "error", message: TRY_AGAIN };
   if (!poll || poll.status !== "open") {
     return { status: "error", message: "Ankieta jest już zamknięta." };
   }
@@ -181,10 +238,9 @@ export async function answerPoll(
       { poll_id: pollId, attendee_id: ctx.attendee.id, selected_option_id: optionId },
       { onConflict: "poll_id,attendee_id" },
     );
-  if (error) return { status: "error", message: "Nie udało się zapisać odpowiedzi." };
+  if (error) return { status: "error", message: "Nie udało się zapisać odpowiedzi. Spróbuj ponownie." };
 
-  revalidateSession(slug, sessionId);
-  return { status: "success" };
+  return { status: "success", at: new Date().toISOString() };
 }
 
 export async function rateSession(
@@ -195,7 +251,7 @@ export async function rateSession(
 ): Promise<EngagementActionState> {
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
-  if (!canRateSession(ctx.session, ctx.event.status as EventStatus, new Date())) {
+  if (!canRateSession(ctx.session, ctx.event.status, new Date())) {
     return { status: "error", message: "Sesję można ocenić po jej rozpoczęciu." };
   }
 
@@ -217,6 +273,5 @@ export async function rateSession(
     );
   if (error) return { status: "error", message: "Nie udało się zapisać oceny." };
 
-  revalidateSession(slug, sessionId);
   return { status: "success", message: "Dziękujemy za ocenę!" };
 }

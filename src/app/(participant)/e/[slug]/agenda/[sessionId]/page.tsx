@@ -156,6 +156,7 @@ export default async function SessionPage({
           slug={slug}
           sessionId={session.id}
           engagement={engagement}
+          stateUrl={buildEventInternalPath(slug, `/agenda/${session.id}/state`, origin)}
           canAsk={canAskQuestions(status)}
           questionsEnabled={session.questions_enabled !== false}
           canRate={canRateSession(session, status, now)}

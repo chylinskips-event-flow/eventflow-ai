@@ -1,0 +1,95 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const SID = "11111111-2222-4333-8444-555555555555";
+const ctx = {
+  attendee: { id: "att1", event_id: "ev1" } as null | { id: string; event_id: string },
+  access: { event: { id: "ev1" }, liveQa: true } as null | { event: { id: string }; liveQa: boolean },
+  fail: null as null | "access" | "shared" | "votes",
+  votes: ["q2"] as string[],
+  answer: "b" as string | null,
+};
+const shared = {
+  asOf: "2026-12-15T10:00:00.000Z",
+  questions: [
+    { id: "q1", attendee_id: "att1", content: "Moje", status: "pending", vote_count: 1, created_at: "2026-12-15T09:00:00.000Z", author: "Anna N.", target: null },
+    { id: "q2", attendee_id: "att2", content: "Cudze", status: "selected", vote_count: 5, created_at: "2026-12-15T09:01:00.000Z", author: null, target: null },
+    { id: "q3", attendee_id: "att1", content: "Ukryte przez moderację", status: "hidden", vote_count: 0, created_at: "2026-12-15T09:02:00.000Z", author: null, target: null },
+  ],
+  poll: { id: "p1", question: "?", status: "open", created_at: "2026-12-15T09:00:00.000Z", total: 0, results: [] },
+};
+
+vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
+vi.mock("@/lib/engagement-live", () => ({
+  getSessionAccessCached: async () => {
+    if (ctx.fail === "access") throw new Error("db");
+    return ctx.access;
+  },
+  getSessionSharedStateCached: async () => {
+    if (ctx.fail === "shared") throw new Error("db");
+    return shared;
+  },
+}));
+vi.mock("@/lib/engagement", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/engagement")>()),
+  readMyQuestionVotes: async () => {
+    if (ctx.fail === "votes") throw new Error("db");
+    return ctx.votes;
+  },
+  readMyPollAnswer: async () => ctx.answer,
+}));
+
+const { GET } = await import("../state/route");
+const call = (sessionId = SID) => GET(new Request("http://x"), { params: Promise.resolve({ slug: "konf", sessionId }) });
+
+beforeEach(() => {
+  ctx.attendee = { id: "att1", event_id: "ev1" };
+  ctx.access = { event: { id: "ev1" }, liveQa: true };
+  ctx.fail = null;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("GET …/agenda/[sessionId]/state", () => {
+  it("zwraca widok uczestnika: bez ukrytych pytań i bez identyfikatorów autorów; prywatny, bez cache", async () => {
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const body = await res.json();
+    expect(body.asOf).toBe(shared.asOf);
+    expect(body.questions.map((q: { id: string }) => q.id)).toEqual(["q2", "q1"]);
+    expect(body.questions[0]).toMatchObject({ has_voted: true, is_mine: false });
+    expect(body.questions[1]).toMatchObject({ has_voted: false, is_mine: true });
+    // Ukryte pytania liczą się do limitu „moich”, ale ich treść nie wychodzi.
+    expect(body.myQuestionCount).toBe(2);
+    expect(JSON.stringify(body)).not.toContain("Ukryte przez moderację");
+    expect(JSON.stringify(body)).not.toContain("att2");
+    expect(body.poll).toMatchObject({ id: "p1", myOptionId: "b" });
+    expect(body).not.toHaveProperty("myFeedback");
+  });
+
+  it("bez cookie uczestnika: 401", async () => {
+    ctx.attendee = null;
+    expect((await call()).status).toBe(401);
+  });
+
+  it("uczestnik innego wydarzenia, brak sesji albo plan bez Q&A: 404", async () => {
+    ctx.attendee = { id: "att1", event_id: "inne" };
+    expect((await call()).status).toBe(404);
+    ctx.attendee = { id: "att1", event_id: "ev1" };
+    ctx.access = null;
+    expect((await call()).status).toBe(404);
+    ctx.access = { event: { id: "ev1" }, liveQa: false };
+    expect((await call()).status).toBe(404);
+  });
+
+  it("niepoprawny identyfikator sesji: 404 bez zapytań", async () => {
+    expect((await call("nie-uuid")).status).toBe(404);
+  });
+
+  it("błąd bazy: 503 (klient zostaje przy tym, co pokazuje), a nie pusta lista", async () => {
+    for (const fail of ["access", "shared", "votes"] as const) {
+      ctx.fail = fail;
+      expect((await call()).status).toBe(503);
+    }
+  });
+});
