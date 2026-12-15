@@ -91,7 +91,7 @@ async function sesja(vus) {
       const cookie = attendeeCookie(L.id, a.token);
       await sleep(Math.random() * 10_000); // telefony nie odświeżają się w tej samej sekundzie
       let tick = 0;
-      let voted = false;
+      const myVotes = new Set(); // głos według intencji: na każde pytanie na przemian „tak” / „nie”
       while (Date.now() < end && !aborted) {
         const next = Date.now() + 7_000 + Math.random() * 6_000; // jak strona: 10 s ±30%
         await timed("stan sesji (…/state)", samples, () => get(`${sessionPath}/state`, cookie));
@@ -102,7 +102,9 @@ async function sesja(vus) {
             let qi = (i + tick) % L.questionIds.length;
             if (qi === i) qi = (qi + 1) % L.questionIds.length;
             const q = L.questionIds[qi];
-            voted = !voted;
+            const voted = !myVotes.has(q);
+            if (voted) myVotes.add(q);
+            else myVotes.delete(q);
             await timed("głos na pytanie (akcja)", samples, () => callAction(sessionPath, voteId, [L.slug, L.sessionId, q, voted], { cookie }));
           } else {
             const opt = L.pollOptions[(i + tick) % L.pollOptions.length];
