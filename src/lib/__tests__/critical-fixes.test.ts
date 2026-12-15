@@ -5,15 +5,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = { vercel: [] as string[], storageRemove: [] as string[][], orderUpdates: [] as unknown[], userClient: 0 };
 const own = { event: null as null | Record<string, unknown> };
+const vercel = {
+  add: { ok: true } as Record<string, unknown>,
+  status: null as unknown,
+};
 
 vi.mock("@/lib/events", () => ({
   getOwnEvent: async () => own.event,
   parseLines: () => [],
 }));
 vi.mock("@/lib/vercel-domains", () => ({
-  addDomain: async (h: string) => (calls.vercel.push(`add ${h}`), { ok: true }),
-  removeDomain: async (h: string) => void calls.vercel.push(`remove ${h}`),
-  getDomainStatus: async () => null,
+  // Opóźnienie jak przy prawdziwym API: test widzi, czy akcja czeka na wynik.
+  addDomain: async (h: string) => (await new Promise((r) => setTimeout(r, 20)), calls.vercel.push(`add ${h}`), vercel.add),
+  removeDomain: async (h: string) => (await new Promise((r) => setTimeout(r, 20)), calls.vercel.push(`remove ${h}`), { ok: true }),
+  getDomainStatus: async () => vercel.status,
   vercelDomainsConfigured: () => !!(process.env.VERCEL_API_TOKEN && process.env.VERCEL_PROJECT_ID),
 }));
 vi.mock("@/lib/supabase/server", () => ({
@@ -74,6 +79,8 @@ beforeEach(() => {
   calls.orderUpdates = [];
   calls.userClient = 0;
   own.event = null;
+  vercel.add = { ok: true };
+  vercel.status = null;
   section.content.images = [{ storage_path: "ev1/sec1/1.webp" }];
   process.env.VERCEL_API_TOKEN = "t";
   process.env.VERCEL_PROJECT_ID = "p";
@@ -95,10 +102,28 @@ describe("akcje wydarzenia wymagają właściciela", () => {
     expect(calls.userClient).toBe(0);
   });
 
-  it("własne wydarzenie: cofnięcie publikacji zdejmuje subdomenę jak dotąd", async () => {
+  it("własne wydarzenie: cofnięcie publikacji zdejmuje subdomenę przed zakończeniem akcji", async () => {
     own.event = { id: "e" };
     expect(await eventActions.unpublishEvent("e")).toEqual({ status: "success" });
-    await vi.waitFor(() => expect(calls.vercel).toEqual(["remove cudzy.eventro.pl"]));
+    expect(calls.vercel).toEqual(["remove cudzy.eventro.pl"]);
+  });
+
+  it("„Włącz subdomenę”: stan po kliknięciu zgodny z tym, co faktycznie jest w Vercelu", async () => {
+    own.event = { id: "e" };
+    vercel.status = { name: "cudzy.eventro.pl", verified: true };
+    expect(await eventActions.retrySubdomain("e")).toBe("activating"); // świeżo dodana: certyfikat w drodze
+    vercel.add = { ok: true, alreadyExists: true };
+    expect(await eventActions.retrySubdomain("e")).toBe("active");
+    vercel.status = "missing"; // „już istnieje”, ale nie w tym projekcie
+    expect(await eventActions.retrySubdomain("e")).toBe("error");
+    vercel.add = { ok: false, error: "limit" };
+    expect(await eventActions.retrySubdomain("e")).toBe("error");
+  });
+
+  it("publikacja kończy się dopiero po dodaniu subdomeny (wywołanie nie przepada po odpowiedzi)", async () => {
+    own.event = { id: "e" };
+    await eventActions.publishEvent("e");
+    expect(calls.vercel).toEqual(["add cudzy.eventro.pl"]);
   });
 });
 

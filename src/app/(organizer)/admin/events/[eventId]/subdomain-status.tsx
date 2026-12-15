@@ -5,7 +5,7 @@ import { ExternalLink, RefreshCw, CheckCircle2, Clock, Info } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { retrySubdomain } from "./actions";
 
-type SubdomainState = "active" | "activating" | "error" | "unknown";
+export type SubdomainState = "active" | "activating" | "error" | "missing" | "unknown";
 
 interface SubdomainStatusProps {
   eventId: string;
@@ -18,8 +18,10 @@ interface SubdomainStatusProps {
  * Główny adres to zawsze {rootDomain}/e/{slug} (buildEventApexUrl), więc
  * nieaktywna subdomena nie jest błędem strony, tylko brakiem drugiego adresu.
  *
- * "unknown" = subdomena celowo nieaktywna (szkic, brak funkcji w planie, brak konfiguracji
- * Vercel albo domeny nie ma w projekcie Vercel — 404) — wtedy tylko neutralne wyjaśnienie, bez statusu i bez „Ponów”, bo ponowienie nic nie da.
+ * "unknown" = subdomena niedostępna (brak konfiguracji Vercel, np. wersja testowa) — tylko neutralne
+ * wyjaśnienie, bez statusu i bez przycisku, bo ponowienie nic nie da.
+ * "missing" = plan pozwala, ale domeny nie ma w projekcie Vercel (np. dodanie przy publikacji się nie
+ * udało) — „Włącz subdomenę” dodaje ją teraz.
  * "error" / "activating" — próba rejestracji była, więc „Ponów” ma sens.
  */
 export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatusProps) {
@@ -30,12 +32,20 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
   const apexUrl = `https://${apexLabel}`;
 
   const [state, setState] = useState<SubdomainState>(initialState);
+  const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function handleRetry() {
+    setFailed(false);
     startTransition(async () => {
-      const result = await retrySubdomain(eventId);
-      setState(result);
+      try {
+        const result = await retrySubdomain(eventId);
+        setState(result);
+        setFailed(result === "error");
+      } catch {
+        setState("error");
+        setFailed(true);
+      }
     });
   }
 
@@ -63,7 +73,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
   }
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1" role="status" aria-live="polite">
       <div className="flex items-center gap-2 text-sm flex-wrap">
         <span className="text-muted-foreground">Subdomena:</span>
 
@@ -79,7 +89,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
             aktywuje się…
           </span>
         )}
-        {state === "error" && (
+        {(state === "error" || state === "missing") && (
           <span className="inline-flex items-center gap-1 text-muted-foreground font-medium">
             <Info className="size-3.5 shrink-0" />
             nieaktywna
@@ -101,7 +111,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
           </a>
         )}
 
-        {(state === "error" || state === "activating") && (
+        {(state === "error" || state === "activating" || state === "missing") && (
           <Button
             variant="outline"
             size="sm"
@@ -110,7 +120,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
             disabled={isPending}
           >
             <RefreshCw className={`size-3 mr-1 ${isPending ? "animate-spin" : ""}`} />
-            Ponów
+            {state === "missing" ? "Włącz subdomenę" : "Ponów"}
           </Button>
         )}
       </div>
@@ -118,10 +128,15 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
       {state !== "active" && (
         <p className="text-xs text-muted-foreground">
           {state === "activating"
-            ? "Subdomena jeszcze nie działa. "
-            : "Subdomena nie jest aktywna (to tylko dodatkowy adres). "}
+            ? "Subdomena jeszcze nie działa, certyfikat wystawia się zwykle w kilka minut. "
+            : state === "missing"
+              ? "Subdomena nie jest włączona (to tylko dodatkowy adres). "
+              : "Subdomena nie jest aktywna (to tylko dodatkowy adres). "}
           Strona wydarzenia działa pod {apexLink}, a linki i kody QR prowadzą na ten adres.
         </p>
+      )}
+      {failed && (
+        <p className="text-xs text-destructive">Nie udało się włączyć subdomeny. Spróbuj ponownie za chwilę.</p>
       )}
     </div>
   );

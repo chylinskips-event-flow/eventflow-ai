@@ -12,7 +12,7 @@ import { getPlanExtras } from "@/lib/event-plan-data";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
-import { SubdomainStatus } from "../subdomain-status";
+import { SubdomainStatus, type SubdomainState } from "../subdomain-status";
 import { featureGate, hasFeature } from "@/lib/entitlements";
 import { isOrganizationRedirectTrusted } from "@/lib/external-site-server";
 import { eventUsesTickets } from "@/lib/tickets";
@@ -66,13 +66,14 @@ export default async function EventSettingsPage({
   };
   const domainView = domainRow && domainGate.ok ? await checkCustomDomain(domainRow) : null;
   const rootDomain = process.env.ROOT_DOMAIN ?? "eventro.pl";
-  let subdomainInitialState: "active" | "activating" | "error" | "unknown" = "unknown";
+  let subdomainInitialState: SubdomainState = "unknown";
 
   if (isPublished && subdomainsGate.ok && vercelDomainsConfigured()) {
     const domainStatus = await getDomainStatus(`${event.slug}.${rootDomain}`);
     if (domainStatus === "missing") {
-      // Domeny nie ma w projekcie Vercel — subdomena celowo nieaktywna (neutralna linia, bez „Ponów”).
-      subdomainInitialState = "unknown";
+      // Plan pozwala, a domeny nie ma w projekcie Vercel (np. dodanie przy publikacji przepadło):
+      // organizator może ją włączyć przyciskiem.
+      subdomainInitialState = "missing";
     } else if (domainStatus === null) {
       subdomainInitialState = "error";
     } else if (domainStatus.verified) {
