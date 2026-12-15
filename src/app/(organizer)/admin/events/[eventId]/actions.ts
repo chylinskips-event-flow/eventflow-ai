@@ -192,12 +192,9 @@ export async function updateEvent(
     const oldHost = `${currentEvent.slug}.${ROOT_DOMAIN}`;
     const newHost = `${slug}.${ROOT_DOMAIN}`;
     const subdomainsAllowed = await hasFeature(currentEvent.organization_id, "subdomains");
-    Promise.all([
-      removeDomain(oldHost),
-      subdomainsAllowed ? addDomain(newHost) : null,
-    ]).catch((err) =>
-      console.error("[vercel-domains] slug swap failed:", err),
-    );
+    // Czekamy na wynik: po zwróceniu odpowiedzi funkcja serverless może zostać zatrzymana,
+    // a niedokończone wywołanie Vercela przepada (subdomena bez certyfikatu). Błędy loguje addDomain.
+    await Promise.all([removeDomain(oldHost), subdomainsAllowed ? addDomain(newHost) : null]);
   }
 
   revalidatePath(`/admin/events/${eventId}`);
@@ -225,16 +222,14 @@ export async function publishEvent(eventId: string) {
     );
   }
 
-  // Zarejestruj subdomenę w Vercel (best-effort — publikacja nie jest blokowana).
-  // Bez subdomeny w planie event działa pod adresem /e/{slug}.
+  // Zarejestruj subdomenę w Vercel. Błąd nie blokuje publikacji (addDomain go loguje i nie rzuca),
+  // ale czekamy na wynik: po zwróceniu odpowiedzi funkcja serverless może zostać zatrzymana,
+  // a niedokończone wywołanie przepada. Bez subdomeny w planie event działa pod /e/{slug}.
   if (
     hasVercelConfig() &&
     (await hasFeature(data[0].organization_id, "subdomains"))
   ) {
-    const host = `${data[0].slug}.${ROOT_DOMAIN}`;
-    addDomain(host).catch((err) =>
-      console.error(`[vercel-domains] addDomain(${host}) after publish threw:`, err),
-    );
+    await addDomain(`${data[0].slug}.${ROOT_DOMAIN}`);
   }
 
   revalidatePath(`/admin/events/${eventId}`);
@@ -320,9 +315,8 @@ export async function unpublishEvent(eventId: string): Promise<EventDangerState>
 
   if (hasVercelConfig()) {
     const host = `${event.slug}.${ROOT_DOMAIN}`;
-    removeDomain(host).catch((err) =>
-      console.error(`[vercel-domains] removeDomain(${host}) after unpublish:`, err),
-    );
+    // Czekamy (jak przy publikacji), żeby zdjęcie domeny nie przepadło i nie zajmowało limitu projektu.
+    await removeDomain(host);
   }
 
   revalidatePath(`/admin/events/${eventId}`);
@@ -379,9 +373,7 @@ export async function softDeleteEvent(
     (event.status === "published" || event.status === "live")
   ) {
     const host = `${event.slug}.${ROOT_DOMAIN}`;
-    removeDomain(host).catch((err) =>
-      console.error(`[vercel-domains] removeDomain(${host}) after delete:`, err),
-    );
+    await removeDomain(host);
   }
 
   // Własna domena usuniętego wydarzenia: odpinamy z projektu Vercel i z bazy
@@ -407,11 +399,13 @@ export async function retrySubdomain(
   const supabase = await createClient();
   const { data: event } = await supabase
     .from("events")
-    .select("slug, organization_id")
+    .select("slug, organization_id, status")
     .eq("id", eventId)
     .maybeSingle();
 
   if (!event) return "error";
+  // Subdomena tylko dla opublikowanego wydarzenia (jak przy publikacji).
+  if (event.status !== "published" && event.status !== "live") return "error";
   if (!(await hasFeature(event.organization_id, "subdomains"))) return "error";
   if (!hasVercelConfig()) return "error";
 
@@ -420,7 +414,11 @@ export async function retrySubdomain(
   if (!addResult.ok) return "error";
 
   const status = await getDomainStatus(host);
-  return status && status !== "missing" && status.verified ? "active" : "activating";
+  // Dodanie „udane”, a domeny dalej nie ma w projekcie (np. zajęta przez inny projekt) — to błąd, nie aktywacja.
+  if (!status || status === "missing") return "error";
+  // Świeżo dodana: certyfikat dopiero się wystawia, więc „aktywuje się”; kolejne wejście potwierdzi „aktywna”.
+  if (!addResult.alreadyExists) return "activating";
+  return status.verified ? "active" : "activating";
 }
 
 const ALLOWED_LOGO_TYPES = ["image/jpeg", "image/png", "image/webp"];

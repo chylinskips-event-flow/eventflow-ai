@@ -2,6 +2,8 @@
 // Wywołania tylko z server actions / route handlerów.
 
 const BASE = "https://api.vercel.com";
+/** Limit czasu wywołań API: akcje (publikacja, usuwanie) czekają na wynik, więc zawieszone API nie może ich blokować. */
+const TIMEOUT_MS = 8000;
 
 /**
  * Zarządzanie subdomenami w projekcie Vercel tylko poza Preview: Preview ma osobną bazę,
@@ -35,7 +37,7 @@ function projectPathV9(suffix = "") {
 }
 
 export type DomainResult = { ok: true; alreadyExists?: true } | { ok: false; error: string };
-/** "missing" = domeny nie ma w projekcie (404) — subdomena celowo nieaktywna, nie błąd. */
+/** "missing" = domeny nie ma w projekcie (404), np. dodanie przy publikacji się nie udało; panel dodaje ją sam (event-subdomain.ts). */
 export type DomainStatus = { verified: boolean; name: string } | "missing" | null;
 
 /** Rejestruje domenę w projekcie Vercel. Idempotentna — domain_already_in_use → ok. */
@@ -48,6 +50,7 @@ export async function addDomain(host: string): Promise<DomainResult> {
       method: "POST",
       headers: headers(),
       body: JSON.stringify({ name: host }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.ok) return { ok: true };
     const body = await res.json().catch(() => ({}));
@@ -79,6 +82,7 @@ export async function removeDomain(host: string): Promise<DomainResult> {
     const res = await fetch(`${BASE}${projectPathV9(suffix)}`, {
       method: "DELETE",
       headers: headers(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.ok || res.status === 404) return { ok: true };
     const body = await res.json().catch(() => ({}));
@@ -103,6 +107,7 @@ export async function getDomainStatus(host: string): Promise<DomainStatus> {
       headers: headers(),
       // Nie cachujemy statusu — odpytujemy na żywo przy wejściu w panel.
       cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.status === 404) return "missing";
     if (!res.ok) return null;

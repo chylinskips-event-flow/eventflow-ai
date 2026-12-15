@@ -5,7 +5,7 @@ import { ExternalLink, RefreshCw, CheckCircle2, Clock, Info } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { retrySubdomain } from "./actions";
 
-type SubdomainState = "active" | "activating" | "error" | "unknown";
+import type { SubdomainState } from "@/lib/event-subdomain";
 
 interface SubdomainStatusProps {
   eventId: string;
@@ -18,9 +18,11 @@ interface SubdomainStatusProps {
  * Główny adres to zawsze {rootDomain}/e/{slug} (buildEventApexUrl), więc
  * nieaktywna subdomena nie jest błędem strony, tylko brakiem drugiego adresu.
  *
- * "unknown" = subdomena celowo nieaktywna (szkic, brak funkcji w planie, brak konfiguracji
- * Vercel albo domeny nie ma w projekcie Vercel — 404) — wtedy tylko neutralne wyjaśnienie, bez statusu i bez „Ponów”, bo ponowienie nic nie da.
- * "error" / "activating" — próba rejestracji była, więc „Ponów” ma sens.
+ * Subdomena powstaje sama (event-subdomain.ts): przy publikacji, a gdy jej brakuje — przy wejściu
+ * w Ustawienia lub na pulpit. Bez przełącznika.
+ * "unknown" = subdomena nie dotyczy (szkic, pakiet bez subdomen, brak konfiguracji Vercela, np. wersja
+ * testowa) — tylko neutralne wyjaśnienie, bez statusu i bez przycisku.
+ * "error" / "activating" — dodanie się nie udało albo certyfikat się wystawia, więc „Ponów” ma sens.
  */
 export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatusProps) {
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "eventro.pl";
@@ -30,12 +32,20 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
   const apexUrl = `https://${apexLabel}`;
 
   const [state, setState] = useState<SubdomainState>(initialState);
+  const [failed, setFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function handleRetry() {
+    setFailed(false);
     startTransition(async () => {
-      const result = await retrySubdomain(eventId);
-      setState(result);
+      try {
+        const result = await retrySubdomain(eventId);
+        setState(result);
+        setFailed(result === "error");
+      } catch {
+        setState("error");
+        setFailed(true);
+      }
     });
   }
 
@@ -63,7 +73,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
   }
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1" role="status" aria-live="polite">
       <div className="flex items-center gap-2 text-sm flex-wrap">
         <span className="text-muted-foreground">Subdomena:</span>
 
@@ -118,10 +128,13 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
       {state !== "active" && (
         <p className="text-xs text-muted-foreground">
           {state === "activating"
-            ? "Subdomena jeszcze nie działa. "
+            ? "Subdomena jeszcze nie działa, certyfikat wystawia się zwykle w kilka minut. "
             : "Subdomena nie jest aktywna (to tylko dodatkowy adres). "}
           Strona wydarzenia działa pod {apexLink}, a linki i kody QR prowadzą na ten adres.
         </p>
+      )}
+      {failed && (
+        <p className="text-xs text-destructive">Nie udało się uruchomić subdomeny. Spróbuj ponownie za chwilę.</p>
       )}
     </div>
   );
