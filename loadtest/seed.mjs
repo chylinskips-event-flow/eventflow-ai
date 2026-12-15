@@ -1,20 +1,28 @@
-// Dane do testów obciążenia w LOKALNEJ bazie: organizacja, wydarzenie trwające teraz
+// Dane do testów obciążenia w bazie celu (lokalnej albo stagingu, --target staging): organizacja, wydarzenie trwające teraz
 // z sesją na żywo (Q&A + otwarta ankieta), 500+ zatwierdzonych uczestników, wydarzenie
 // do rejestracji przez formularz i wydarzenie z biletami o małej puli.
-// Użycie: node loadtest/seed.mjs [--attendees 600]
-import { admin, must, parseArgs, saveState } from "./lib.mjs";
+// Użycie: node loadtest/seed.mjs [--attendees 600] [--target staging] [--yes]
+import { admin, confirmTarget, email, hasState, must, parseArgs, saveState } from "./lib.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const N = Number(args.attendees ?? 600);
+if (hasState()) console.warn("[uwaga] Istniejący plik stanu zostanie nadpisany — stare dane testowe usuniesz już tylko ręcznie (najpierw: node loadtest/cleanup.mjs).");
+await confirmTarget(`Utworzenie danych testowych (${N} uczestników)`);
 const db = admin();
 const at = (minFromNow) => new Date(Date.now() + minFromNow * 60_000).toISOString();
 const stamp = Date.now().toString(36);
 
-const user = await must("organizator", db.auth.admin.createUser({ email: `lt-${stamp}@load.test`, email_confirm: true }));
+const user = await must("organizator", db.auth.admin.createUser({ email: email(`lt-${stamp}`), email_confirm: true }));
+// Stan zapisywany od razu po każdym kroku: jeśli seed przerwie się w połowie, cleanup.mjs
+// i tak usunie to, co już powstało (plik ma znacznik partial do końca seeda).
+const created = { partial: true, stamp, userId: user.user.id, orgId: null, eventIds: [] };
+saveState(created);
 const org = await must(
   "organizacja",
-  db.from("organizations").insert({ name: "Load Test Org", slug: `lt-org-${stamp}`, owner_user_id: user.user.id, billing_email: `lt-${stamp}@load.test` }).select("id").single(),
+  db.from("organizations").insert({ name: "Load Test Org", slug: `lt-org-${stamp}`, owner_user_id: user.user.id, billing_email: email(`lt-${stamp}`) }).select("id").single(),
 );
+created.orgId = org.id;
+saveState(created);
 
 const base = {
   organization_id: org.id,
@@ -24,8 +32,12 @@ const base = {
   gamification_enabled: true,
   requires_approval: false,
 };
-const ev = (slug, name, extra) =>
-  must(`wydarzenie ${slug}`, db.from("events").insert({ ...base, slug, name, ...extra }).select("id, slug").single());
+const ev = async (slug, name, extra) => {
+  const row = await must(`wydarzenie ${slug}`, db.from("events").insert({ ...base, slug, name, ...extra }).select("id, slug").single());
+  created.eventIds.push(row.id);
+  saveState(created);
+  return row;
+};
 
 const live = await ev(`lt-konf-${stamp}`, "Konferencja testowa (obciążenie)", {
   status: "published",
@@ -59,7 +71,7 @@ const rows = Array.from({ length: N }, (_, i) => ({
   event_id: live.id,
   first_name: `Uczestnik${i}`,
   last_name: "Obciążeniowy",
-  email: `u${i}-${stamp}@load.test`,
+  email: email(`u${i}-${stamp}`),
   status: "approved",
   company: `Firma ${i % 40}`,
 }));
@@ -94,6 +106,8 @@ const tickets = await must(
 saveState({
   stamp,
   orgId: org.id,
+  userId: user.user.id,
+  eventIds: [live.id, reg.id, tix.id],
   live: { ...live, receptionToken: liveFull.reception_token, sessionId: sessions[0].id, qaToken: sessions[0].qa_present_token, pollId: poll.id, pollOptions: options.map((o) => o.id), questionIds: questions.map((q) => q.id) },
   register: reg,
   tickets: { ...tix, ticketTypeId: tickets[0].id, quantity: 5 },
