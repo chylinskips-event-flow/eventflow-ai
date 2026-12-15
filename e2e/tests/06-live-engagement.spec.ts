@@ -144,8 +144,10 @@ test.describe("zalogowany organizator", () => {
     await expect(choice).toContainText("100%");
 
     const notatnikId = (draft!.options as { id: string; label: string }[]).find((o) => o.label === "Notatnik")!.id;
-    const { data: answers } = await admin().from("poll_answers").select("selected_option_id").eq("poll_id", draft!.id);
-    expect(answers).toEqual([{ selected_option_id: notatnikId }]);
+    // Wynik widać od razu (przed końcem zapisu), więc bazę sprawdzamy z oczekiwaniem.
+    await expect
+      .poll(async () => (await admin().from("poll_answers").select("selected_option_id").eq("poll_id", draft!.id)).data)
+      .toEqual([{ selected_option_id: notatnikId }]);
 
     // Zmiana zdania, dopóki ankieta jest otwarta — dalej jeden głos.
     const other = p.getByRole("button", { name: /Arkusz kalkulacyjny/ });
@@ -168,6 +170,38 @@ test.describe("zalogowany organizator", () => {
     await p.reload();
     await expect(p.getByText("Pytania do prelegenta")).toBeVisible();
     await expect(p.getByText(question)).toHaveCount(0);
+    await ctx.close();
+  });
+
+  test("strona sesji odświeża się sama: cudze pytanie, ukrycie przez moderację i głos bez przeładowania", async ({ browser }) => {
+    const event = await liveEvent();
+    const session = await addSession(event.id, "Sesja na żywo 06", -10, 60);
+    const ewa = await addAttendee(event.id, "Ewa", "ewa.live.06@e2e.test");
+    const other = await addAttendee(event.id, "Olek", "olek.live.06@e2e.test");
+    const { ctx, page: p } = await participantPage(browser, event.slug, ewa.qr_code_token, "Ewa");
+    await p.goto(`/e/${event.slug}/agenda/${session.id}`);
+    await expect(p.getByText("Nie ma jeszcze pytań. Zadaj pierwsze!")).toBeVisible();
+
+    // Pytanie innego uczestnika pojawia się bez przeładowania (odświeżanie co ok. 10 s + cache 5 s).
+    const content = "Czy będzie nagranie? (06 live)";
+    const qid = await addQuestion(session.id, other.id, content);
+    const row = p.locator("li", { hasText: content });
+    await expect(row).toBeVisible({ timeout: 40_000 });
+
+    // Głos widać od razu, licznik w bazie się zgadza.
+    await row.getByRole("button", { name: "Zagłosuj na pytanie" }).click();
+    await expect(row.getByRole("button", { name: "Cofnij głos" })).toHaveAttribute("aria-pressed", "true");
+    await expect(row.getByRole("button", { name: "Cofnij głos" })).toContainText("1");
+    await expect
+      .poll(async () => (await admin().from("questions").select("vote_count").eq("id", qid).single()).data?.vote_count)
+      .toBe(1);
+    // Kolejne odświeżenia nie cofają głosu.
+    await p.waitForTimeout(15_000);
+    await expect(row.getByRole("button", { name: "Cofnij głos" })).toHaveAttribute("aria-pressed", "true");
+
+    // Ukrycie przez moderację znika z listy bez przeładowania.
+    await admin().from("questions").update({ status: "hidden" }).eq("id", qid);
+    await expect(p.getByText(content)).toHaveCount(0, { timeout: 40_000 });
     await ctx.close();
   });
 
@@ -194,6 +228,9 @@ test.describe("zalogowany organizator", () => {
     await p.getByLabel("Komentarz do oceny").fill("Konkretnie i na temat (06).");
     await submit.click();
     await expect(p.getByText("Dziękujemy za ocenę!")).toBeVisible();
+    // Strona nie przelicza się po zapisie: komentarz zostaje w polu (kolejny zapis go nie skasuje).
+    await expect(p.getByLabel("Komentarz do oceny")).toHaveValue("Konkretnie i na temat (06).");
+    await expect(p.getByText("Dziękujemy! Możesz zmienić swoją ocenę.")).toBeVisible();
 
     await expect
       .poll(async () => (await admin().from("feedback").select("rating, comment").eq("session_id", ongoing.id)).data)

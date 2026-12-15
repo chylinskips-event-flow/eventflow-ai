@@ -2,7 +2,7 @@
 
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import type { Attendee } from "@/lib/attendees";
-import { getSessionAccessCached, type SessionAccess } from "@/lib/engagement-live";
+import { readSessionAccess, type SessionAccess } from "@/lib/engagement-live";
 import type { ParticipantQuestion } from "@/lib/engagement";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -36,11 +36,13 @@ export type PollAnswerResult = { status: "success"; at: string } | { status: "er
 const SESSION_EXPIRED = "Sesja wygasła. Zeskanuj swój kod QR ponownie, aby się zalogować.";
 const UNAVAILABLE = "Ta funkcja nie jest dostępna dla tego wydarzenia.";
 const TRY_AGAIN = "Nie udało się połączyć. Spróbuj ponownie za chwilę.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Kontekst akcji: uczestnik WYŁĄCZNIE z cookie (nigdy z parametru), sesja musi należeć
  * do eventu uczestnika, a organizator musi mieć funkcję live_qa w planie.
- * Wydarzenie i sesja z krótkiego cache (engagement-live.ts); błąd bazy ≠ „sesja wygasła”.
+ * Wydarzenie i sesja zawsze świeżo (zapis musi widzieć aktualne ustawienia organizatora);
+ * błąd bazy ≠ „sesja wygasła”.
  */
 async function participantContext(
   slug: string,
@@ -49,10 +51,11 @@ async function participantContext(
   | { error: string }
   | { attendee: Attendee; event: SessionAccess["event"]; session: SessionAccess["session"] }
 > {
+  if (!UUID.test(sessionId)) return { error: "Sesja nie istnieje." };
   let attendee: Attendee | null;
   let access: SessionAccess | null;
   try {
-    [attendee, access] = await Promise.all([getCurrentAttendee(slug), getSessionAccessCached(slug, sessionId)]);
+    [attendee, access] = await Promise.all([getCurrentAttendee(slug), readSessionAccess(slug, sessionId)]);
   } catch {
     return { error: TRY_AGAIN };
   }
@@ -154,6 +157,7 @@ export async function setQuestionVote(
   questionId: string,
   voted: boolean,
 ): Promise<VoteResult> {
+  if (!UUID.test(questionId)) return { status: "error", message: "Pytanie nie istnieje." };
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
   if (!ctx.session.questions_enabled) {
@@ -212,6 +216,7 @@ export async function answerPoll(
   pollId: string,
   optionId: string,
 ): Promise<PollAnswerResult> {
+  if (!UUID.test(pollId)) return { status: "error", message: "Ankieta jest już zamknięta." };
   const ctx = await participantContext(slug, sessionId);
   if ("error" in ctx) return { status: "error", message: ctx.error };
 

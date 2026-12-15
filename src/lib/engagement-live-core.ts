@@ -9,8 +9,14 @@
 import { pollResults, type PollOption } from "@/lib/engagement-core";
 import type { ParticipantEngagement, ParticipantQuestion } from "@/lib/engagement";
 
+/**
+ * Co uczestnik może teraz zrobić. Liczone przy każdym odświeżeniu (czas i status wydarzenia
+ * się zmieniają: sesja się zaczyna → ocena; organizator wyłącza pytania → znika formularz).
+ */
+export type LiveFlags = { canAsk: boolean; canRate: boolean; questionsEnabled: boolean };
+
 /** Migawka z serwera; `asOf` = chwila odczytu części wspólnej (ISO, czas serwera). */
-export type LiveSnapshot = Omit<ParticipantEngagement, "myFeedback"> & { asOf: string };
+export type LiveSnapshot = Omit<ParticipantEngagement, "myFeedback"> & { asOf: string; flags: LiveFlags };
 
 /** Zapis w toku: jeszcze bez chwili zapisu z serwera — trzymany do odpowiedzi akcji. */
 export const PENDING_AT = "9999-12-31T23:59:59.999Z";
@@ -90,6 +96,8 @@ function toOption(r: PollResultsView[number]): PollOption {
 }
 
 export const LIVE_REFRESH_MS = 10_000;
+/** Odświeżenie, które nie odpowiada w tym czasie, przerywamy (inaczej zawieszone żądanie zatrzymałoby odświeżanie). */
+export const LIVE_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_BACKOFF_MS = 60_000;
 
 /**

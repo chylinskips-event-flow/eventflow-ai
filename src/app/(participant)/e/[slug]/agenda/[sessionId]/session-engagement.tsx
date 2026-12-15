@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
+import { useRouter } from "next/navigation";
 import { BarChart3, ChevronUp, MessageCircleQuestion, Star } from "lucide-react";
 import type { ParticipantEngagement } from "@/lib/engagement";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/lib/engagement-core";
 import {
   LIVE_REFRESH_MS,
+  LIVE_REQUEST_TIMEOUT_MS,
   NO_LOCAL_CHANGES,
   PENDING_AT,
   applyLocalChanges,
@@ -48,6 +50,7 @@ type SetLocal = Dispatch<SetStateAction<LocalChanges>>;
  * i próbuje rzadziej (do 60 s).
  */
 function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boolean) {
+  const router = useRouter();
   const [server, setServer] = useState(initial);
   const [local, setLocal] = useState<LocalChanges>(NO_LOCAL_CHANGES);
   const serverRef = useRef(initial);
@@ -66,6 +69,7 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
     let failures = 0;
     let lastFetch = Date.now();
     let stopped = false;
+    let guardRefreshed = false;
 
     const schedule = () => {
       clearTimeout(timer);
@@ -74,17 +78,31 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
     const tick = async () => {
       if (controller) return; // odświeżenie w toku
       if (document.visibilityState !== "visible") return; // wznowi visibilitychange
-      controller = new AbortController();
+      const current = new AbortController();
+      controller = current;
       lastFetch = Date.now();
+      // Zawieszone żądanie (np. zmiana Wi-Fi na LTE) nie może zatrzymać odświeżania na zawsze.
+      const timeout = setTimeout(() => current.abort(), LIVE_REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(stateUrl, { cache: "no-store", signal: controller.signal });
+        const res = await fetch(stateUrl, { cache: "no-store", signal: current.signal });
+        if (res.status === 401 || res.status === 404) {
+          // Wylogowany, program znów ukryty albo sesja usunięta: niech strona sprawdzi to sama
+          // (ekran logowania, 404) — raz, a potem dalej rzadko pytamy.
+          if (!guardRefreshed) {
+            guardRefreshed = true;
+            router.refresh();
+          }
+          throw new Error(String(res.status));
+        }
         if (!res.ok) throw new Error(String(res.status));
         acceptSnapshot((await res.json()) as LiveSnapshot);
         failures = 0;
+        guardRefreshed = false;
       } catch {
         if (stopped) return;
         failures += 1;
       } finally {
+        clearTimeout(timeout);
         controller = null;
       }
       schedule();
@@ -96,7 +114,11 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
       else schedule();
     };
 
-    schedule();
+    // Strona z pamięci przeglądarki (Wstecz) może mieć stare dane: wtedy odświeżamy od razu.
+    // Porównanie z zegarem telefonu jest przybliżone — przy rozjechanym zegarze najwyżej jedno
+    // dodatkowe albo o kilka sekund późniejsze odświeżenie.
+    if (Date.now() - Date.parse(initial.asOf) > LIVE_REFRESH_MS) void tick();
+    else schedule();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
@@ -104,7 +126,9 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
       controller?.abort();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [enabled, stateUrl, acceptSnapshot]);
+    // initial.asOf tylko przy starcie: kolejne migawki przychodzą z odświeżania.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, stateUrl, acceptSnapshot, router]);
 
   return { view: applyLocalChanges(server, local), setLocal };
 }
@@ -133,22 +157,28 @@ export function SessionEngagement({
   canRate: boolean;
   autoRefresh: boolean;
 }) {
-  const { myFeedback, ...initial } = engagement;
-  const { view, setLocal } = useLiveEngagement(initial, stateUrl, autoRefresh);
+  const { myFeedback, ...rest } = engagement;
+  const { view, setLocal } = useLiveEngagement(
+    { ...rest, flags: { canAsk, canRate, questionsEnabled } },
+    stateUrl,
+    autoRefresh,
+  );
+  // Z odświeżania (sesja się zaczęła → ocena, organizator wyłączył pytania), nie tylko z renderu strony.
+  const { canAsk: askOpen, canRate: rateOpen, questionsEnabled: questionsOn } = view.flags;
 
   return (
     <div className="flex flex-col gap-5">
       {view.poll && <PollCard slug={slug} sessionId={sessionId} poll={view.poll} setLocal={setLocal} />}
-      {questionsEnabled && (
+      {questionsOn && (
       <QuestionsCard
         slug={slug}
         sessionId={sessionId}
         questions={view.questions}
         setLocal={setLocal}
         speakers={speakers}
-        canAsk={canAsk && view.myQuestionCount < MAX_QUESTIONS_PER_ATTENDEE}
+        canAsk={askOpen && view.myQuestionCount < MAX_QUESTIONS_PER_ATTENDEE}
         askClosedReason={
-          !canAsk
+          !askOpen
             ? "Pytania można zadawać przed wydarzeniem i w jego trakcie."
             : view.myQuestionCount >= MAX_QUESTIONS_PER_ATTENDEE
               ? `Zadano już ${MAX_QUESTIONS_PER_ATTENDEE} pytań. To limit na jedną sesję.`
@@ -156,7 +186,7 @@ export function SessionEngagement({
         }
       />
       )}
-      {canRate && (
+      {rateOpen && (
         <RatingCard slug={slug} sessionId={sessionId} myFeedback={myFeedback} />
       )}
     </div>
@@ -183,10 +213,15 @@ function PollCard({
   function vote(optionId: string) {
     if (optionId === poll.myOptionId) return;
     setError(null);
-    const before = poll;
-    // Od razu: moja odpowiedź i wyniki z nią; przy błędzie wracamy do stanu sprzed kliknięcia.
+    // Od razu: moja odpowiedź i wyniki z nią; przy błędzie wracamy do stanu sprzed kliknięcia
+    // (także do wcześniejszej, zapisanej odpowiedzi, której migawka jeszcze nie zawiera).
     const next = optimisticPollResults(poll.results, poll.myOptionId, optionId);
-    setLocal((l) => ({ ...l, poll: { pollId: poll.id, myOptionId: optionId, ...next, at: PENDING_AT } }));
+    const optimistic = { pollId: poll.id, myOptionId: optionId, ...next, at: PENDING_AT };
+    let previous: LocalChanges["poll"] = null;
+    setLocal((l) => {
+      previous = l.poll;
+      return { ...l, poll: optimistic };
+    });
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof answerPoll>>;
       try {
@@ -194,13 +229,12 @@ function PollCard({
       } catch {
         res = { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
       }
-      if (res.status === "success") {
-        const at = res.at;
-        setLocal((l) => (l.poll?.pollId === before.id && l.poll.myOptionId === optionId ? { ...l, poll: { ...l.poll, at } } : l));
-      } else {
-        setLocal((l) => (l.poll?.pollId === before.id && l.poll.myOptionId === optionId ? { ...l, poll: null } : l));
-        setError(res.message);
-      }
+      const result = res;
+      setLocal((l) => {
+        if (l.poll !== optimistic) return l; // nowsze kliknięcie już nadpisało
+        return { ...l, poll: result.status === "success" ? { ...optimistic, at: result.at } : previous };
+      });
+      if (res.status === "error") setError(res.message);
     });
   }
 
@@ -400,7 +434,11 @@ function QuestionItem({
     const id = question.id;
     // Od razu: mój głos i licznik ±1; przy błędzie wracamy do stanu sprzed kliknięcia.
     const optimistic = { voted, vote_count: Math.max(0, question.vote_count + (voted ? 1 : -1)), at: PENDING_AT };
-    setLocal((l) => ({ ...l, votes: { ...l.votes, [id]: optimistic } }));
+    let previous: LocalChanges["votes"][string] | undefined;
+    setLocal((l) => {
+      previous = l.votes[id];
+      return { ...l, votes: { ...l.votes, [id]: optimistic } };
+    });
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof setQuestionVote>>;
       try {
@@ -412,6 +450,7 @@ function QuestionItem({
         if (l.votes[id] !== optimistic) return l; // nowsze kliknięcie już nadpisało
         const votes = { ...l.votes };
         if (res.status === "success") votes[id] = { voted: res.voted, vote_count: res.vote_count, at: res.at };
+        else if (previous) votes[id] = previous; // wcześniejszy, zapisany głos
         else delete votes[id];
         return { ...l, votes };
       });
@@ -472,13 +511,28 @@ function RatingCard({
   sessionId: string;
   myFeedback: ParticipantEngagement["myFeedback"];
 }) {
+  // Ostatnia zapisana ocena. Strona nie przelicza się po zapisie, więc pamiętamy ją tutaj: komentarz
+  // po automatycznym wyczyszczeniu formularza wraca do zapisanego (inaczej kolejny zapis by go skasował),
+  // a późniejszy błąd nie udaje, że oceny nie ma.
+  const [saved, setSaved] = useState(myFeedback);
   const [state, formAction, isPending] = useActionState(
-    rateSession.bind(null, slug, sessionId),
+    async (prev: EngagementActionState, formData: FormData): Promise<EngagementActionState> => {
+      let res: EngagementActionState;
+      try {
+        res = await rateSession(slug, sessionId, prev, formData);
+      } catch {
+        return { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
+      }
+      if (res.status === "success") {
+        const comment = String(formData.get("comment") ?? "").trim();
+        setSaved({ rating: Number(formData.get("rating")), comment: comment || null });
+      }
+      return res;
+    },
     idle,
   );
   const [rating, setRating] = useState(myFeedback?.rating ?? 0);
-  // Bez przeliczania strony po zapisie: „oceniono” pamiętamy z odpowiedzi akcji.
-  const rated = myFeedback !== null || state.status === "success";
+  const rated = saved !== null;
 
   return (
     <Card>
@@ -517,7 +571,7 @@ function RatingCard({
           <Textarea
             name="comment"
             maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
-            defaultValue={myFeedback?.comment ?? ""}
+            defaultValue={saved?.comment ?? ""}
             placeholder="Komentarz (opcjonalnie)"
             aria-label="Komentarz do oceny"
           />

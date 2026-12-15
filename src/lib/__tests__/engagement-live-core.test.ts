@@ -33,6 +33,7 @@ function q(id: string, extra: Partial<LiveSnapshot["questions"][number]> = {}) {
 function snapshot(asOf: string, extra: Partial<LiveSnapshot> = {}): LiveSnapshot {
   return {
     asOf,
+    flags: { canAsk: true, canRate: false, questionsEnabled: true },
     questions: [q("q1", { vote_count: 3 })],
     myQuestionCount: 0,
     poll: {

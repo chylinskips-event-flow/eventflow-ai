@@ -16,16 +16,22 @@ import type { EventStatus } from "@/lib/engagement-core";
 
 /** Jak długo sala dzieli jeden odczyt pytań i ankiety. Własne kliknięcia widać od razu (engagement-live-core). */
 export const SHARED_STATE_TTL_S = 5;
-/** Jak długo pamiętamy dane sesji i wydarzenia do autoryzacji akcji i odświeżeń. */
+/**
+ * Jak długo odświeżanie (…/state) korzysta z zapamiętanych danych sesji i wydarzenia.
+ * Akcje (zapis) czytają je zawsze świeżo — readSessionAccess() — bo unstable_cache po przerwie
+ * oddaje najpierw starą wartość i dopiero w tle ją odnawia.
+ */
 export const ACCESS_TTL_S = 30;
 
-export const getSessionSharedStateCached = unstable_cache(readSessionSharedState, ["session-shared-state-v1"], {
-  revalidate: SHARED_STATE_TTL_S,
-});
+export const getSessionSharedStateCached = unstable_cache(
+  (sessionId: string) => readSessionSharedState(sessionId, { strict: true }),
+  ["session-shared-state-v1"],
+  { revalidate: SHARED_STATE_TTL_S },
+);
 
 /**
  * Wydarzenie i sesja potrzebne do sprawdzenia, czy uczestnik może zadawać pytania i głosować.
- * Wspólne dla wszystkich uczestników, więc w cache (zmiany organizatora widać najpóźniej po 30 s).
+ * Wspólne dla wszystkich uczestników: odświeżanie bierze je z cache, akcje czytają świeżo.
  * Tożsamości uczestnika NIE ma tutaj: cookie sprawdza zawsze świeżo getCurrentAttendee().
  */
 export type SessionAccess = {
@@ -86,6 +92,26 @@ export async function readSessionAccess(slug: string, sessionId: string): Promis
   };
 }
 
-export const getSessionAccessCached = unstable_cache(readSessionAccess, ["session-access-v1"], {
-  revalidate: ACCESS_TTL_S,
-});
+const NOT_FOUND = "session-access:not-found";
+
+// Wynik „nie ma” (null) nie trafia do cache: po premierze programu albo dodaniu sesji odświeżanie
+// nie może przez kolejne pół minuty odpowiadać 404. Rzucamy znacznik i łapiemy go niżej.
+const readSessionAccessOrThrow = unstable_cache(
+  async (slug: string, sessionId: string) => {
+    const access = await readSessionAccess(slug, sessionId);
+    if (!access) throw new Error(NOT_FOUND);
+    return access;
+  },
+  ["session-access-v2"],
+  { revalidate: ACCESS_TTL_S },
+);
+
+/** Dane sesji do odświeżania (…/state): z cache; null = nie ma (bez zapamiętywania). Błąd bazy rzuca. */
+export async function getSessionAccessCached(slug: string, sessionId: string): Promise<SessionAccess | null> {
+  try {
+    return await readSessionAccessOrThrow(slug, sessionId);
+  } catch (e) {
+    if (e instanceof Error && e.message === NOT_FOUND) return null;
+    throw e;
+  }
+}

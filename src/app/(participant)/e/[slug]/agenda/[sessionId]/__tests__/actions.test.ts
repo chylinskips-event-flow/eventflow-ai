@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const S1 = "11111111-1111-4111-8111-111111111111";
+const Q1 = "22222222-2222-4222-8222-222222222222";
+const P1 = "33333333-3333-4333-8333-333333333333";
+
 const revalidatePath = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath, unstable_cache: (fn: unknown) => fn }));
 
 const ctx = {
   attendee: null as null | { id: string; event_id: string; first_name?: string; last_name?: string; company?: string | null },
   event: { id: "ev1", organization_id: "org1", status: "live" } as { id: string; organization_id: string; status: string },
-  session: { id: "s1", starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] } as null | {
+  session: { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] } as null | {
     id: string;
     starts_at: string | null;
     questions_enabled: boolean;
@@ -17,7 +21,7 @@ const ctx = {
 };
 vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
 vi.mock("@/lib/engagement-live", () => ({
-  getSessionAccessCached: async () => {
+  readSessionAccess: async () => {
     if (ctx.accessError) throw new Error("db down");
     return ctx.session ? { event: ctx.event, session: ctx.session, liveQa: ctx.liveQa } : null;
   },
@@ -80,7 +84,7 @@ beforeEach(() => {
   revalidatePath.mockClear();
   ctx.attendee = { id: "att1", event_id: "ev1", first_name: "Anna", last_name: "Nowak", company: null };
   ctx.event = { id: "ev1", organization_id: "org1", status: "live" };
-  ctx.session = { id: "s1", starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
+  ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
   ctx.liveQa = true;
   ctx.accessError = false;
 });
@@ -88,33 +92,44 @@ beforeEach(() => {
 describe("autoryzacja uczestnika", () => {
   it("bez cookie uczestnika → błąd, zero zapisów", async () => {
     ctx.attendee = null;
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "error" });
-    expect(await a.answerPoll("ev", "s1", "p1", "a")).toMatchObject({ status: "error" });
-    expect(await a.rateSession("ev", "s1", idle, form({ rating: "5" }))).toMatchObject({ status: "error" });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error" });
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error" });
+    expect(await a.rateSession("ev", S1, idle, form({ rating: "5" }))).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("uczestnik innego eventu → błąd", async () => {
     ctx.attendee = { id: "att1", event_id: "inny" };
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("sesja spoza eventu → błąd", async () => {
     ctx.session = null;
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error", message: "Sesja nie istnieje." });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error", message: "Sesja nie istnieje." });
   });
 
   it("plan bez live_qa → funkcja niedostępna", async () => {
     ctx.liveQa = false;
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(ops).toHaveLength(0);
+  });
+
+  it("niepoprawne identyfikatory (sesja, pytanie, ankieta): „nie istnieje” bez zapytań do bazy", async () => {
+
+    ctx.attendee = { id: "att1", event_id: "ev1" };
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 0 };
+
+    expect(await a.askQuestion("ev", "nie-uuid", idle, form({ content: "x" }))).toEqual({ status: "error", message: "Sesja nie istnieje." });
+    expect(await a.setQuestionVote("ev", S1, "x", true)).toEqual({ status: "error", message: "Pytanie nie istnieje." });
+    expect(await a.answerPoll("ev", S1, "x", "a")).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("błąd bazy przy sprawdzaniu sesji → „spróbuj za chwilę”, nie „sesja wygasła”", async () => {
     ctx.accessError = true;
-    const res = await a.setQuestionVote("ev", "s1", "q1", true);
+    const res = await a.setQuestionVote("ev", S1, Q1, true);
     expect(res).toMatchObject({ status: "error" });
     expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
     expect(ops).toHaveLength(0);
@@ -123,7 +138,7 @@ describe("autoryzacja uczestnika", () => {
 
 describe("pytania", () => {
   it("zapisuje pytanie z tożsamością z cookie i flagą anonimowości; zwraca je do pokazania od razu", async () => {
-    const res = await a.askQuestion("ev", "s1", idle, form({ content: "  Jak?  ", anonymous: "on" }));
+    const res = await a.askQuestion("ev", S1, idle, form({ content: "  Jak?  ", anonymous: "on" }));
     expect(res).toMatchObject({
       status: "success",
       question: { id: "q-new", content: "Jak?", author: null, is_mine: true, has_voted: false, vote_count: 0 },
@@ -132,41 +147,41 @@ describe("pytania", () => {
     expect(ops[0]).toEqual({
       table: "questions",
       op: "insert",
-      payload: { session_id: "s1", attendee_id: "att1", content: "Jak?", is_anonymous: true, target_speaker_id: null },
+      payload: { session_id: S1, attendee_id: "att1", content: "Jak?", is_anonymous: true, target_speaker_id: null },
     });
   });
 
   it("pytanie jawne: autor jak w widoku publicznym", async () => {
-    const res = await a.askQuestion("ev", "s1", idle, form({ content: "Jak?" }));
+    const res = await a.askQuestion("ev", S1, idle, form({ content: "Jak?" }));
     expect(res.question?.author).toBe("Anna N.");
   });
 
   it("pytanie do panelisty: tylko prelegent tej sesji; adresat w zwróconym pytaniu", async () => {
-    ctx.session = { id: "s1", starts_at: null, questions_enabled: true, speakers: [{ id: "sp1", name: "Jan Kowalski" }] };
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x", target_speaker_id: "sp-obcy" }))).toMatchObject({ status: "error" });
+    ctx.session = { id: S1, starts_at: null, questions_enabled: true, speakers: [{ id: "sp1", name: "Jan Kowalski" }] };
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x", target_speaker_id: "sp-obcy" }))).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
-    const res = await a.askQuestion("ev", "s1", idle, form({ content: "x", target_speaker_id: "sp1" }));
+    const res = await a.askQuestion("ev", S1, idle, form({ content: "x", target_speaker_id: "sp1" }));
     expect(res).toMatchObject({ status: "success", question: { target: "Jan Kowalski" } });
     expect(ops[0]).toMatchObject({ payload: { target_speaker_id: "sp1" } });
   });
 
   it("pytania wyłączone przez organizatora", async () => {
-    ctx.session = { id: "s1", starts_at: null, questions_enabled: false, speakers: [] };
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "error" });
+    ctx.session = { id: S1, starts_at: null, questions_enabled: false, speakers: [] };
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("limit pytań na sesję", async () => {
     questionCount = 10;
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("limit przekroczony przy równoczesnych wysłaniach (wyzwalacz w bazie): komunikat o limicie", async () => {
     questionCount = 9;
     insertError = { code: "P0001", message: "question_limit_reached" };
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toEqual({
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toEqual({
       status: "error",
       message: "Możesz zadać najwyżej 10 pytań do jednej sesji.",
     });
@@ -174,7 +189,7 @@ describe("pytania", () => {
 
   it("inny błąd zapisu: ogólny komunikat", async () => {
     insertError = { code: "23514", message: "questions_content_length" };
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toEqual({
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toEqual({
       status: "error",
       message: "Nie udało się wysłać pytania. Spróbuj ponownie.",
     });
@@ -182,87 +197,87 @@ describe("pytania", () => {
 
   it("po zakończeniu eventu nie można pytać", async () => {
     ctx.event.status = "completed";
-    expect(await a.askQuestion("ev", "s1", idle, form({ content: "x" }))).toMatchObject({ status: "error" });
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "x" }))).toMatchObject({ status: "error" });
   });
 });
 
 describe("głosy na pytania", () => {
   it("nie można głosować na własne, ukryte ani odpowiedziane pytanie", async () => {
-    rows.questions = { id: "q1", attendee_id: "att1", status: "pending", vote_count: 0 };
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "error" });
-    rows.questions = { id: "q1", attendee_id: "att2", status: "hidden", vote_count: 0 };
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "error" });
-    rows.questions = { id: "q1", attendee_id: "att2", status: "answered", vote_count: 3 };
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "error" });
+    rows.questions = { id: Q1, attendee_id: "att1", status: "pending", vote_count: 0 };
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error" });
+    rows.questions = { id: Q1, attendee_id: "att2", status: "hidden", vote_count: 0 };
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error" });
+    rows.questions = { id: Q1, attendee_id: "att2", status: "answered", vote_count: 3 };
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error" });
     expect(ops).toHaveLength(0);
   });
 
   it("głos według intencji: „tak” = insert bez duplikatu, zwraca licznik +1", async () => {
-    rows.questions = { id: "q1", attendee_id: "att2", status: "pending", vote_count: 4 };
-    const res = await a.setQuestionVote("ev", "s1", "q1", true);
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
+    const res = await a.setQuestionVote("ev", S1, Q1, true);
     expect(res).toMatchObject({ status: "success", voted: true, vote_count: 5 });
     expect(ops.at(-1)).toMatchObject({
       table: "question_votes",
       op: "upsert",
-      payload: { question_id: "q1", attendee_id: "att1" },
+      payload: { question_id: Q1, attendee_id: "att1" },
       opts: { onConflict: "question_id,attendee_id", ignoreDuplicates: true },
     });
   });
 
   it("powtórzony głos „tak” (już był) nie cofa głosu i nie zmienia licznika", async () => {
-    rows.questions = { id: "q1", attendee_id: "att2", status: "pending", vote_count: 4 };
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
     changedRows = 0;
-    expect(await a.setQuestionVote("ev", "s1", "q1", true)).toMatchObject({ status: "success", voted: true, vote_count: 4 });
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success", voted: true, vote_count: 4 });
     expect(ops.some((o) => o.op === "delete")).toBe(false);
   });
 
   it("„nie” = delete, licznik −1 (nie poniżej zera)", async () => {
-    rows.questions = { id: "q1", attendee_id: "att2", status: "selected", vote_count: 0 };
-    expect(await a.setQuestionVote("ev", "s1", "q1", false)).toMatchObject({ status: "success", voted: false, vote_count: 0 });
+    rows.questions = { id: Q1, attendee_id: "att2", status: "selected", vote_count: 0 };
+    expect(await a.setQuestionVote("ev", S1, Q1, false)).toMatchObject({ status: "success", voted: false, vote_count: 0 });
     expect(ops.at(-1)).toMatchObject({ table: "question_votes", op: "delete" });
   });
 });
 
 describe("ankiety i oceny", () => {
   it("odpowiedź tylko na otwartą ankietę i istniejącą opcję", async () => {
-    rows.polls = { id: "p1", status: "closed", options: [{ id: "a", label: "A" }] };
-    expect(await a.answerPoll("ev", "s1", "p1", "a")).toMatchObject({ status: "error" });
-    rows.polls = { id: "p1", status: "open", options: [{ id: "a", label: "A" }] };
-    expect(await a.answerPoll("ev", "s1", "p1", "zzz")).toMatchObject({ status: "error" });
-    expect(await a.answerPoll("ev", "s1", "p1", "a")).toMatchObject({ status: "success", at: expect.any(String) });
+    rows.polls = { id: P1, status: "closed", options: [{ id: "a", label: "A" }] };
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error" });
+    rows.polls = { id: P1, status: "open", options: [{ id: "a", label: "A" }] };
+    expect(await a.answerPoll("ev", S1, P1, "zzz")).toMatchObject({ status: "error" });
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "success", at: expect.any(String) });
     expect(ops).toEqual([
       {
         table: "poll_answers",
         op: "upsert",
-        payload: { poll_id: "p1", attendee_id: "att1", selected_option_id: "a" },
+        payload: { poll_id: P1, attendee_id: "att1", selected_option_id: "a" },
         opts: { onConflict: "poll_id,attendee_id" },
       },
     ]);
   });
 
   it("ocena: zakres 1–5, dopiero po starcie sesji", async () => {
-    expect(await a.rateSession("ev", "s1", idle, form({ rating: "7" }))).toMatchObject({ status: "error" });
-    ctx.session = { id: "s1", starts_at: "2999-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
-    expect(await a.rateSession("ev", "s1", idle, form({ rating: "5" }))).toMatchObject({ status: "error" });
-    ctx.session = { id: "s1", starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
-    expect(await a.rateSession("ev", "s1", idle, form({ rating: "4", comment: " ok " }))).toMatchObject({ status: "success" });
+    expect(await a.rateSession("ev", S1, idle, form({ rating: "7" }))).toMatchObject({ status: "error" });
+    ctx.session = { id: S1, starts_at: "2999-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
+    expect(await a.rateSession("ev", S1, idle, form({ rating: "5" }))).toMatchObject({ status: "error" });
+    ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
+    expect(await a.rateSession("ev", S1, idle, form({ rating: "4", comment: " ok " }))).toMatchObject({ status: "success" });
     expect(ops).toEqual([
       {
         table: "feedback",
         op: "upsert",
-        payload: { session_id: "s1", attendee_id: "att1", rating: 4, comment: "ok" },
+        payload: { session_id: S1, attendee_id: "att1", rating: 4, comment: "ok" },
         opts: { onConflict: "session_id,attendee_id" },
       },
     ]);
   });
 
   it("żadna akcja nie przelicza całej strony (bez revalidatePath)", async () => {
-    rows.questions = { id: "q1", attendee_id: "att2", status: "pending", vote_count: 0 };
-    rows.polls = { id: "p1", status: "open", options: [{ id: "a", label: "A" }] };
-    await a.askQuestion("ev", "s1", idle, form({ content: "x" }));
-    await a.setQuestionVote("ev", "s1", "q1", true);
-    await a.answerPoll("ev", "s1", "p1", "a");
-    await a.rateSession("ev", "s1", idle, form({ rating: "4" }));
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 0 };
+    rows.polls = { id: P1, status: "open", options: [{ id: "a", label: "A" }] };
+    await a.askQuestion("ev", S1, idle, form({ content: "x" }));
+    await a.setQuestionVote("ev", S1, Q1, true);
+    await a.answerPoll("ev", S1, P1, "a");
+    await a.rateSession("ev", S1, idle, form({ rating: "4" }));
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

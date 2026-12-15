@@ -141,7 +141,15 @@ export type SessionSharedState = {
 /** Ile pytań sesji czytamy: najnowsze, więc przy limicie odpadają najstarsze, a nie świeże. */
 const SESSION_QUESTIONS_LIMIT = 1000;
 
-export async function readSessionSharedState(sessionId: string): Promise<SessionSharedState> {
+/**
+ * `strict` (cache współdzielony): każdy błąd rzuca, żeby cache nie zapamiętał „brak ankiety” albo
+ * zerowych wyników dla całej sali. Bez `strict` (render strony): jak dawniej, strona działa dalej
+ * bez ankiety albo bez wyników, a rzuca tylko błąd odczytu pytań.
+ */
+export async function readSessionSharedState(
+  sessionId: string,
+  { strict = false }: { strict?: boolean } = {},
+): Promise<SessionSharedState> {
   // Chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed `asOf`.
   const asOf = new Date().toISOString();
   const admin = createAdminClient();
@@ -161,18 +169,17 @@ export async function readSessionSharedState(sessionId: string): Promise<Session
       .limit(1)
       .maybeSingle(),
   ]);
-  // Błąd odczytu rzucamy (nie „pusto”): pusta migawka w cache ukryłaby pytania i ankietę całej sali.
   if (questionsRes.error) {
     console.error("[engagement] participant read failed", JSON.stringify({ code: questionsRes.error.code }));
     throw new Error(`questions read failed: ${questionsRes.error.code ?? ""}`);
   }
   if (pollRes.error) {
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
-    throw new Error(`poll read failed: ${pollRes.error.code ?? ""}`);
+    if (strict) throw new Error(`poll read failed: ${pollRes.error.code ?? ""}`);
   }
 
-  const pollRow = pollRes.data as PollRow | null;
-  const counts = pollRow ? await pollCounts([pollRow.id], { throwOnError: true }) : null;
+  const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
+  const counts = pollRow ? await pollCounts([pollRow.id], { throwOnError: strict }) : null;
 
   const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   return {
@@ -254,9 +261,11 @@ export async function getParticipantEngagement(
   sessionId: string,
   attendeeId: string,
 ): Promise<ParticipantEngagement> {
+  // Render strony: błąd odczytu „moich” danych nie wywraca strony (jak dawniej) — pokazujemy bez nich,
+  // a odświeżenie przez …/state uzupełni je przy najbliższej okazji.
   const [shared, votedQuestionIds, feedbackRes] = await Promise.all([
     readSessionSharedState(sessionId),
-    readMyQuestionVotes(sessionId, attendeeId),
+    readMyQuestionVotes(sessionId, attendeeId).catch(() => [] as string[]),
     createAdminClient()
       .from("feedback")
       .select("rating, comment")
@@ -264,7 +273,7 @@ export async function getParticipantEngagement(
       .eq("attendee_id", attendeeId)
       .maybeSingle(),
   ]);
-  const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendeeId) : null;
+  const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendeeId).catch(() => null) : null;
   return buildParticipantEngagement(
     shared,
     {

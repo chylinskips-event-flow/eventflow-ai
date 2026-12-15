@@ -3,7 +3,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const SID = "11111111-2222-4333-8444-555555555555";
 const ctx = {
   attendee: { id: "att1", event_id: "ev1" } as null | { id: string; event_id: string },
-  access: { event: { id: "ev1" }, liveQa: true } as null | { event: { id: string }; liveQa: boolean },
+  access: null as null | {
+    event: { id: string; status: string };
+    session: { starts_at: string | null; questions_enabled: boolean };
+    liveQa: boolean;
+  },
   fail: null as null | "access" | "shared" | "votes",
   votes: ["q2"] as string[],
   answer: "b" as string | null,
@@ -40,11 +44,18 @@ vi.mock("@/lib/engagement", async (importOriginal) => ({
 }));
 
 const { GET } = await import("../state/route");
+function access(over: { status?: string; starts_at?: string | null; questions_enabled?: boolean; liveQa?: boolean } = {}) {
+  return {
+    event: { id: "ev1", status: over.status ?? "live" },
+    session: { starts_at: over.starts_at ?? "2020-01-01T10:00:00Z", questions_enabled: over.questions_enabled ?? true },
+    liveQa: over.liveQa ?? true,
+  };
+}
 const call = (sessionId = SID) => GET(new Request("http://x"), { params: Promise.resolve({ slug: "konf", sessionId }) });
 
 beforeEach(() => {
   ctx.attendee = { id: "att1", event_id: "ev1" };
-  ctx.access = { event: { id: "ev1" }, liveQa: true };
+  ctx.access = access();
   ctx.fail = null;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -65,6 +76,14 @@ describe("GET …/agenda/[sessionId]/state", () => {
     expect(JSON.stringify(body)).not.toContain("att2");
     expect(body.poll).toMatchObject({ id: "p1", myOptionId: "b" });
     expect(body).not.toHaveProperty("myFeedback");
+    expect(body.flags).toEqual({ canAsk: true, canRate: true, questionsEnabled: true });
+  });
+
+  it("flagi liczone przy każdym odświeżeniu: sesja przyszła, pytania wyłączone, wydarzenie zakończone", async () => {
+    ctx.access = access({ starts_at: "2999-01-01T10:00:00Z", questions_enabled: false });
+    expect((await (await call()).json()).flags).toEqual({ canAsk: true, canRate: false, questionsEnabled: false });
+    ctx.access = access({ status: "completed" });
+    expect((await (await call()).json()).flags).toEqual({ canAsk: false, canRate: true, questionsEnabled: true });
   });
 
   it("bez cookie uczestnika: 401", async () => {
@@ -78,7 +97,7 @@ describe("GET …/agenda/[sessionId]/state", () => {
     ctx.attendee = { id: "att1", event_id: "ev1" };
     ctx.access = null;
     expect((await call()).status).toBe(404);
-    ctx.access = { event: { id: "ev1" }, liveQa: false };
+    ctx.access = access({ liveQa: false });
     expect((await call()).status).toBe(404);
   });
 

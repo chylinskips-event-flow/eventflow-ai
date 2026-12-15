@@ -24,7 +24,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { readSessionAccess } = await import("@/lib/engagement-live");
+const { readSessionAccess, getSessionAccessCached } = await import("@/lib/engagement-live");
 
 beforeEach(() => {
   db.event = { id: "ev1", organization_id: "org1", status: "live", program_hidden: false };
@@ -56,6 +56,13 @@ describe("readSessionAccess", () => {
     db.event = { id: "ev1", organization_id: "org1", status: "live", program_hidden: false };
     db.session = null;
     expect(await readSessionAccess("konf", "s1")).toBeNull();
+  });
+
+  it("wersja do odświeżania: „nie ma” zwraca null (nie zapamiętane), błąd bazy rzuca", async () => {
+    db.session = null;
+    expect(await getSessionAccessCached("konf", "s1")).toBeNull();
+    db.sessionError = { code: "57014" };
+    await expect(getSessionAccessCached("konf", "s1")).rejects.toThrow("session read failed");
   });
 
   it("błąd bazy rzuca (cache nie zapamięta fałszywego „nie ma”)", async () => {

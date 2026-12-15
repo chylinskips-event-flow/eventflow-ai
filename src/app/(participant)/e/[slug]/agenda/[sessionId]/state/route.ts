@@ -4,6 +4,7 @@
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { buildParticipantEngagement, readMyPollAnswer, readMyQuestionVotes } from "@/lib/engagement";
 import { getSessionAccessCached, getSessionSharedStateCached } from "@/lib/engagement-live";
+import { canAskQuestions, canRateSession } from "@/lib/engagement-core";
 import type { LiveSnapshot } from "@/lib/engagement-live-core";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,7 +38,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
       attendee.id,
     );
     void myFeedback;
-    const body: LiveSnapshot = engagement;
+    const body: LiveSnapshot = {
+      ...engagement,
+      flags: {
+        canAsk: canAskQuestions(access.event.status),
+        canRate: canRateSession(access.session, access.event.status, new Date()),
+        questionsEnabled: access.session.questions_enabled,
+      },
+    };
     return Response.json(body, { headers: NO_STORE });
   } catch {
     // Chwilowy błąd bazy: klient zostaje przy tym, co pokazuje, i spróbuje później.
