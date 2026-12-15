@@ -1,5 +1,6 @@
 "use client";
 
+import { eventPublicPath } from "@/lib/slug";
 import { useState, useTransition } from "react";
 import { ExternalLink, RefreshCw, CheckCircle2, Clock, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ interface SubdomainStatusProps {
 
 /**
  * Status subdomeny {slug}.{rootDomain} — dodatkowego adresu wydarzenia.
- * Główny adres to zawsze {rootDomain}/e/{slug} (buildEventApexUrl), więc
+ * Główny adres to zawsze {rootDomain}/{slug} (buildEventApexUrl), więc
  * nieaktywna subdomena nie jest błędem strony, tylko brakiem drugiego adresu.
  *
  * Subdomena powstaje sama (event-subdomain.ts): przy publikacji, a gdy jej brakuje — przy wejściu
@@ -28,7 +29,7 @@ export function SubdomainStatus({ eventId, slug, initialState }: SubdomainStatus
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? "eventro.pl";
   const host = `${slug}.${rootDomain}`;
   const url = `https://${host}`;
-  const apexLabel = `${rootDomain}/e/${slug}`;
+  const apexLabel = `${rootDomain}${eventPublicPath(slug)}`;
   const apexUrl = `https://${apexLabel}`;
 
   const [state, setState] = useState<SubdomainState>(initialState);

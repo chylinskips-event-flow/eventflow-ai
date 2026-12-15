@@ -377,7 +377,7 @@ test.describe("zalogowany organizator", () => {
 
     await expect.poll(readToken, { message: "token recepcji w bazie" }).not.toBeNull();
     const first = (await readToken())!;
-    const firstPath = `/e/${slug}/recepcja/${first}`;
+    const firstPath = `/${slug}/recepcja/${first}`;
     await expect(copy).toHaveAttribute("title", new RegExp(`${firstPath.replace(/[/.-]/g, "\\$&")}$`));
 
     // Obsługa otwiera link bez logowania: lista zatwierdzonych, bez oczekujących.
@@ -395,7 +395,7 @@ test.describe("zalogowany organizator", () => {
     expect(second).not.toBeNull();
     await s.reload();
     await expect(s.getByText("Link nieaktywny")).toBeVisible();
-    const secondPath = `/e/${slug}/recepcja/${second}`;
+    const secondPath = `/${slug}/recepcja/${second}`;
     await s.goto(secondPath);
     await expect(receptionRow(s, "Cezary Recepcyjny")).toBeVisible();
 

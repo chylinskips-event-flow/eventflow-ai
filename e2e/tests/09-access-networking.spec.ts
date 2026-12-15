@@ -77,7 +77,7 @@ test("„Wejdź ponownie”: mail z działającym linkiem do panelu", async ({ b
   expect(mail.subject).toContain(events.open.name);
   const panelLink = linksIn(mail.html).find((l) => l.includes(`/a/${wanda.qr_code_token}`));
   expect(panelLink, "link do panelu w mailu").toBeTruthy();
-  expect(panelLink!.startsWith(`${APP_URL}/e/${slug}/a/`), `link wskazuje lokalną aplikację: ${panelLink}`).toBe(true);
+  expect(panelLink!.startsWith(`${APP_URL}/${slug}/a/`), `link wskazuje lokalną aplikację: ${panelLink}`).toBe(true);
 
   // Nowe urządzenie bez sesji: link z maila loguje do panelu.
   const phone = await browser.newContext(NO_SESSION);
@@ -286,7 +286,7 @@ test("kontakt kodem /connect/{contact_code}: od razu nawiązany, e-mail widoczny
   expect(await pageC.content()).not.toContain(owner.email);
 
   await pageC.getByRole("button", { name: "Nawiąż kontakt" }).click();
-  await expect(pageC).toHaveURL(new RegExp(`/e/${slug}/contacts$`));
+  await expect(pageC).toHaveURL(new RegExp(`(?:/e)?/${slug}/contacts$`));
   await expect(pageC.getByRole("heading", { name: "Twoje kontakty" })).toBeVisible();
   await expect(pageC.getByRole("link", { name: owner.email })).toHaveAttribute("href", `mailto:${owner.email}`);
 
@@ -308,7 +308,7 @@ test("kontakt kodem /connect/{contact_code}: od razu nawiązany, e-mail widoczny
   // Ponowne wejście w ten sam kod nie tworzy duplikatu.
   await pageC.goto(`/e/${slug}/connect/${owner.contact_code}`);
   await pageC.getByRole("button", { name: "Nawiąż kontakt" }).click();
-  await expect(pageC).toHaveURL(new RegExp(`/e/${slug}/contacts$`));
+  await expect(pageC).toHaveURL(new RegExp(`(?:/e)?/${slug}/contacts$`));
   const { data: again } = await admin()
     .from("contact_requests")
     .select("id")

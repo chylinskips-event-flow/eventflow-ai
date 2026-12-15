@@ -63,6 +63,8 @@ describe("odwiedzający", () => {
   it("podstrony liczone tylko z publicznej części", () => {
     expect(pageFromPath("/e/forum", "forum")).toBe("home");
     expect(pageFromPath("/", "forum")).toBe("home");
+    expect(pageFromPath("/forum", "forum")).toBe("home");
+    expect(pageFromPath("/forum/agenda", "forum")).toBe("agenda");
     expect(pageFromPath("/e/forum/agenda", "forum")).toBe("agenda");
     expect(pageFromPath("/register", "forum")).toBe("register");
     expect(pageFromPath("/e/forum/checkout/success", "forum")).toBe("checkout");

@@ -348,7 +348,7 @@ test.describe("Business Mixer", () => {
     await expect(p.getByText(new RegExp(`Cześć, ${me.first_name}`))).toBeVisible();
 
     await p.goto(`/e/${events.open.slug}/mixer`);
-    await expect(p).toHaveURL(new RegExp(`/e/${events.open.slug}/mixer`));
+    await expect(p).toHaveURL(new RegExp(`(?:/e)?/${events.open.slug}/mixer`));
     await expect(p.getByText(MIXER_NAME).first()).toBeVisible();
 
     // Duży blok „Teraz”: aktywna runda i stół.

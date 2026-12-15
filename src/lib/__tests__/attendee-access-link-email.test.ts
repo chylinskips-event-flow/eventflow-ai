@@ -58,7 +58,7 @@ describe("mail „Twój link do wydarzenia” (układ maili uczestnika)", () => 
     expect(html.match(/\/a\/tok-3/g)).toHaveLength(3);
   });
 
-  it("dwa rekordy na jeden adres → jeden mail z dwoma linkami eventro.pl/e/<slug>/a/<token>", async () => {
+  it("dwa rekordy na jeden adres → jeden mail z dwoma linkami eventro.pl/<slug>/a/<token>", async () => {
     await sendAttendeeAccessLinkEmail({
       to: "biuro@example.com",
       eventName: "Expo",
@@ -72,8 +72,8 @@ describe("mail „Twój link do wydarzenia” (układ maili uczestnika)", () => 
     });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("biuro@example.com");
-    expect(sent[0].html).toContain("/e/expo/a/tok-2");
-    expect(sent[0].html).toContain("/e/expo/a/tok-3");
+    expect(sent[0].html).toContain("eventro.pl/expo/a/tok-2");
+    expect(sent[0].html).toContain("eventro.pl/expo/a/tok-3");
     expect(sent[0].html).toContain("2026");
   });
 
@@ -86,7 +86,7 @@ describe("mail „Twój link do wydarzenia” (układ maili uczestnika)", () => 
       origin: "https://eventro.pl",
     });
     expect(sent).toHaveLength(1);
-    expect(sent[0].html).toContain("/e/expo/a/tok-1");
+    expect(sent[0].html).toContain("eventro.pl/expo/a/tok-1");
     expect(sent[0].html).toContain("Witaj!");
   });
 });

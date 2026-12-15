@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCustomDomainRoute, getEventRouteStatus, updateSession } from "@/lib/supabase/middleware";
 import { isCustomEventHost } from "@/lib/custom-domain-core";
+import { eventPublicPath, isShortEventSlug } from "@/lib/slug";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 
@@ -55,6 +56,23 @@ export async function middleware(request: NextRequest) {
 
         return rewriteToEvent(request, sub, pathname);
       }
+    }
+
+    // Krótki adres wydarzenia na domenie platformy: eventro.pl/{slug}/… → /e/{slug}/…. Pierwszy
+    // segment musi być poprawnym adresem spoza listy zarezerwowanej (ścieżki aplikacji, katalogi
+    // public/ i zapas na przyszłe strony), więc strony Eventro nigdy nie są przechwytywane.
+    // Nieznany adres kończy się zwykłą stroną 404 strony wydarzenia.
+    const shortMatch = /^\/([^/]+)(\/.*)?$/.exec(pathname);
+    if (shortMatch && isShortEventSlug(shortMatch[1])) {
+      const slug = shortMatch[1];
+      const status = await getEventRouteStatus(slug);
+      if (status.kind === "suspended") return eventUnavailable(request);
+      if (status.kind === "redirect") {
+        const target = request.nextUrl.clone();
+        target.pathname = `${eventPublicPath(status.slug)}${shortMatch[2] ?? ""}`;
+        return NextResponse.redirect(target, 307);
+      }
+      return rewriteToEvent(request, slug, shortMatch[2] ?? "/");
     }
   }
 

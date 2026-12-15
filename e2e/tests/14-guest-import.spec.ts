@@ -269,7 +269,7 @@ test.describe("zalogowany organizator", () => {
       expect(mail.attachments.map((a) => a.filename)).toEqual(["kod-qr-wejscie.png"]);
       const panelLink = linksIn(mail.html).find((l) => l.includes("/a/"));
       expect(panelLink, `link do panelu dla ${g.email}`).toBeTruthy();
-      expect(panelLink!.startsWith(`${APP_URL}/e/${slug}/a/`), `link lokalny: ${panelLink}`).toBe(true);
+      expect(panelLink!.startsWith(`${APP_URL}/${slug}/a/`), `link lokalny: ${panelLink}`).toBe(true);
       expect(await appMails(g.email), `dokładnie jeden mail do ${g.email}`).toHaveLength(1);
     }
     // Samodzielnie zapisana nie dostaje maila ze zbiorczej wysyłki.

@@ -83,9 +83,9 @@ test.describe("panel organizatora", () => {
     const ctx = await browser.newContext(NO_SESSION);
     const guest = await ctx.newPage();
     await guest.goto(`/e/${oldSlug}/register?ref=mail`);
-    await expect(guest).toHaveURL(new RegExp(`/e/${newSlug}/register\\?ref=mail$`));
+    await expect(guest).toHaveURL(new RegExp(`(?:/e)?/${newSlug}/register\\?ref=mail$`));
     await guest.goto(`/e/${oldSlug}`);
-    await expect(guest).toHaveURL(new RegExp(`/e/${newSlug}$`));
+    await expect(guest).toHaveURL(new RegExp(`(?:/e)?/${newSlug}$`));
     await expect(guest.getByRole("heading", { level: 1, name: ev.name })).toBeVisible();
     await ctx.close();
 
@@ -107,9 +107,9 @@ test.describe("panel organizatora", () => {
     const ctx2 = await browser.newContext(NO_SESSION);
     const guest2 = await ctx2.newPage();
     await guest2.goto(`/e/${oldSlug}`);
-    await expect(guest2).toHaveURL(new RegExp(`/e/${oldSlug}$`));
+    await expect(guest2).toHaveURL(new RegExp(`(?:/e)?/${oldSlug}$`));
     await guest2.goto(`/e/${newSlug}`);
-    await expect(guest2).toHaveURL(new RegExp(`/e/${oldSlug}$`));
+    await expect(guest2).toHaveURL(new RegExp(`(?:/e)?/${oldSlug}$`));
     await ctx2.close();
   });
 

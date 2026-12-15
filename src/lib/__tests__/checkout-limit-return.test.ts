@@ -192,7 +192,7 @@ describe("powrót z płatności: panel uczestnika", () => {
   it("ta sama przeglądarka i opłacone zamówienie: ciasteczko uczestnika i strona wydarzenia", async () => {
     const res = await call(request("p24_s1", "p24_s1"));
     expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location")!).pathname).toBe("/e/konf");
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/konf");
     expect(res.cookies.get("eventflow_attendee_token")?.value).toBe("qr-1");
     const orderQuery = db.calls.find((c) => c.table === "orders");
     expect(orderQuery?.filters).toContainEqual(["eq:p24_session_id", "p24_s1"]);

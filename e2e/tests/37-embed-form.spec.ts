@@ -99,7 +99,7 @@ test("wydarzenie z biletami: przycisk zakupu w nowej karcie; szkic: brak formula
   await page.goto(`/embed/${ev.slug}`);
   const buy = page.getByRole("link", { name: /Wybierz bilet/ });
   await expect(buy).toHaveAttribute("target", "_blank");
-  await expect(buy).toHaveAttribute("href", new RegExp(`/e/${ev.slug}/checkout$`));
+  await expect(buy).toHaveAttribute("href", new RegExp(`(?:/e)?/${ev.slug}/checkout$`));
 
   const draft = await makeEvent("szkic", { status: "draft" });
   const res = await page.goto(`/embed/${draft.slug}`);
@@ -130,7 +130,7 @@ test("agenda i prelegenci na stronie organizatora: dwie ramki, treść z panelu,
   await expect(agenda.getByText("Otwarcie konferencji")).toBeVisible({ timeout: 20_000 });
   await expect(agenda.getByText("Panel o przyszłości miast")).toBeVisible();
   await expect(agenda.getByText("Sala A")).toBeVisible();
-  await expect(agenda.getByRole("link", { name: /Mojej agendzie/ })).toHaveAttribute("href", new RegExp(`/e/${ev.slug}/agenda$`));
+  await expect(agenda.getByRole("link", { name: /Mojej agendzie/ })).toHaveAttribute("href", new RegExp(`(?:/e)?/${ev.slug}/agenda$`));
 
   const speakers = page.frameLocator(`iframe[src="${baseURL}/embed/${ev.slug}/prelegenci"]`);
   await expect(speakers.getByText("Anna Prelegentka")).toBeVisible({ timeout: 20_000 });

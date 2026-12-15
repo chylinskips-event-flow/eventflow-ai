@@ -64,8 +64,8 @@ describe("mail potwierdzenia rejestracji", () => {
     expect(mail.html).toContain("Jeśli przycisk nie działa");
     expect(mail.html).toContain("Eventro · eventro.pl");
     expect(mail.html).toContain("#4f46e5");
-    // przycisk + link awaryjny (href + tekst) → eventro.pl/e/{slug}/a/{token}
-    expect(mail.html.match(/https:\/\/eventro\.pl\/e\/next-stop\/a\/qr-tok/g)).toHaveLength(3);
+    // przycisk + link awaryjny (href + tekst) → eventro.pl/{slug}/a/{token}
+    expect(mail.html.match(/https:\/\/eventro\.pl\/next-stop\/a\/qr-tok/g)).toHaveLength(3);
   });
 
   it("bez placeholderów i niepodstawionych zmiennych, bez flexboxa", async () => {
