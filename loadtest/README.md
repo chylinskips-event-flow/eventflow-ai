@@ -57,10 +57,11 @@ Każde polecenie wypisuje cel i czeka na wpisanie „tak” (`--yes` pomija pyta
 
 Skrypt nie wystartuje, jeśli którykolwiek warunek nie jest spełniony:
 
-- `LT_APP_URL` to https, bez ścieżki, nie `eventro.pl` ani jej subdomena, a w nazwie hosta jest „staging”;
+- `LT_APP_URL` to https, bez ścieżki, nie `eventro.pl` ani jej subdomena, i dokładnie Preview gałęzi `staging`
+  (`<projekt>-git-staging-<zespół>.vercel.app`; Preview innych gałęzi korzystają z bazy produkcyjnej);
 - `LT_SUPABASE_URL` ma postać `https://<ref>.supabase.co`, a ref jest **inny** niż `LT_PRODUCTION_SUPABASE_REF`;
 - klucz `service_role` (stary klucz JWT) ma rolę `service_role` i ref projektu stagingu, a nie produkcji;
-- przed testem aplikacja musi pokazać wydarzenie z seeda (`/e/lt-konf-…` → 200). Jeśli nie pokazuje,
+- przed testem aplikacja musi pokazać wydarzenie z seeda (`/e/lt-konf-…` → 200 i jego nazwa w treści). Jeśli nie pokazuje,
   zmienne Supabase gałęzi `staging` wskazują inną bazę i test się nie zaczyna;
 - `run.mjs` kończy poziom i nie uruchamia kolejnych, gdy odsetek błędów przekroczy `--max-errors`
   (na stagingu domyślnie 5%).
@@ -96,6 +97,9 @@ czyli ile zapytań do Supabase kosztuje jedno odświeżenie lub akcja.
 
 - Jeden proces `next start` na jednym komputerze. Na Vercelu serwer skaluje się poziomo, więc progi
   czasu odpowiedzi nie przenoszą się 1:1. Przenosi się liczba zapytań do bazy na żądanie.
+- Żądania do aplikacji idą przez `node:http(s)` z pulą połączeń HTTP/1.1 (`appRequest` w `lib.mjs`), nie przez
+  globalny `fetch`: `fetch` w Node wysyłał równoległe POST-y (Server Actions) jeden po drugim, co wyglądało jak
+  kolejka po stronie serwera. Nowe skrypty powinny używać `appGet`/`callAction`/`appRequest`.
 - Docker Desktop na Windows gubi połączenia przy setkach żądań w tej samej milisekundzie
   (ECONNREFUSED / `fetch failed`). Dlatego testy rozkładają wejścia osób w czasie.
 - Lokalnie identyfikatory Server Actions pochodzą z `.next/server/server-reference-manifest.json`,
