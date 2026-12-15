@@ -5,7 +5,7 @@ import { getOwnEvent } from "@/lib/events";
 import { checkEventSlug, type EventSlugCheck } from "@/lib/event-slug";
 
 /**
- * Sprawdzenie dostępności adresu strony wydarzenia na żywo (pole „Adres strony wydarzenia”).
+ * Sprawdzenie dostępności adresu strony wydarzenia na żywo (pole „Adres wydarzenia”).
  * Tylko dla zalogowanego organizatora; przy edycji pomijamy własne wydarzenie (po sprawdzeniu,
  * że należy do organizatora). Zapis i tak weryfikuje unikalność ponownie.
  */

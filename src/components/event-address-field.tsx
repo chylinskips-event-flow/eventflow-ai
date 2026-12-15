@@ -16,7 +16,7 @@ const CHECK_DELAY_MS = 500;
 type Availability = { slug: string; result: EventSlugCheck | null } | null;
 
 /**
- * Pole „Adres strony wydarzenia” (slug): stały początek `eventro.pl/` + edytowalna końcówka,
+ * Pole „Adres wydarzenia” (slug): stały początek `eventro.pl/` + edytowalna końcówka,
  * podgląd pełnego adresu, opis, dozwolone znaki i sprawdzanie dostępności na żywo z propozycją
  * wolnego adresu. Przy opublikowanym wydarzeniu zmiana adresu pokazuje ostrzeżenie (potwierdzenie
  * przy zapisie robi formularz Ustawień).
@@ -70,7 +70,7 @@ export function EventAddressField({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Label htmlFor={id}>
-        Adres strony wydarzenia
+        Adres wydarzenia
         {requiredMark && <RequiredMark />}
       </Label>
       <div className="flex min-w-0 items-stretch overflow-hidden rounded-md border focus-within:ring-2 focus-within:ring-ring">
