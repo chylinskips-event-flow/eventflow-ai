@@ -8,7 +8,7 @@ const ctx = {
     session: { starts_at: string | null; questions_enabled: boolean };
     liveQa: boolean;
   },
-  fail: null as null | "access" | "shared" | "votes",
+  fail: null as null | "live" | "votes",
   votes: ["q2"] as string[],
   answer: "b" as string | null,
 };
@@ -25,13 +25,9 @@ const shared = {
 vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/engagement-live", () => ({
-  getSessionAccessCached: async () => {
-    if (ctx.fail === "access") throw new Error("db");
-    return ctx.access;
-  },
-  getSessionSharedStateCached: async () => {
-    if (ctx.fail === "shared") throw new Error("db");
-    return shared;
+  getSessionLiveCached: async () => {
+    if (ctx.fail === "live") throw new Error("db");
+    return { asOf: shared.asOf, access: ctx.access, shared: ctx.access?.liveQa ? shared : null };
   },
 }));
 vi.mock("@/lib/engagement", async (importOriginal) => ({
@@ -106,7 +102,7 @@ describe("GET …/agenda/[sessionId]/state", () => {
   });
 
   it("błąd bazy: 503 (klient zostaje przy tym, co pokazuje), a nie pusta lista", async () => {
-    for (const fail of ["access", "shared", "votes"] as const) {
+    for (const fail of ["live", "votes"] as const) {
       ctx.fail = fail;
       expect((await call()).status).toBe(503);
     }

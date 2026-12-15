@@ -3,7 +3,7 @@
 // Uczestnik zawsze z cookie (świeżo), dane wspólne sali z krótkiego cache (engagement-live.ts).
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { buildParticipantEngagement, readMyPollAnswer, readMyQuestionVotes } from "@/lib/engagement";
-import { getSessionAccessCached, getSessionSharedStateCached } from "@/lib/engagement-live";
+import { getSessionLiveCached } from "@/lib/engagement-live";
 import { canAskQuestions, canRateSession } from "@/lib/engagement-core";
 import type { LiveSnapshot } from "@/lib/engagement-live-core";
 
@@ -20,17 +20,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (!UUID.test(sessionId)) return status(404, "not_found");
 
   try {
-    const [attendee, access] = await Promise.all([
-      getCurrentAttendee(slug),
-      getSessionAccessCached(slug, sessionId),
-    ]);
+    const attendee = await getCurrentAttendee(slug);
     if (!attendee) return status(401, "unauthorized");
-    if (!access || access.event.id !== attendee.event_id || !access.liveQa) return status(404, "not_found");
-
-    const [shared, votedQuestionIds] = await Promise.all([
-      getSessionSharedStateCached(sessionId),
+    const [{ access, shared }, votedQuestionIds] = await Promise.all([
+      getSessionLiveCached(slug, sessionId),
       readMyQuestionVotes(sessionId, attendee.id),
     ]);
+    if (!access || !shared || access.event.id !== attendee.event_id || !access.liveQa) {
+      return status(404, "not_found");
+    }
     const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendee.id) : null;
     const { myFeedback, ...engagement } = buildParticipantEngagement(
       shared,

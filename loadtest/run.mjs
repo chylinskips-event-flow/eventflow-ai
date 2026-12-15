@@ -1,5 +1,5 @@
 // Generator obciążenia (bez zewnętrznych narzędzi, sam Node). Scenariusze:
-//   sesja       — sala na sesji na żywo: każda osoba odświeża stronę sesji co 10 s (jak router.refresh),
+//   sesja       — sala na sesji na żywo: każda osoba pobiera stan sesji (…/state) co 7–13 s (jak strona),
 //                 część głosuje na pytania i odpowiada w ankiecie
 //   strona      — przeglądanie: strona wydarzenia → agenda → sesja, z przerwami 3–8 s
 //   rejestracja — N nowych osób wysyła formularz rejestracji w oknie --window sekund
@@ -82,7 +82,7 @@ function byName(samples) {
 async function sesja(vus) {
   const samples = [];
   const sessionPath = `/e/${L.slug}/agenda/${L.sessionId}`;
-  const voteId = await actionId("toggleQuestionVote", st);
+  const voteId = await actionId("setQuestionVote", st);
   const pollId = await actionId("answerPoll", st);
   const end = Date.now() + durationS * 1000;
   const users = st.attendees.slice(0, vus);
@@ -91,9 +91,10 @@ async function sesja(vus) {
       const cookie = attendeeCookie(L.id, a.token);
       await sleep(Math.random() * 10_000); // telefony nie odświeżają się w tej samej sekundzie
       let tick = 0;
+      let voted = false;
       while (Date.now() < end && !aborted) {
-        const next = Date.now() + 10_000;
-        await timed("odświeżenie sesji (RSC)", samples, () => get(sessionPath, cookie, true));
+        const next = Date.now() + 7_000 + Math.random() * 6_000; // jak strona: 10 s ±30%
+        await timed("stan sesji (…/state)", samples, () => get(`${sessionPath}/state`, cookie));
         // co ~5. odświeżenie: głos na pytanie albo odpowiedź w ankiecie
         if (Math.random() < 0.2) {
           if (tick % 2 === 0) {
@@ -101,7 +102,8 @@ async function sesja(vus) {
             let qi = (i + tick) % L.questionIds.length;
             if (qi === i) qi = (qi + 1) % L.questionIds.length;
             const q = L.questionIds[qi];
-            await timed("głos na pytanie (akcja)", samples, () => callAction(sessionPath, voteId, [L.slug, L.sessionId, q], { cookie }));
+            voted = !voted;
+            await timed("głos na pytanie (akcja)", samples, () => callAction(sessionPath, voteId, [L.slug, L.sessionId, q, voted], { cookie }));
           } else {
             const opt = L.pollOptions[(i + tick) % L.pollOptions.length];
             await timed("odpowiedź w ankiecie (akcja)", samples, () => callAction(sessionPath, pollId, [L.slug, L.sessionId, L.pollId, opt], { cookie }));

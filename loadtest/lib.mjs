@@ -227,7 +227,7 @@ export async function preflight(st) {
 
 // Gdzie szukać każdej akcji: plik (local), strona i ewentualnie właściwość komponentu (staging).
 const ACTIONS = {
-  toggleQuestionVote: { file: "agenda/[sessionId]/actions.ts", page: (st) => `/e/${st.live.slug}/agenda/${st.live.sessionId}`, asAttendee: true },
+  setQuestionVote: { file: "agenda/[sessionId]/actions.ts", page: (st) => `/e/${st.live.slug}/agenda/${st.live.sessionId}`, asAttendee: true },
   answerPoll: { file: "agenda/[sessionId]/actions.ts", page: (st) => `/e/${st.live.slug}/agenda/${st.live.sessionId}`, asAttendee: true },
   askQuestion: { file: "agenda/[sessionId]/actions.ts", page: (st) => `/e/${st.live.slug}/agenda/${st.live.sessionId}`, asAttendee: true },
   registerAttendee: { file: "register/actions.ts", page: (st) => `/e/${st.register.slug}/register` },

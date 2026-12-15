@@ -24,7 +24,9 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-const { readSessionAccess, getSessionAccessCached } = await import("@/lib/engagement-live");
+const sharedRead = vi.fn(async (_sessionId: string, asOf: string) => ({ asOf, questions: [], poll: null }));
+vi.mock("@/lib/engagement", () => ({ readSessionSharedState: (id: string, asOf: string) => sharedRead(id, asOf) }));
+const { readSessionAccess, readSessionLive } = await import("@/lib/engagement-live");
 
 beforeEach(() => {
   db.event = { id: "ev1", organization_id: "org1", status: "live", program_hidden: false };
@@ -58,11 +60,19 @@ describe("readSessionAccess", () => {
     expect(await readSessionAccess("konf", "s1")).toBeNull();
   });
 
-  it("wersja do odświeżania: „nie ma” zwraca null (nie zapamiętane), błąd bazy rzuca", async () => {
+  it("odświeżanie: dostęp i pytania z jedną chwilą odczytu; „nie ma” i brak Q&A jako wartość, bez czytania pytań", async () => {
+    sharedRead.mockClear();
+    const live = await readSessionLive("konf", "s1");
+    expect(live.access?.session.id).toBe("s1");
+    expect(live.shared?.asOf).toBe(live.asOf);
     db.session = null;
-    expect(await getSessionAccessCached("konf", "s1")).toBeNull();
+    expect(await readSessionLive("konf", "s1")).toMatchObject({ access: null, shared: null });
+    db.session = { id: "s1", starts_at: null, questions_enabled: true, session_speakers: [] };
+    db.liveQa = false;
+    expect(await readSessionLive("konf", "s1")).toMatchObject({ shared: null });
+    expect(sharedRead).toHaveBeenCalledTimes(1);
     db.sessionError = { code: "57014" };
-    await expect(getSessionAccessCached("konf", "s1")).rejects.toThrow("session read failed");
+    await expect(readSessionLive("konf", "s1")).rejects.toThrow("session read failed");
   });
 
   it("błąd bazy rzuca (cache nie zapamięta fałszywego „nie ma”)", async () => {

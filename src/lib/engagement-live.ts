@@ -6,32 +6,24 @@
 // a świeżo tylko to, co dotyczy uczestnika (jego głosy i odpowiedź w ankiecie).
 //
 // Cache: unstable_cache (Data Cache Vercela, współdzielony między instancjami funkcji). Projekt nie
-// ma włączonego cacheComponents, więc „use cache” nie działa. Błędy odczytu zawsze rzucamy:
-// unstable_cache nie zapamiętuje wyjątków, więc chwilowa awaria bazy nie utrwali pustych danych.
+// ma włączonego cacheComponents, więc „use cache” nie działa. Błąd odczytu wydarzenia, sesji albo
+// pytań rzucamy: unstable_cache nie zapamiętuje wyjątków (zostaje poprzedni wpis), więc chwilowa
+// awaria bazy nie utrwali pustej listy ani fałszywego „nie ma”.
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasFeature } from "@/lib/entitlements";
-import { readSessionSharedState } from "@/lib/engagement";
+import { readSessionSharedState, type SessionSharedState } from "@/lib/engagement";
 import type { EventStatus } from "@/lib/engagement-core";
 
-/** Jak długo sala dzieli jeden odczyt pytań i ankiety. Własne kliknięcia widać od razu (engagement-live-core). */
-export const SHARED_STATE_TTL_S = 5;
 /**
- * Jak długo odświeżanie (…/state) korzysta z zapamiętanych danych sesji i wydarzenia.
- * Akcje (zapis) czytają je zawsze świeżo — readSessionAccess() — bo unstable_cache po przerwie
- * oddaje najpierw starą wartość i dopiero w tle ją odnawia.
+ * Jak długo sala dzieli jeden odczyt sesji (dostęp + pytania + ankieta). Własne kliknięcia uczestnik
+ * widzi od razu (engagement-live-core), cudze — przy najbliższym odświeżeniu.
  */
-export const ACCESS_TTL_S = 30;
-
-export const getSessionSharedStateCached = unstable_cache(
-  (sessionId: string) => readSessionSharedState(sessionId, { strict: true }),
-  ["session-shared-state-v1"],
-  { revalidate: SHARED_STATE_TTL_S },
-);
+export const LIVE_TTL_S = 5;
 
 /**
  * Wydarzenie i sesja potrzebne do sprawdzenia, czy uczestnik może zadawać pytania i głosować.
- * Wspólne dla wszystkich uczestników: odświeżanie bierze je z cache, akcje czytają świeżo.
+ * Wspólne dla wszystkich uczestników: odświeżanie bierze je z cache (razem z pytaniami), akcje czytają świeżo.
  * Tożsamości uczestnika NIE ma tutaj: cookie sprawdza zawsze świeżo getCurrentAttendee().
  */
 export type SessionAccess = {
@@ -92,26 +84,20 @@ export async function readSessionAccess(slug: string, sessionId: string): Promis
   };
 }
 
-const NOT_FOUND = "session-access:not-found";
+/** Wspólny stan sesji do odświeżania; `access` null = nie ma sesji / program ukryty, `shared` null = bez Q&A. */
+export type SessionLive = { asOf: string; access: SessionAccess | null; shared: SessionSharedState | null };
 
-// Wynik „nie ma” (null) nie trafia do cache: po premierze programu albo dodaniu sesji odświeżanie
-// nie może przez kolejne pół minuty odpowiadać 404. Rzucamy znacznik i łapiemy go niżej.
-const readSessionAccessOrThrow = unstable_cache(
-  async (slug: string, sessionId: string) => {
-    const access = await readSessionAccess(slug, sessionId);
-    if (!access) throw new Error(NOT_FOUND);
-    return access;
-  },
-  ["session-access-v2"],
-  { revalidate: ACCESS_TTL_S },
-);
-
-/** Dane sesji do odświeżania (…/state): z cache; null = nie ma (bez zapamiętywania). Błąd bazy rzuca. */
-export async function getSessionAccessCached(slug: string, sessionId: string): Promise<SessionAccess | null> {
-  try {
-    return await readSessionAccessOrThrow(slug, sessionId);
-  } catch (e) {
-    if (e instanceof Error && e.message === NOT_FOUND) return null;
-    throw e;
-  }
+/**
+ * Dostęp i dane wspólne w JEDNYM wpisie z jedną chwilą odczytu: flagi (pytania włączone, ocena) nie
+ * mogą być starsze niż pytania, a „nie ma” jest zwykłą wartością (nie wyjątkiem), więc po ukryciu
+ * programu albo usunięciu sesji cache przechodzi na „nie ma” najpóźniej po kilku sekundach.
+ * Akcje (zapis) czytają dostęp świeżo — readSessionAccess().
+ */
+export async function readSessionLive(slug: string, sessionId: string): Promise<SessionLive> {
+  const asOf = new Date().toISOString();
+  const access = await readSessionAccess(slug, sessionId);
+  if (!access || !access.liveQa) return { asOf, access, shared: null };
+  return { asOf, access, shared: await readSessionSharedState(sessionId, asOf) };
 }
+
+export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v1"], { revalidate: LIVE_TTL_S });

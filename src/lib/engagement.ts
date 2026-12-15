@@ -62,10 +62,7 @@ export type PollView = {
   created_at: string;
 };
 
-async function pollCounts(
-  pollIds: string[],
-  { throwOnError = false }: { throwOnError?: boolean } = {},
-): Promise<Map<string, Record<string, number>>> {
+async function pollCounts(pollIds: string[]): Promise<Map<string, Record<string, number>>> {
   const map = new Map<string, Record<string, number>>();
   if (pollIds.length === 0) return map;
   const { data, error } = await createAdminClient().rpc("poll_option_counts", {
@@ -74,8 +71,6 @@ async function pollCounts(
   if (error) {
     // Bez wyników ankiety strona nadal działa (np. nieodświeżony schemat PostgREST).
     console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code, message: error.message }));
-    // Migawka do wspólnego cache nie może zapamiętać zerowych wyników — rzucamy, cache zostaje stary.
-    if (throwOnError) throw new Error(`poll_option_counts failed: ${error.code ?? ""}`);
     return map;
   }
   for (const row of (data ?? []) as { poll_id: string; option_id: string; votes: number }[]) {
@@ -142,16 +137,14 @@ export type SessionSharedState = {
 const SESSION_QUESTIONS_LIMIT = 1000;
 
 /**
- * `strict` (cache współdzielony): każdy błąd rzuca, żeby cache nie zapamiętał „brak ankiety” albo
- * zerowych wyników dla całej sali. Bez `strict` (render strony): jak dawniej, strona działa dalej
- * bez ankiety albo bez wyników, a rzuca tylko błąd odczytu pytań.
+ * Błąd odczytu pytań rzuca (pusta lista w cache ukryłaby pytania całej sali). Błąd ankiety jak dawniej
+ * nie wywraca strony: bez ankiety albo bez wyników — w cache najwyżej na kilka sekund.
+ * `asOf` = chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed nią.
  */
 export async function readSessionSharedState(
   sessionId: string,
-  { strict = false }: { strict?: boolean } = {},
+  asOf: string = new Date().toISOString(),
 ): Promise<SessionSharedState> {
-  // Chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed `asOf`.
-  const asOf = new Date().toISOString();
   const admin = createAdminClient();
   const [questionsRes, pollRes] = await Promise.all([
     admin
@@ -175,11 +168,10 @@ export async function readSessionSharedState(
   }
   if (pollRes.error) {
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
-    if (strict) throw new Error(`poll read failed: ${pollRes.error.code ?? ""}`);
   }
 
   const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
-  const counts = pollRow ? await pollCounts([pollRow.id], { throwOnError: strict }) : null;
+  const counts = pollRow ? await pollCounts([pollRow.id]) : null;
 
   const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   return {
