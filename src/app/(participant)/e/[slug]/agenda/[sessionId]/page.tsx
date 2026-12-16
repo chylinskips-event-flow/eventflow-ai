@@ -101,14 +101,12 @@ export default async function SessionPage({
   if (!session) notFound();
 
   const status = event.status as EventStatus;
-  // Dane wspólne sesji (pytania, ankieta) i plan z tego samego cache sali co odświeżanie (…/state);
-  // przy błędzie — świeży odczyt jak dotąd.
+  // Plan (live_qa) z cache sali, jak odświeżanie (…/state); przy błędzie — świeży odczyt. Pytania i ankietę
+  // pełny render czyta świeżo (po przeładowaniu uczestnik widzi swoje zmiany).
   const live = await getSessionLiveCached(slug, session.id).catch(() => null);
-  const shared = live?.access?.event.id === event.id ? live : null;
-  const liveQa = shared?.access ? shared.access.liveQa : await hasFeature(event.organization_id, "live_qa");
-  const engagement = liveQa
-    ? await getParticipantEngagement(session.id, attendee.id, shared?.shared ?? undefined)
-    : null;
+  const access = live?.access?.event.id === event.id ? live.access : null;
+  const liveQa = access ? access.liveQa : await hasFeature(event.organization_id, "live_qa");
+  const engagement = liveQa ? await getParticipantEngagement(session.id, attendee.id) : null;
   const now = new Date(getCurrentTimestamp());
   const isOngoing = status === "live" && isSessionOngoing(session, now.getTime());
   const timeRange = formatTimeRange(session.starts_at, session.ends_at, event.timezone);

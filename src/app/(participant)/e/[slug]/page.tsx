@@ -20,6 +20,7 @@ import {
   DEFAULT_INTEREST_OPTIONS,
 } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readEventRouteStatus } from "@/lib/supabase/middleware";
 import { cn } from "@/lib/utils";
 import { displaySiteUrl, hostVariants, shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
 import { eventTimingLabel } from "@/lib/event-timing";
@@ -146,7 +147,14 @@ export default async function ParticipantEventPage({
   const event = await getPublicEventBySlug(slug);
 
   // Nieistniejący slug → HTTP 404 (komunikat w not-found.tsx tego segmentu).
-  if (!event) notFound();
+  if (!event) {
+    // Adres właśnie zmieniony: middleware mógł jeszcze pamiętać stary adres jako aktualny (do 30 s).
+    const route = await readEventRouteStatus(slug);
+    if (route.kind === "redirect") {
+      redirect(buildEventInternalPath(route.slug, "", getOrigin(await headers())) || "/");
+    }
+    notFound();
+  }
 
   // Tryb podglądu: tylko właściciel eventu i tylko z jawnym ?preview=1. Param
   // sam w sobie nic nie robi bez własności. W podglądzie ignorujemy cookie

@@ -10,7 +10,7 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("getEventRouteStatus", async () => {
-  const { getEventRouteStatus, __resetEventRouteCacheForTests } = await import("@/lib/supabase/middleware");
+  const { getEventRouteStatus, readEventRouteStatus, __resetEventRouteCacheForTests } = await import("@/lib/supabase/middleware");
   afterEach(() => __resetEventRouteCacheForTests());
 
   it("woła event_route_status i rozpoznaje przekierowanie", async () => {
@@ -51,6 +51,21 @@ describe("getEventRouteStatus", async () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("przekierowanie nie jest pamiętane (szybka zmiana adresu tam i z powrotem nie zapętla)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect:b"))));
+    expect(await getEventRouteStatus("a")).toEqual({ kind: "redirect", slug: "b" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
+    expect(await getEventRouteStatus("a")).toEqual({ kind: "ok" });
+  });
+
+  it("readEventRouteStatus pyta zawsze świeżo (strona po zmianie adresu)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
+    expect(await getEventRouteStatus("stary2")).toEqual({ kind: "ok" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect:nowy2"))));
+    expect(await getEventRouteStatus("stary2")).toEqual({ kind: "ok" });
+    expect(await readEventRouteStatus("stary2")).toEqual({ kind: "redirect", slug: "nowy2" });
   });
 
   it("wynik awaryjny (błąd bazy) nie jest pamiętany", async () => {

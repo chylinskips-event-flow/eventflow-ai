@@ -26,7 +26,7 @@ import { getEventSections, type EventSection } from "@/lib/event-sections";
 import { getEventContentSectionsForPreview, type EventContentSection } from "@/lib/event-content";
 import { eventUsesTickets } from "@/lib/tickets";
 import { getActiveCustomDomain } from "@/lib/custom-domain";
-import { getEntitlements } from "@/lib/entitlements";
+import { getEntitlements, readEntitlementsStrict } from "@/lib/entitlements";
 import { eventTag, orgTag } from "@/lib/public-event-tags";
 import { getPlatformBrandingSetting } from "@/lib/platform-branding";
 import { isPlatformBrandingHidden } from "@/lib/platform-branding-core";
@@ -36,6 +36,7 @@ export const PUBLIC_EVENT_TTL_S = 60;
 
 
 class NotFound extends Error {}
+class StaleId extends Error {}
 
 function fail(what: string, error: { code?: string } | null): never {
   throw new Error(`[public-cache] ${what} read failed: ${error?.code ?? ""}`);
@@ -81,10 +82,16 @@ async function cachedEventBySlug(slug: string): Promise<Event> {
   const eventId = await unstable_cache(() => readEventIdBySlug(slug), ["public-event-id-v1", slug], {
     revalidate: PUBLIC_EVENT_TTL_S,
   })();
-  return unstable_cache(() => readEventById(eventId), ["public-event-row-v1", eventId], {
-    tags: [eventTag(eventId)],
-    revalidate: PUBLIC_EVENT_TTL_S,
-  })();
+  try {
+    return await unstable_cache(() => readEventById(eventId), ["public-event-row-v1", eventId], {
+      tags: [eventTag(eventId)],
+      revalidate: PUBLIC_EVENT_TTL_S,
+    })();
+  } catch (e) {
+    // Zapamiętane id już nie istnieje — to nie „brak wydarzenia o tym adresie”: niech zdecyduje świeży odczyt.
+    if (e instanceof NotFound) throw new StaleId();
+    throw e;
+  }
 }
 
 /**
@@ -206,25 +213,40 @@ export const getPublicActiveCustomDomain = perEvent("custom-domain", readActiveC
 
 export type PublicOrgFlags = { hidePlatformBranding: boolean; ticketsPaid: boolean };
 
-async function readOrgFlags(organizationId: string): Promise<PublicOrgFlags> {
-  const [setting, entitlements] = await Promise.all([
-    getPlatformBrandingSetting(organizationId),
-    getEntitlements(organizationId),
-  ]);
+function orgFlags(setting: boolean, entitlements: { features: { white_label: boolean; tickets_paid: boolean } }): PublicOrgFlags {
   return {
     hidePlatformBranding: isPlatformBrandingHidden(setting, entitlements.features.white_label),
     ticketsPaid: entitlements.features.tickets_paid,
   };
 }
 
+/** Do cache: każdy błąd odczytu rzuca (nie zapamiętujemy wartości awaryjnych). */
+async function readOrgFlagsStrict(organizationId: string): Promise<PublicOrgFlags> {
+  const [org, entitlements] = await Promise.all([
+    createAdminClient().from("organizations").select("hide_platform_branding").eq("id", organizationId).maybeSingle(),
+    readEntitlementsStrict(organizationId),
+  ]);
+  if (org.error) fail("organizations", org.error);
+  return orgFlags(org.data?.hide_platform_branding === true, entitlements);
+}
+
+/** Poza cache (po błędzie): dotychczasowe zachowanie z wartościami awaryjnymi, tylko dla tego żądania. */
+async function readOrgFlagsLenient(organizationId: string): Promise<PublicOrgFlags> {
+  const [setting, entitlements] = await Promise.all([
+    getPlatformBrandingSetting(organizationId),
+    getEntitlements(organizationId),
+  ]);
+  return orgFlags(setting, entitlements);
+}
+
 /** Oznaczenia Eventro i płatne bilety organizacji — do wyświetlenia stron wydarzenia. */
 export const getPublicOrgFlags = cache(async (organizationId: string): Promise<PublicOrgFlags> => {
   try {
-    return await unstable_cache(() => readOrgFlags(organizationId), ["public-org-flags-v1", organizationId], {
+    return await unstable_cache(() => readOrgFlagsStrict(organizationId), ["public-org-flags-v1", organizationId], {
       tags: [orgTag(organizationId)],
       revalidate: PUBLIC_EVENT_TTL_S,
     })();
   } catch {
-    return readOrgFlags(organizationId);
+    return readOrgFlagsLenient(organizationId);
   }
 });

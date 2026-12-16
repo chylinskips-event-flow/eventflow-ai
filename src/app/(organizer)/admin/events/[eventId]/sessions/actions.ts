@@ -214,6 +214,8 @@ export async function createSession(
       message: "Nie udało się dodać sesji. Spróbuj ponownie.",
     };
   }
+  // Sesja już zapisana — publiczne strony odświeżamy także, gdy zapis prelegentów niżej się nie uda.
+  invalidatePublicEvent(eventId);
 
   if (parsed.speakerLinks.length > 0) {
     const { error: linkError } = await supabase
@@ -234,7 +236,6 @@ export async function createSession(
     }
   }
 
-  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/sessions`);
   return { status: "success", message: "Sesja dodana." };
 }
@@ -271,6 +272,7 @@ export async function updateSession(
       message: "Nie udało się zapisać zmian. Spróbuj ponownie.",
     };
   }
+  invalidatePublicEvent(eventId);
 
   // Przypisania prelegentów: pełna wymiana (DELETE + INSERT) — prostsze i
   // spójne z tym, że formularz wysyła kompletną listę w nowej kolejności.
@@ -306,7 +308,6 @@ export async function updateSession(
     }
   }
 
-  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/sessions`);
   return { status: "success", message: "Zapisano zmiany." };
 }

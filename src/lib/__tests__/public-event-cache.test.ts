@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
   events: [] as Record<string, unknown>[],
+  orgs: [] as Record<string, unknown>[],
   fail: new Set<string>(),
   calls: [] as string[],
 };
@@ -21,7 +22,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         maybeSingle: async () => {
           db.calls.push(`${table}:${filters.map(([c, v]) => `${c}=${v}`).join(",")}`);
           if (db.fail.has(table)) return { data: null, error: { code: "57014" } };
-          const rows = table === "events" ? db.events : [];
+          const rows = table === "events" ? db.events : table === "organizations" ? db.orgs : [];
           const row = rows.find((r) => filters.every(([c, v]) => (r[c] ?? null) === v)) ?? null;
           return { data: row, error: null };
         },
@@ -64,15 +65,19 @@ vi.mock("@/lib/event-sections", () => ({ getEventSections: vi.fn(async () => [])
 vi.mock("@/lib/event-content", () => ({ getEventContentSectionsForPreview: vi.fn(async () => []) }));
 vi.mock("@/lib/tickets", () => ({ eventUsesTickets: vi.fn(async () => false) }));
 vi.mock("@/lib/custom-domain", () => ({ getActiveCustomDomain: vi.fn(async () => null) }));
-vi.mock("@/lib/entitlements", () => ({ getEntitlements: vi.fn() }));
+const ent = (wl: boolean, tp: boolean) => ({ features: { white_label: wl, tickets_paid: tp } });
+vi.mock("@/lib/entitlements", () => ({ getEntitlements: vi.fn(), readEntitlementsStrict: vi.fn() }));
 vi.mock("@/lib/platform-branding", () => ({ getPlatformBrandingSetting: vi.fn() }));
 
 const mod = await import("@/lib/public-event-cache");
 const tags = await import("@/lib/public-event-tags");
 const nextCache = await import("next/cache");
+const entitlements = await import("@/lib/entitlements");
+const branding = await import("@/lib/platform-branding");
 
 beforeEach(() => {
   db.events = [{ id: "e1", slug: "konf", deleted_at: null, organization_id: "o1", name: "Konf" }];
+  db.orgs = [{ id: "o1", hide_platform_branding: true }];
   db.fail.clear();
   db.calls = [];
   store.clear();
@@ -118,6 +123,38 @@ describe("getPublicEventBySlug", () => {
     expect(store.size).toBe(0);
     db.fail.clear();
     expect((await mod.getPublicEventBySlug("konf"))?.id).toBe("e1");
+  });
+});
+
+describe("getPublicEventBySlug: zapamiętane id już nie istnieje", () => {
+  it("wiersz po id zniknął → świeży odczyt po adresie (nowe wydarzenie pod tym adresem)", async () => {
+    store.set("public-event-id-v1|konf", "stare-id");
+    expect((await mod.getPublicEventBySlug("konf"))?.id).toBe("e1");
+  });
+});
+
+describe("getPublicOrgFlags", () => {
+  it("odczyt ścisły do cache z tagiem organizacji", async () => {
+    vi.mocked(entitlements.readEntitlementsStrict).mockResolvedValue(ent(true, false) as never);
+    expect(await mod.getPublicOrgFlags("o1")).toEqual({ hidePlatformBranding: true, ticketsPaid: false });
+    expect(cacheOpts.find((o) => o.key.startsWith("public-org-flags"))?.tags).toEqual(["public-org:o1"]);
+  });
+
+  it("błąd odczytu nie trafia do cache — wartości awaryjne tylko dla tego żądania", async () => {
+    vi.mocked(entitlements.readEntitlementsStrict).mockRejectedValue(new Error("down"));
+    vi.mocked(entitlements.getEntitlements).mockResolvedValue(ent(true, true) as never);
+    vi.mocked(branding.getPlatformBrandingSetting).mockResolvedValue(false);
+    expect(await mod.getPublicOrgFlags("o1")).toEqual({ hidePlatformBranding: false, ticketsPaid: true });
+    expect([...store.keys()].some((k) => k.startsWith("public-org-flags"))).toBe(false);
+  });
+
+  it("błąd odczytu organizacji też rzuca (bez zapisu do cache)", async () => {
+    vi.mocked(entitlements.readEntitlementsStrict).mockResolvedValue(ent(true, false) as never);
+    vi.mocked(entitlements.getEntitlements).mockResolvedValue(ent(true, false) as never);
+    vi.mocked(branding.getPlatformBrandingSetting).mockResolvedValue(false);
+    db.fail.add("organizations");
+    expect(await mod.getPublicOrgFlags("o1")).toEqual({ hidePlatformBranding: false, ticketsPaid: false });
+    expect([...store.keys()].some((k) => k.startsWith("public-org-flags"))).toBe(false);
   });
 });
 
