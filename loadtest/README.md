@@ -82,7 +82,7 @@ Skrypt nie wystartuje, jeśli którykolwiek warunek nie jest spełniony:
 
 | Scenariusz | Co udaje |
 |---|---|
-| `sesja` | Sala na sesji na żywo: każdy telefon odświeża stronę sesji co 10 s (jak `router.refresh`), ~20% odświeżeń kończy się głosem na pytanie albo odpowiedzią w ankiecie |
+| `sesja` | Sala na sesji na żywo: każdy telefon pobiera stan sesji (`…/agenda/{id}/state`) co 7–13 s, jak strona; ~20% odświeżeń kończy się głosem na pytanie albo odpowiedzią w ankiecie |
 | `strona` | Przeglądanie: strona wydarzenia → agenda → sesja, przerwy 3–8 s |
 | `rejestracja` | N nowych osób wysyła formularz rejestracji w oknie `--window` s |
 | `checkin` | N osób przychodzi w oknie `--window` s, obsługuje je `--stations` stanowisk recepcji |

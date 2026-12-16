@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition, type Dispatch, type SetStateAction } from "react";
 import { useRouter } from "next/navigation";
 import { BarChart3, ChevronUp, MessageCircleQuestion, Star } from "lucide-react";
 import type { ParticipantEngagement } from "@/lib/engagement";
@@ -9,6 +9,19 @@ import {
   MAX_QUESTIONS_PER_ATTENDEE,
   QUESTION_MAX_LENGTH,
 } from "@/lib/engagement-core";
+import {
+  LIVE_REFRESH_MS,
+  LIVE_REQUEST_TIMEOUT_MS,
+  NO_LOCAL_CHANGES,
+  PENDING_AT,
+  applyLocalChanges,
+  isNewerSnapshot,
+  nextRefreshDelay,
+  optimisticPollResults,
+  pruneLocalChanges,
+  type LiveSnapshot,
+  type LocalChanges,
+} from "@/lib/engagement-live-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,29 +33,111 @@ import {
   answerPoll,
   askQuestion,
   rateSession,
-  toggleQuestionVote,
+  setQuestionVote,
   type EngagementActionState,
 } from "./actions";
 
-const REFRESH_MS = 10_000;
 const idle: EngagementActionState = { status: "idle" };
 
-/** Odświeża dane serwera co 10 s, gdy karta jest widoczna (bez Realtime — jak Business Mixer). */
-function useAutoRefresh(enabled: boolean) {
+type Question = ParticipantEngagement["questions"][number];
+type Poll = NonNullable<ParticipantEngagement["poll"]>;
+type SetLocal = Dispatch<SetStateAction<LocalChanges>>;
+
+/**
+ * Stan sesji na żywo: migawka z serwera + własne kliknięcia uczestnika pokazane od razu.
+ * Co ok. 10 s (z rozrzutem, tylko przy widocznej karcie) pobiera lekki JSON z trasy …/state
+ * zamiast przeliczać całą stronę (router.refresh). Przy błędzie zostaje przy tym, co pokazuje,
+ * i próbuje rzadziej (do 60 s).
+ */
+function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boolean) {
   const router = useRouter();
+  const [server, setServer] = useState(initial);
+  const [local, setLocal] = useState<LocalChanges>(NO_LOCAL_CHANGES);
+  const serverRef = useRef(initial);
+
+  const acceptSnapshot = useCallback((snapshot: LiveSnapshot) => {
+    if (!isNewerSnapshot(serverRef.current, snapshot)) return;
+    serverRef.current = snapshot;
+    setServer(snapshot);
+    setLocal((l) => pruneLocalChanges(snapshot.asOf, l));
+  }, []);
+
   useEffect(() => {
     if (!enabled) return;
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, REFRESH_MS);
-    return () => clearInterval(id);
-  }, [enabled, router]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | null = null;
+    let failures = 0;
+    let lastFetch = Date.now();
+    let stopped = false;
+    let guardRefreshed = false;
+
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(tick, nextRefreshDelay(failures, Math.random()));
+    };
+    const tick = async () => {
+      if (controller) return; // odświeżenie w toku
+      if (document.visibilityState !== "visible") return; // wznowi visibilitychange
+      const current = new AbortController();
+      controller = current;
+      lastFetch = Date.now();
+      // Zawieszone żądanie (np. zmiana Wi-Fi na LTE) nie może zatrzymać odświeżania na zawsze.
+      const timeout = setTimeout(() => current.abort(), LIVE_REQUEST_TIMEOUT_MS);
+      try {
+        const res = await fetch(stateUrl, { cache: "no-store", signal: current.signal });
+        if (res.status === 401 || res.status === 404) {
+          // Wylogowany, program znów ukryty albo sesja usunięta: niech strona sprawdzi to sama
+          // (ekran logowania, 404) — raz, a potem dalej rzadko pytamy.
+          if (!guardRefreshed) {
+            guardRefreshed = true;
+            router.refresh();
+          }
+          throw new Error(String(res.status));
+        }
+        if (!res.ok) throw new Error(String(res.status));
+        acceptSnapshot((await res.json()) as LiveSnapshot);
+        failures = 0;
+        guardRefreshed = false;
+      } catch {
+        if (stopped) return;
+        failures += 1;
+      } finally {
+        clearTimeout(timeout);
+        controller = null;
+      }
+      schedule();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      // Powrót do karty: od razu, jeśli dane są starsze niż interwał; inaczej zwykły rytm.
+      if (Date.now() - lastFetch >= LIVE_REFRESH_MS) void tick();
+      else schedule();
+    };
+
+    // Strona z pamięci przeglądarki (Wstecz) może mieć stare dane: wtedy odświeżamy od razu.
+    // Porównanie z zegarem telefonu jest przybliżone — przy rozjechanym zegarze najwyżej jedno
+    // dodatkowe albo o kilka sekund późniejsze odświeżenie.
+    if (Date.now() - Date.parse(initial.asOf) > LIVE_REFRESH_MS) void tick();
+    else schedule();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      controller?.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // initial.asOf tylko przy starcie: kolejne migawki przychodzą z odświeżania.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, stateUrl, acceptSnapshot, router]);
+
+  return { view: applyLocalChanges(server, local), setLocal };
 }
 
 export function SessionEngagement({
   slug,
   sessionId,
   engagement,
+  stateUrl,
   canAsk,
   questionsEnabled = true,
   canRate,
@@ -52,6 +147,8 @@ export function SessionEngagement({
   slug: string;
   sessionId: string;
   engagement: ParticipantEngagement;
+  /** Trasa JSON ze stanem sesji (…/agenda/{id}/state) — ścieżka zgodna z adresem, pod którym otwarto stronę. */
+  stateUrl: string;
   /** Prelegenci sesji — przy ≥ 2 uczestnik może skierować pytanie do konkretnej osoby. */
   speakers: { id: string; name: string }[];
   canAsk: boolean;
@@ -60,29 +157,37 @@ export function SessionEngagement({
   canRate: boolean;
   autoRefresh: boolean;
 }) {
-  useAutoRefresh(autoRefresh);
+  const { myFeedback, ...rest } = engagement;
+  const { view, setLocal } = useLiveEngagement(
+    { ...rest, flags: { canAsk, canRate, questionsEnabled } },
+    stateUrl,
+    autoRefresh,
+  );
+  // Z odświeżania (sesja się zaczęła → ocena, organizator wyłączył pytania), nie tylko z renderu strony.
+  const { canAsk: askOpen, canRate: rateOpen, questionsEnabled: questionsOn } = view.flags;
 
   return (
     <div className="flex flex-col gap-5">
-      {engagement.poll && <PollCard slug={slug} sessionId={sessionId} poll={engagement.poll} />}
-      {questionsEnabled && (
+      {view.poll && <PollCard slug={slug} sessionId={sessionId} poll={view.poll} setLocal={setLocal} />}
+      {questionsOn && (
       <QuestionsCard
         slug={slug}
         sessionId={sessionId}
-        questions={engagement.questions}
+        questions={view.questions}
+        setLocal={setLocal}
         speakers={speakers}
-        canAsk={canAsk && engagement.myQuestionCount < MAX_QUESTIONS_PER_ATTENDEE}
+        canAsk={askOpen && view.myQuestionCount < MAX_QUESTIONS_PER_ATTENDEE}
         askClosedReason={
-          !canAsk
+          !askOpen
             ? "Pytania można zadawać przed wydarzeniem i w jego trakcie."
-            : engagement.myQuestionCount >= MAX_QUESTIONS_PER_ATTENDEE
+            : view.myQuestionCount >= MAX_QUESTIONS_PER_ATTENDEE
               ? `Zadano już ${MAX_QUESTIONS_PER_ATTENDEE} pytań. To limit na jedną sesję.`
               : null
         }
       />
       )}
-      {canRate && (
-        <RatingCard slug={slug} sessionId={sessionId} myFeedback={engagement.myFeedback} />
+      {rateOpen && (
+        <RatingCard slug={slug} sessionId={sessionId} myFeedback={myFeedback} />
       )}
     </div>
   );
@@ -94,20 +199,42 @@ function PollCard({
   slug,
   sessionId,
   poll,
+  setLocal,
 }: {
   slug: string;
   sessionId: string;
-  poll: NonNullable<ParticipantEngagement["poll"]>;
+  poll: Poll;
+  setLocal: SetLocal;
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const answered = poll.myOptionId !== null;
 
   function vote(optionId: string) {
+    if (optionId === poll.myOptionId) return;
     setError(null);
+    // Od razu: moja odpowiedź i wyniki z nią; przy błędzie wracamy do stanu sprzed kliknięcia
+    // (także do wcześniejszej, zapisanej odpowiedzi, której migawka jeszcze nie zawiera).
+    const next = optimisticPollResults(poll.results, poll.myOptionId, optionId);
+    const optimistic = { pollId: poll.id, myOptionId: optionId, ...next, at: PENDING_AT };
+    let previous: LocalChanges["poll"] = null;
+    setLocal((l) => {
+      previous = l.poll;
+      return { ...l, poll: optimistic };
+    });
     startTransition(async () => {
-      const res = await answerPoll(slug, sessionId, poll.id, optionId);
-      if (res.status === "error") setError(res.message ?? "Nie udało się zapisać odpowiedzi.");
+      let res: Awaited<ReturnType<typeof answerPoll>>;
+      try {
+        res = await answerPoll(slug, sessionId, poll.id, optionId);
+      } catch {
+        res = { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
+      }
+      const result = res;
+      setLocal((l) => {
+        if (l.poll !== optimistic) return l; // nowsze kliknięcie już nadpisało
+        return { ...l, poll: result.status === "success" ? { ...optimistic, at: result.at } : previous };
+      });
+      if (res.status === "error") setError(res.message);
     });
   }
 
@@ -170,13 +297,15 @@ function QuestionsCard({
   slug,
   sessionId,
   questions,
+  setLocal,
   canAsk,
   askClosedReason,
   speakers,
 }: {
   slug: string;
   sessionId: string;
-  questions: ParticipantEngagement["questions"];
+  questions: Question[];
+  setLocal: SetLocal;
   speakers: { id: string; name: string }[];
   canAsk: boolean;
   askClosedReason: string | null;
@@ -184,11 +313,19 @@ function QuestionsCard({
   const formRef = useRef<HTMLFormElement>(null);
   const [length, setLength] = useState(0);
   const [state, formAction, isPending] = useActionState(
-    async (prev: EngagementActionState, formData: FormData) => {
-      const res = await askQuestion(slug, sessionId, prev, formData);
+    async (prev: EngagementActionState, formData: FormData): Promise<EngagementActionState> => {
+      let res: EngagementActionState;
+      try {
+        res = await askQuestion(slug, sessionId, prev, formData);
+      } catch {
+        return { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
+      }
       if (res.status === "success") {
         formRef.current?.reset();
         setLength(0);
+        const { question, at } = res;
+        // Moje pytanie od razu na liście; reszta sali zobaczy je przy najbliższym odświeżeniu.
+        if (question && at) setLocal((l) => ({ ...l, asked: [...l.asked, { question, at }] }));
       }
       return res;
     },
@@ -268,7 +405,7 @@ function QuestionsCard({
         ) : (
           <ul className="flex flex-col gap-2">
             {questions.map((q) => (
-              <QuestionItem key={q.id} slug={slug} sessionId={sessionId} question={q} />
+              <QuestionItem key={q.id} slug={slug} sessionId={sessionId} question={q} setLocal={setLocal} />
             ))}
           </ul>
         )}
@@ -281,19 +418,43 @@ function QuestionItem({
   slug,
   sessionId,
   question,
+  setLocal,
 }: {
   slug: string;
   sessionId: string;
-  question: ParticipantEngagement["questions"][number];
+  question: Question;
+  setLocal: SetLocal;
 }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function vote() {
     setError(null);
+    const voted = !question.has_voted;
+    const id = question.id;
+    // Od razu: mój głos i licznik ±1; przy błędzie wracamy do stanu sprzed kliknięcia.
+    const optimistic = { voted, vote_count: Math.max(0, question.vote_count + (voted ? 1 : -1)), at: PENDING_AT };
+    let previous: LocalChanges["votes"][string] | undefined;
+    setLocal((l) => {
+      previous = l.votes[id];
+      return { ...l, votes: { ...l.votes, [id]: optimistic } };
+    });
     startTransition(async () => {
-      const res = await toggleQuestionVote(slug, sessionId, question.id);
-      if (res.status === "error") setError(res.message ?? "Nie udało się zapisać głosu.");
+      let res: Awaited<ReturnType<typeof setQuestionVote>>;
+      try {
+        res = await setQuestionVote(slug, sessionId, id, voted);
+      } catch {
+        res = { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
+      }
+      setLocal((l) => {
+        if (l.votes[id] !== optimistic) return l; // nowsze kliknięcie już nadpisało
+        const votes = { ...l.votes };
+        if (res.status === "success") votes[id] = { voted: res.voted, vote_count: res.vote_count, at: res.at };
+        else if (previous) votes[id] = previous; // wcześniejszy, zapisany głos
+        else delete votes[id];
+        return { ...l, votes };
+      });
+      if (res.status === "error") setError(res.message);
     });
   }
 
@@ -350,11 +511,28 @@ function RatingCard({
   sessionId: string;
   myFeedback: ParticipantEngagement["myFeedback"];
 }) {
+  // Ostatnia zapisana ocena. Strona nie przelicza się po zapisie, więc pamiętamy ją tutaj: komentarz
+  // po automatycznym wyczyszczeniu formularza wraca do zapisanego (inaczej kolejny zapis by go skasował),
+  // a późniejszy błąd nie udaje, że oceny nie ma.
+  const [saved, setSaved] = useState(myFeedback);
   const [state, formAction, isPending] = useActionState(
-    rateSession.bind(null, slug, sessionId),
+    async (prev: EngagementActionState, formData: FormData): Promise<EngagementActionState> => {
+      let res: EngagementActionState;
+      try {
+        res = await rateSession(slug, sessionId, prev, formData);
+      } catch {
+        return { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
+      }
+      if (res.status === "success") {
+        const comment = String(formData.get("comment") ?? "").trim();
+        setSaved({ rating: Number(formData.get("rating")), comment: comment || null });
+      }
+      return res;
+    },
     idle,
   );
   const [rating, setRating] = useState(myFeedback?.rating ?? 0);
+  const rated = saved !== null;
 
   return (
     <Card>
@@ -364,7 +542,7 @@ function RatingCard({
           Oceń sesję
         </CardTitle>
         <CardDescription>
-          {myFeedback ? "Dziękujemy! Możesz zmienić swoją ocenę." : "Twoja opinia pomoże organizatorowi."}
+          {rated ? "Dziękujemy! Możesz zmienić swoją ocenę." : "Twoja opinia pomoże organizatorowi."}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -393,12 +571,12 @@ function RatingCard({
           <Textarea
             name="comment"
             maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
-            defaultValue={myFeedback?.comment ?? ""}
+            defaultValue={saved?.comment ?? ""}
             placeholder="Komentarz (opcjonalnie)"
             aria-label="Komentarz do oceny"
           />
           <Button type="submit" disabled={isPending || rating === 0}>
-            {isPending ? "Zapisywanie…" : myFeedback ? "Zaktualizuj ocenę" : "Wyślij ocenę"}
+            {isPending ? "Zapisywanie…" : rated ? "Zaktualizuj ocenę" : "Wyślij ocenę"}
           </Button>
           {state.message && (
             <p

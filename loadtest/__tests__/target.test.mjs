@@ -190,10 +190,10 @@ describe("odczyt identyfikatorów Server Actions", () => {
   });
 
   it("nazwa → identyfikator z createServerReference w zminifikowanym JS", () => {
-    const js = `y=(0,x.createServerReference)("${ID1}",x.callServer,void 0,x.findSourceMapURL,"toggleQuestionVote"),` +
+    const js = `y=(0,x.createServerReference)("${ID1}",x.callServer,void 0,x.findSourceMapURL,"setQuestionVote"),` +
       `s=(0,r.createServerReference)("${ID2}",r.callServer,void 0,r.findSourceMapURL,"registerAttendee");`;
     const refs = actionRefsFromScript(js);
-    expect([...refs.get("toggleQuestionVote")]).toEqual([ID1]);
+    expect([...refs.get("setQuestionVote")]).toEqual([ID1]);
     expect([...refs.get("registerAttendee")]).toEqual([ID2]);
   });
 
