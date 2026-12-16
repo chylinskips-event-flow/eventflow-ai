@@ -8,6 +8,7 @@ import type { RoundAssignment, TableAssignment } from "@/lib/mixer/assign";
 import { assignIcebreakers, nextUnusedQuestion } from "@/lib/mixer/icebreakers";
 import type { MixerRow } from "@/lib/mixer/getters";
 import { featureGate } from "@/lib/entitlements";
+import { fetchAllByKey } from "@/lib/paginate";
 
 export type MixerFormState = {
   status: "idle" | "success" | "error";
@@ -26,6 +27,60 @@ function revalidateMixer(eventId: string, mixerId: string) {
 }
 
 const MIXER_NOT_FOUND: MixerFormState = { status: "error", message: "Mixer nie znaleziony." };
+
+const READ_ERROR: MixerFormState = {
+  status: "error",
+  message: "Nie udało się odczytać danych mixera. Spróbuj ponownie.",
+};
+
+/** Id uczestników w jednym .in(): dłuższa lista przekracza limit długości adresu zapytania. */
+const IN_CHUNK = 200;
+
+type AssignmentRow = { id: string; round_number: number; table_number: number; participant_id: string };
+
+/**
+ * Komplet wierszy stronami po id: PostgREST oddaje najwyżej 1000 wierszy na zapytanie (po cichu),
+ * a przydziałów jest uczestnicy × rundy. Błąd = null (wywołujący przerywa, zanim cokolwiek zapisze).
+ */
+async function readAllById<T extends { id: string }>(
+  scope: string,
+  page: (after: string | null, size: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[] | null> {
+  const { data, error } = await fetchAllByKey<T>(page);
+  if (error) {
+    console.error(`[mixer] ${scope} read failed:`, (error as { code?: string }).code ?? "unknown");
+    return null;
+  }
+  return data;
+}
+
+/** Aktywni uczestnicy mixera (id), w stałej kolejności po id — algorytm z ziarnem daje ten sam plan. */
+function readActiveParticipantIds(supabase: ReturnType<typeof createAdminClient>, mixerId: string) {
+  return readAllById<{ id: string }>("active participants", (after, size) => {
+    let q = supabase
+      .from("mixer_participants")
+      .select("id")
+      .eq("mixer_id", mixerId)
+      .eq("status", "active")
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+}
+
+/** Przydziały pogrupowane w stoliki, posortowane po rundzie i stoliku (stała kolejność). */
+function groupAssignments(rows: AssignmentRow[]): RoundAssignment[] {
+  const grouped = new Map<string, RoundAssignment>();
+  for (const row of rows) {
+    const key = `${row.round_number}:${row.table_number}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, { roundNumber: row.round_number, tableNumber: row.table_number, participantIds: [] });
+    }
+    grouped.get(key)!.participantIds.push(row.participant_id);
+  }
+  return [...grouped.values()].sort((a, b) => a.roundNumber - b.roundNumber || a.tableNumber - b.tableNumber);
+}
 
 /**
  * Status mixera, o ile należy on do wskazanego wydarzenia (null = brak / inne wydarzenie).
@@ -163,18 +218,22 @@ export async function addParticipants(
   const blocked = await checkEditable(mixerId, eventId, supabase);
   if (blocked) return blocked;
 
-  // Snapshot display_name + company z tabeli attendees
-  const { data: attendees, error: fetchErr } = await supabase
-    .from("attendees")
-    .select("id, first_name, last_name, company")
-    .in("id", attendeeIds)
-    .eq("event_id", eventId);
-
-  if (fetchErr || !attendees) {
-    return { status: "error", message: "Nie udało się pobrać uczestników." };
+  // Snapshot display_name + company z tabeli attendees — paczkami (limit długości adresu i 1000 wierszy).
+  const ids = [...new Set(attendeeIds)];
+  const attendees: { id: string; first_name: string; last_name: string; company: string | null }[] = [];
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const { data, error: fetchErr } = await supabase
+      .from("attendees")
+      .select("id, first_name, last_name, company")
+      .in("id", ids.slice(i, i + IN_CHUNK))
+      .eq("event_id", eventId);
+    if (fetchErr || !data) {
+      return { status: "error", message: "Nie udało się pobrać uczestników." };
+    }
+    attendees.push(...data);
   }
 
-  const rows = (attendees as { id: string; first_name: string; last_name: string; company: string | null }[]).map(
+  const rows = attendees.map(
     (a) => ({
       mixer_id:     mixerId,
       attendee_id:  a.id,
@@ -257,14 +316,11 @@ async function runGenerate(
       .eq("event_id", eventId);
   }
 
-  // 2. Pobierz aktywnych uczestników
-  const { data: participants } = await supabase
-    .from("mixer_participants")
-    .select("id")
-    .eq("mixer_id", mixerId)
-    .eq("status", "active");
+  // 2. Pobierz aktywnych uczestników (komplet, stała kolejność)
+  const participants = await readActiveParticipantIds(supabase, mixerId);
+  if (!participants) return READ_ERROR;
 
-  const pids = ((participants ?? []) as { id: string }[]).map((p) => p.id);
+  const pids = participants.map((p) => p.id);
 
   if (pids.length < 2) {
     return { status: "error", message: "Potrzeba co najmniej 2 aktywnych uczestników." };
@@ -519,30 +575,27 @@ export async function swapAssignments(
       .eq("id", rowB.id),
   ]);
 
-  // Przelicz quality ze wszystkich rund
-  const { data: allRows } = await supabase
-    .from("mixer_assignments")
-    .select("round_number, table_number, participant_id")
-    .eq("mixer_id", mixerId);
+  // Przelicz quality ze wszystkich rund (komplet przydziałów). Gdy odczyt się nie uda, zostaje
+  // poprzednia ocena — lepsza nieaktualna niż policzona z części planu.
+  const allRows = await readAllById<AssignmentRow>("assignments (quality)", (after, size) => {
+    let q = supabase
+      .from("mixer_assignments")
+      .select("id, round_number, table_number, participant_id")
+      .eq("mixer_id", mixerId)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
 
-  const roundAssignments: RoundAssignment[] = [];
-  const grouped = new Map<string, RoundAssignment>();
-  for (const row of (allRows ?? []) as { round_number: number; table_number: number; participant_id: string }[]) {
-    const key = `${row.round_number}:${row.table_number}`;
-    if (!grouped.has(key)) {
-      grouped.set(key, { roundNumber: row.round_number, tableNumber: row.table_number, participantIds: [] });
-    }
-    grouped.get(key)!.participantIds.push(row.participant_id);
+  if (allRows) {
+    const quality = computeQuality(groupAssignments(allRows));
+    await supabase
+      .from("mixers")
+      .update({ quality, updated_at: new Date().toISOString() })
+      .eq("id", mixerId)
+      .eq("event_id", eventId);
   }
-  roundAssignments.push(...grouped.values());
-
-  const quality = computeQuality(roundAssignments);
-
-  await supabase
-    .from("mixers")
-    .update({ quality, updated_at: new Date().toISOString() })
-    .eq("id", mixerId)
-    .eq("event_id", eventId);
 
   revalidateMixer(eventId, mixerId);
   return { status: "success" };
@@ -911,33 +964,29 @@ export async function recomputeRemaining(
     .filter((r) => r.status === "done" || r.status === "active")
     .map((r) => r.round_number);
 
-  // 2. Pobierz aktywnych uczestników
-  const { data: participants } = await supabase
-    .from("mixer_participants")
-    .select("id")
-    .eq("mixer_id", mixerId)
-    .eq("status", "active");
+  // 2. Pobierz aktywnych uczestników (komplet, stała kolejność)
+  const participants = await readActiveParticipantIds(supabase, mixerId);
+  if (!participants) return READ_ERROR;
 
-  const activeIds = ((participants ?? []) as { id: string }[]).map((p) => p.id);
+  const activeIds = participants.map((p) => p.id);
 
-  // 3. Pobierz przydziały dla rund done+active (dla seeding met)
+  // 3. Pobierz przydziały dla rund done+active (dla seeding met) — komplet, inaczej algorytm
+  // nie wie o części spotkań i sadza te same osoby ponownie razem. Błąd = przerwa przed zapisem.
   const completedRounds: RoundAssignment[] = [];
   if (doneAndActiveRoundNumbers.length > 0) {
-    const { data: assignments } = await supabase
-      .from("mixer_assignments")
-      .select("round_number, table_number, participant_id")
-      .eq("mixer_id", mixerId)
-      .in("round_number", doneAndActiveRoundNumbers);
-
-    const grouped = new Map<string, RoundAssignment>();
-    for (const a of (assignments ?? []) as { round_number: number; table_number: number; participant_id: string }[]) {
-      const key = `${a.round_number}-${a.table_number}`;
-      if (!grouped.has(key)) {
-        grouped.set(key, { roundNumber: a.round_number, tableNumber: a.table_number, participantIds: [] });
-      }
-      grouped.get(key)!.participantIds.push(a.participant_id);
-    }
-    completedRounds.push(...grouped.values());
+    const assignments = await readAllById<AssignmentRow>("assignments (history)", (after, size) => {
+      let q = supabase
+        .from("mixer_assignments")
+        .select("id, round_number, table_number, participant_id")
+        .eq("mixer_id", mixerId)
+        .in("round_number", doneAndActiveRoundNumbers)
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    });
+    if (!assignments) return READ_ERROR;
+    completedRounds.push(...groupAssignments(assignments));
   }
 
   // 4. OBLICZ NAJPIERW — sprawdź wykonalność PRZED dotknięciem DB

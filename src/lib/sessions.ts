@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import type { Speaker } from "@/lib/speakers";
 
 export type SessionSpeakerRole = "speaker" | "moderator";
@@ -85,12 +86,14 @@ export async function getEventSessionsForParticipant(
   eventId: string,
 ): Promise<Session[]> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("sessions")
     .select(SESSION_SELECT)
     .eq("event_id", eventId)
     .order("starts_at", { ascending: true });
 
+  // Błąd bazy to nie „brak sesji” (pusta agenda albo 404 trwającej sesji).
+  throwIfDbError("sessions", error);
   return ((data ?? []) as unknown as SessionRow[]).map(mapSession);
 }
 
@@ -103,12 +106,13 @@ export async function getEventSessionById(
   sessionId: string,
 ): Promise<Session | null> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("sessions")
     .select(SESSION_SELECT)
     .eq("event_id", eventId)
     .eq("id", sessionId)
     .maybeSingle();
 
+  throwIfDbError("session", error);
   return data ? mapSession(data as unknown as SessionRow) : null;
 }

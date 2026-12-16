@@ -18,6 +18,8 @@ export default async function AccessLinkPage({ params }: { params: Promise<{ slu
   const origin = getOrigin(await headers());
   const eventRoot = buildEventInternalPath(slug, "", origin) || "/";
 
+  // Błąd bazy w którymkolwiek odczycie rzuca TransientDbError → ekran błędu „Spróbuj ponownie”
+  // (error.tsx). Celowo bez łapania: null oznaczałby tu „wysyłanie linków niedostępne”.
   const [event, attendee] = await Promise.all([
     getEventBySlugForRegistration(slug),
     getCurrentAttendee(slug),

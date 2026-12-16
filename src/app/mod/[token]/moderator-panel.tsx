@@ -356,7 +356,7 @@ function SessionTab({
       </Panel>
 
       <PollsBlock token={token} sessionId={session.id} polls={engagement.polls} />
-      <QuestionsBlock token={token} questions={engagement.questions} />
+      <QuestionsBlock token={token} questions={engagement.questions} counts={engagement.questionCounts} />
     </div>
   );
 }
@@ -509,12 +509,27 @@ const QUESTION_STATUS_LABEL: Record<QuestionStatus, string> = {
   hidden: "Ukryte",
 };
 
-function QuestionsBlock({ token, questions }: { token: string; questions: ModeratorEngagement["questions"] }) {
+function QuestionsBlock({
+  token,
+  questions,
+  counts,
+}: {
+  token: string;
+  questions: ModeratorEngagement["questions"];
+  counts: ModeratorEngagement["questionCounts"];
+}) {
   const visible = questions.filter((q) => q.status !== "hidden");
   const hidden = questions.filter((q) => q.status === "hidden");
+  // Liczniki z dokładnych zliczeń w bazie — lista przy bardzo dużej sesji bywa przycięta.
+  const visibleTotal = counts.total - counts.hidden;
   return (
     <Panel className="flex flex-col gap-3">
-      <h3 className="font-semibold">Pytania ({visible.length})</h3>
+      <h3 className="font-semibold">Pytania ({visibleTotal})</h3>
+      {visibleTotal > visible.length && (
+        <p className="text-xs text-muted-foreground">
+          Pokazano {visible.length} z {visibleTotal}: najnowsze, omawiane i najpopularniejsze.
+        </p>
+      )}
       {visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">Brak pytań. Uczestnicy zadają je na stronie sesji w agendzie.</p>
       ) : (
@@ -526,7 +541,7 @@ function QuestionsBlock({ token, questions }: { token: string; questions: Modera
       )}
       {hidden.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">Ukryte ({hidden.length})</summary>
+          <summary className="cursor-pointer text-muted-foreground">Ukryte ({counts.hidden})</summary>
           <ul className="mt-2 flex flex-col gap-2">
             {hidden.map((q) => (
               <QuestionItem key={q.id} token={token} question={q} />

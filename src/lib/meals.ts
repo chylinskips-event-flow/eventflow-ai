@@ -9,6 +9,7 @@ import {
 } from "@/lib/meals-shared";
 import type { CheckInResult } from "@/lib/reception";
 import { isEventOpenForStaff } from "@/lib/staff-link";
+import { selectAllById } from "@/lib/paginate";
 
 export type { MealActionResult } from "@/lib/meals-shared";
 
@@ -18,6 +19,12 @@ type RedeemedBy = "organizer" | "staff";
 
 const fullName = (a: { first_name: string | null; last_name: string | null }) =>
   [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
+
+// PostgREST oddaje najwyżej 1000 wierszy na zapytanie (po cichu). Listy obsługi i rozliczenie
+// czytamy stronami po id (selectAllById), a kolejność ustalamy w JS.
+
+const plCollator = new Intl.Collator("pl");
+const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 // ─── Odczyt ──────────────────────────────────────────────────────────────────
 
@@ -67,21 +74,47 @@ export async function getMealByToken(
   return { meal, event: { id: event.id, slug: event.slug, name: event.name } };
 }
 
-/** Zatwierdzeni uczestnicy z godziną wydania; tylko pola potrzebne obsłudze. */
+/**
+ * Zatwierdzeni uczestnicy z godziną wydania, alfabetycznie; tylko pola potrzebne obsłudze.
+ * Obie listy w komplecie — inaczej osoba spoza pierwszego tysiąca wydań wyglądałaby na „nie wydano”.
+ * Błąd bazy rzuca TransientDbError (nie pokazujemy niepełnej listy).
+ */
 export async function getMealAttendees(meal: Meal): Promise<MealAttendee[]> {
   const db = createAdminClient();
-  const [{ data: attendees }, { data: redemptions }] = await Promise.all([
-    db
-      .from("attendees")
-      .select("id, first_name, last_name, company")
-      .eq("event_id", meal.event_id)
-      .eq("status", "approved")
-      .order("last_name", { ascending: true })
-      .order("first_name", { ascending: true }),
-    db.from("meal_redemptions").select("attendee_id, redeemed_at").eq("meal_id", meal.id),
+  type Person = { id: string; first_name: string | null; last_name: string | null; company: string | null };
+  type Redemption = { id: string; attendee_id: string | null; redeemed_at: string };
+  const [attendees, redemptions] = await Promise.all([
+    selectAllById<Person>("meal attendees", (after, size) => {
+      let q = db
+        .from("attendees")
+        .select("id, first_name, last_name, company")
+        .eq("event_id", meal.event_id)
+        .eq("status", "approved")
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    }),
+    selectAllById<Redemption>("meal redemptions", (after, size) => {
+      let q = db
+        .from("meal_redemptions")
+        .select("id, attendee_id, redeemed_at")
+        .eq("meal_id", meal.id)
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    }),
   ]);
-  const redeemedAt = new Map((redemptions ?? []).map((r) => [r.attendee_id, r.redeemed_at]));
-  return (attendees ?? []).map((a) => ({ ...a, redeemed_at: redeemedAt.get(a.id) ?? null }));
+  const redeemedAt = new Map(redemptions.map((r) => [r.attendee_id, r.redeemed_at]));
+  return attendees
+    .sort(
+      (a, b) =>
+        plCollator.compare(a.last_name ?? "", b.last_name ?? "") ||
+        plCollator.compare(a.first_name ?? "", b.first_name ?? "") ||
+        byId(a.id, b.id),
+    )
+    .map((a) => ({ ...a, redeemed_at: redeemedAt.get(a.id) ?? null }));
 }
 
 // ─── Wydawanie ───────────────────────────────────────────────────────────────
@@ -166,18 +199,27 @@ export async function setMealToken(meal: Meal, token: string | null): Promise<vo
 // ─── Rozliczenie z lokalem ───────────────────────────────────────────────────
 
 type ReportRow = {
+  id: string;
   redeemed_at: string;
   attendee: { first_name: string | null; last_name: string | null; company: string | null } | null;
 };
 
 /** CSV wydań w kolejności czasu; osoba usunięta z systemu zostaje jako wiersz bez danych. */
 export async function getMealReportCsv(meal: Meal, timeZone: string): Promise<string> {
-  const { data } = await createAdminClient()
-    .from("meal_redemptions")
-    .select("redeemed_at, attendee:attendees(first_name, last_name, company)")
-    .eq("meal_id", meal.id)
-    .order("redeemed_at", { ascending: true });
-  const rows = (data ?? []) as unknown as ReportRow[];
+  const db = createAdminClient();
+  // Rozliczenie z lokalem: komplet wydań (stronami po id), potem w kolejności czasu wydania.
+  const rows = (
+    await selectAllById<ReportRow>("meal report", (after, size) => {
+      let q = db
+        .from("meal_redemptions")
+        .select("id, redeemed_at, attendee:attendees(first_name, last_name, company)")
+        .eq("meal_id", meal.id)
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q as unknown as PromiseLike<{ data: ReportRow[] | null; error: unknown }>;
+    })
+  ).sort((a, b) => Date.parse(a.redeemed_at) - Date.parse(b.redeemed_at) || byId(a.id, b.id));
   const time = new Intl.DateTimeFormat("pl-PL", { timeZone, dateStyle: "short", timeStyle: "short" });
   return toExcelCsv(
     ["Lp.", "Imię i nazwisko", "Firma", "Godzina wydania"],

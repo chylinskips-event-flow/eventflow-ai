@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Clock, LinkIcon, ShieldX, type LucideIcon } from "lucide-react";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getEventBySlugForRegistration, type Event } from "@/lib/events";
+import { isTransientDbError } from "@/lib/db-errors";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -32,6 +33,16 @@ const CONTENT: Record<string, { title: string; message: string; icon: LucideIcon
   },
 };
 
+/** Dane wydarzenia tylko do ozdoby strony — awaria bazy nie może ukryć komunikatu o statusie. */
+async function getEventForStatusPage(slug: string): Promise<Event | null> {
+  try {
+    return await getEventBySlugForRegistration(slug);
+  } catch (error) {
+    if (!isTransientDbError(error)) throw error;
+    return null;
+  }
+}
+
 export default async function AttendeeAccessStatusPage({
   params,
   searchParams,
@@ -42,7 +53,7 @@ export default async function AttendeeAccessStatusPage({
   const { slug } = await params;
   const { reason } = await searchParams;
   const origin = getOrigin(await headers());
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getEventForStatusPage(slug);
 
   const content = CONTENT[reason ?? ""] ?? CONTENT.invalid;
   const Icon = content.icon;

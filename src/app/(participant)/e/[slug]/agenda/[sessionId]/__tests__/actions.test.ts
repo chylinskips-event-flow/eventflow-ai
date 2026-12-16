@@ -21,8 +21,22 @@ const ctx = {
   /** Wspólny dostęp z cache sali (answerPoll); undefined = jak świeży odczyt. */
   cachedAccess: undefined as undefined | null | { event: unknown; session: unknown; liveQa: boolean },
   freshReads: 0,
+  /** Błąd bazy przy odczycie uczestnika z cookie (getCurrentAttendee rzuca TransientDbError);
+   *  liczba = rzuca od tego wywołania (1 = od pierwszego). */
+  attendeeError: false as boolean | number,
+  attendeeCalls: 0,
 };
-vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
+vi.mock("@/lib/attendee-session", async () => {
+  const { TransientDbError } = await import("@/lib/db-errors");
+  return {
+    getCurrentAttendee: async () => {
+      ctx.attendeeCalls++;
+      const failFrom = ctx.attendeeError === true ? 1 : ctx.attendeeError || Infinity;
+      if (ctx.attendeeCalls >= failFrom) throw new TransientDbError("attendee", "57014");
+      return ctx.attendee;
+    },
+  };
+});
 const freshAccess = () => (ctx.session ? { event: ctx.event, session: ctx.session, liveQa: ctx.liveQa } : null);
 vi.mock("@/lib/engagement-live", () => ({
   readSessionAccess: async () => {
@@ -104,6 +118,8 @@ beforeEach(() => {
   ctx.accessError = false;
   ctx.cachedAccess = undefined;
   ctx.freshReads = 0;
+  ctx.attendeeError = false;
+  ctx.attendeeCalls = 0;
   rpcResult = { data: "ok", error: null };
 });
 
@@ -150,6 +166,21 @@ describe("autoryzacja uczestnika", () => {
     const res = await a.setQuestionVote("ev", S1, Q1, true);
     expect(res).toMatchObject({ status: "error" });
     expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
+    expect(ops).toHaveLength(0);
+  });
+
+  it("błąd bazy przy odczycie uczestnika z cookie → „spróbuj za chwilę”, nie „sesja wygasła”", async () => {
+    ctx.attendeeError = true;
+    const results = [
+      await a.askQuestion("ev", S1, idle, form({ content: "Pytanie?" })),
+      await a.setQuestionVote("ev", S1, Q1, true),
+      await a.rateSession("ev", S1, idle, form({ rating: "5" })),
+    ];
+    for (const res of results) {
+      expect(res).toMatchObject({ status: "error" });
+      expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
+      expect(res.status === "error" && res.message).not.toMatch(/Sesja wygasła/);
+    }
     expect(ops).toHaveLength(0);
   });
 });
@@ -298,6 +329,25 @@ describe("ankiety i oceny", () => {
     expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error", retryable: true });
     ctx.accessError = true;
     expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error", retryable: true });
+  });
+
+  it("błąd bazy przy odczycie uczestnika: ankieta ponawia (retryable), nie „sesja wygasła”", async () => {
+    ctx.attendeeError = true;
+    const res = await a.answerPoll("ev", S1, P1, "a");
+    expect(res).toMatchObject({ status: "error", retryable: true });
+    expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
+    expect(res.status === "error" && res.message).not.toMatch(/Sesja wygasła/);
+    expect(ops).toHaveLength(0);
+
+    // Dawna ścieżka (bez funkcji answer_poll): drugi odczyt uczestnika pada — też ponowienie.
+    ctx.attendeeCalls = 0;
+    ctx.attendeeError = 2;
+    rpcResult = { data: null, error: { code: "PGRST202", message: "not found" } };
+    rows.polls = { id: P1, status: "open", options: [{ id: "a", label: "A" }] };
+    const fallback = await a.answerPoll("ev", S1, P1, "a");
+    expect(fallback).toMatchObject({ status: "error", retryable: true });
+    expect(fallback.status === "error" && fallback.message).not.toMatch(/Sesja wygasła/);
+    expect(ops.filter((o) => o.op !== "rpc")).toHaveLength(0);
   });
 
   it("bez cookie / uczestnik innego wydarzenia: bez zapisu i bez ponawiania", async () => {

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 
 export type Speaker = {
   id: string;
@@ -30,11 +31,12 @@ export async function getEventSpeakersForParticipant(
   eventId: string,
 ): Promise<Speaker[]> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("speakers")
     .select("*")
     .eq("event_id", eventId)
     .order("last_name", { ascending: true });
 
+  throwIfDbError("speakers", error);
   return data ?? [];
 }

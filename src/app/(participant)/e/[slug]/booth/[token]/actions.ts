@@ -7,6 +7,7 @@ import { completeQuest } from "@/lib/gamification";
 import { getCurrentBoothQuest } from "@/lib/booth-quest";
 import { isPartnerLeadsEnabled } from "@/lib/partner-leads";
 import { MAX_QUIZ_ATTEMPTS, QUIZ_COOLDOWN_MS, quizAttemptRejection } from "@/lib/booth-visit";
+import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 const CONSENT_TEXT_VERSION = "v1-2026-09";
 
@@ -15,9 +16,25 @@ export type BoothActionState =
   | { status: "success"; pointsAwarded: number; newLevel: string; levelUp: boolean }
   | { status: "wrong_answer"; attemptsUsed: number }
   | { status: "no_attempts" }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retryable?: boolean };
 
 export async function submitBoothVisit(
+  slug: string,
+  partnerToken: string,
+  prevState: BoothActionState,
+  formData: FormData,
+): Promise<BoothActionState> {
+  try {
+    return await submitBoothVisitImpl(slug, partnerToken, prevState, formData);
+  } catch (e) {
+    // Chwilowy błąd bazy (sesja, stoisko, ustawienia eventu) ≠ „Sesja wygasła” / „Nie znaleziono stoiska”.
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[booth] ${e.message}`);
+    return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+  }
+}
+
+async function submitBoothVisitImpl(
   slug: string,
   partnerToken: string,
   _prevState: BoothActionState,
@@ -36,11 +53,13 @@ export async function submitBoothVisit(
   const supabase = createAdminClient();
 
   // Grywalizacja wyłączona → zwykły check-in bez punktów (jak na stronie stoiska)
-  const { data: eventRow } = await supabase
+  const { data: eventRow, error: eventError } = await supabase
     .from("events")
     .select("gamification_enabled")
     .eq("id", partner.event_id)
     .maybeSingle();
+  // Bez tego błąd odczytu = „grywalizacja wyłączona” → check-in bez punktów zamiast questa.
+  throwIfDbError("booth event settings", eventError);
   const gamificationEnabled = !!(eventRow as { gamification_enabled: boolean } | null)?.gamification_enabled;
 
   // Bieżący quest z pełnym config (correct_id / password zostają tu — server only)
@@ -129,12 +148,13 @@ export async function submitBoothVisit(
 
   if (typeof claimed !== "number") {
     // Próba odrzucona — ustal powód (wyczerpany limit albo trwająca przerwa)
-    const { data: attemptsRow } = await supabase
+    const { data: attemptsRow, error: attemptsError } = await supabase
       .from("quiz_attempts")
       .select("attempts, last_attempt_at")
       .eq("quest_id", quest.id)
       .eq("attendee_id", attendee.id)
       .maybeSingle();
+    throwIfDbError("quiz attempts", attemptsError);
     return quizAttemptRejection(
       attemptsRow as { attempts: number; last_attempt_at: string | null } | null,
       Date.now(),

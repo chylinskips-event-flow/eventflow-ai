@@ -1,6 +1,8 @@
 // #10 Faza B — odczyty i zapisy (service_role po autoryzacji w wywołującym).
 // Każda funkcja zakłada, że wywołujący sprawdził flagę (isPartnerLeadsEnabled) i uprawnienia.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllByKey } from "@/lib/paginate";
+import { throwIfDbError } from "@/lib/db-errors";
 import {
   PARTNER_DELETED_NOTE,
   parseQuestionOptions,
@@ -27,6 +29,22 @@ function logError(
       `[partner-leads] ${scope}`,
       JSON.stringify({ code: error.code, message: error.message }),
     );
+}
+
+// PostgREST oddaje najwyżej 1000 wierszy na zapytanie (po cichu). Liczniki i leady czytamy
+// stronami po id (fetchAllByKey) — sam select ucinałby wynik dużego partnera albo wydarzenia.
+
+/** Liczba wierszy per partner_id ze stronicowanego odczytu; błąd = {} (bez częściowych liczników). */
+async function countByPartner(
+  scope: string,
+  page: (after: string | null, size: number) => PromiseLike<{ data: { id: string; partner_id: string }[] | null; error: unknown }>,
+): Promise<Record<string, number>> {
+  const { data, error } = await fetchAllByKey(page);
+  logError(scope, error as { code?: string; message: string } | null);
+  if (error) return {};
+  const counts: Record<string, number> = {};
+  for (const r of data) counts[r.partner_id] = (counts[r.partner_id] ?? 0) + 1;
+  return counts;
 }
 
 // ── Audyt ──────────────────────────────────────────────────────────────────
@@ -135,16 +153,18 @@ export async function getPartnerQuestions(
 export async function getPendingQuestionCounts(
   eventId: string,
 ): Promise<Record<string, number>> {
-  const { data, error } = await createAdminClient()
-    .from("partner_questions")
-    .select("partner_id")
-    .eq("event_id", eventId)
-    .eq("status", "pending");
-  logError("pending questions read failed", error);
-  const counts: Record<string, number> = {};
-  for (const r of (data ?? []) as { partner_id: string }[])
-    counts[r.partner_id] = (counts[r.partner_id] ?? 0) + 1;
-  return counts;
+  const db = createAdminClient();
+  return countByPartner("pending questions read failed", (after, size) => {
+    let q = db
+      .from("partner_questions")
+      .select("id, partner_id")
+      .eq("event_id", eventId)
+      .eq("status", "pending")
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
 }
 
 // ── Zgody ──────────────────────────────────────────────────────────────────
@@ -247,22 +267,36 @@ type ConsentRow = {
     | null;
 };
 
-/** Leady partnera: wyłącznie aktywne (niewycofane) zgody, z odpowiedziami. */
+/**
+ * Leady partnera: wyłącznie aktywne (niewycofane) zgody, z odpowiedziami, od najnowszej.
+ * Komplet stronami po id, kolejność w JS. Błąd bazy rzuca TransientDbError: eksport i audyt
+ * („count”) nie mogą opierać się na niepełnej liście.
+ */
 export async function getPartnerLeads(
   partnerId: string,
 ): Promise<PartnerLead[]> {
-  const { data, error } = await createAdminClient()
-    .from("partner_lead_consents")
-    .select(
-      "id, given_at, consent_version, " +
-        "attendees!partner_lead_consents_attendee_id_fkey(first_name, last_name, email, company, job_title), " +
-        "partner_question_answers!partner_question_answers_consent_id_fkey(prompt, answer, created_at)",
-    )
-    .eq("partner_id", partnerId)
-    .is("withdrawn_at", null)
-    .order("given_at", { ascending: false });
-  logError("leads read failed", error);
-  return ((data ?? []) as unknown as ConsentRow[]).map((r) => ({
+  const db = createAdminClient();
+  const { data, error } = await fetchAllByKey<ConsentRow>((after, size) => {
+    let q = db
+      .from("partner_lead_consents")
+      .select(
+        "id, given_at, consent_version, " +
+          "attendees!partner_lead_consents_attendee_id_fkey(first_name, last_name, email, company, job_title), " +
+          "partner_question_answers!partner_question_answers_consent_id_fkey(prompt, answer, created_at)",
+      )
+      .eq("partner_id", partnerId)
+      .is("withdrawn_at", null)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q as unknown as PromiseLike<{ data: ConsentRow[] | null; error: unknown }>;
+  });
+  logError("leads read failed", error as { code?: string; message: string } | null);
+  throwIfDbError("partner leads", error as { code?: string } | null);
+  const newestFirst = [...data].sort(
+    (a, b) => Date.parse(b.given_at) - Date.parse(a.given_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+  return newestFirst.map((r) => ({
     consentId: r.id,
     givenAt: r.given_at,
     consentVersion: r.consent_version,
@@ -290,13 +324,16 @@ export async function getPartnerLeadCount(partnerId: string): Promise<number> {
 
 /** Aktywne (niewycofane) zgody Fazy B per partner — licznik leadów na liście partnerów. */
 export async function getActiveLeadCounts(eventId: string): Promise<Record<string, number>> {
-  const { data, error } = await createAdminClient()
-    .from("partner_lead_consents")
-    .select("partner_id")
-    .eq("event_id", eventId)
-    .is("withdrawn_at", null);
-  logError("lead counts read failed", error);
-  const counts: Record<string, number> = {};
-  for (const r of (data ?? []) as { partner_id: string }[]) counts[r.partner_id] = (counts[r.partner_id] ?? 0) + 1;
-  return counts;
+  const db = createAdminClient();
+  return countByPartner("lead counts read failed", (after, size) => {
+    let q = db
+      .from("partner_lead_consents")
+      .select("id, partner_id")
+      .eq("event_id", eventId)
+      .is("withdrawn_at", null)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
 }

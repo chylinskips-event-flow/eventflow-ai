@@ -46,6 +46,7 @@ function builder(table: string) {
     delete: () => ((action = "delete"), b),
     eq: (c: string, v: unknown) => (filters.push([c, v]), b),
     order: () => b,
+    limit: () => b,
     maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
     then: (done: (v: unknown) => unknown) => Promise.resolve(run()).then(done),
   };

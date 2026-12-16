@@ -12,6 +12,8 @@ import {
 } from "@/lib/access-levels-shared";
 import type { CheckInResult } from "@/lib/reception";
 import { isEventOpenForStaff } from "@/lib/staff-link";
+import { selectAllById } from "@/lib/paginate";
+import { throwIfDbError } from "@/lib/db-errors";
 
 export type { AccessActionResult } from "@/lib/access-levels-shared";
 
@@ -21,6 +23,17 @@ const LEVEL_COLUMNS = "id, event_id, name, capacity, access_token";
 
 const fullName = (a: { first_name: string | null; last_name: string | null }) =>
   [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
+
+// PostgREST oddaje najwyżej 1000 wierszy na zapytanie (po cichu). Listy i liczniki wejść czytamy
+// więc stronami po id (selectAllById) albo liczymy w bazie (count, head) — nigdy z jednego selecta.
+
+/** Odebranie dostępu: id w adresie zapytania, więc paczkami (limit długości URL). */
+const REVOKE_CHUNK = 200;
+
+const plCollator = new Intl.Collator("pl");
+
+/** Kolejność po id na końcu: ta sama kolejność osób o tym samym imieniu i nazwisku przy każdym odczycie. */
+const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 // ─── Odczyt ──────────────────────────────────────────────────────────────────
 
@@ -34,21 +47,23 @@ export async function getEventAccessLevels(eventId: string): Promise<AccessLevel
   const list = (levels ?? []) as AccessLevel[];
   if (list.length === 0) return [];
 
-  const { data: grants } = await db
-    .from("attendee_access")
-    .select("access_level_id, checked_in_at")
-    .in(
-      "access_level_id",
-      list.map((l) => l.id),
-    );
-  const stats = new Map<string, { granted: number; checkedIn: number }>();
-  for (const g of grants ?? []) {
-    const s = stats.get(g.access_level_id) ?? { granted: 0, checkedIn: 0 };
-    s.granted += 1;
-    if (g.checked_in_at) s.checkedIn += 1;
-    stats.set(g.access_level_id, s);
-  }
-  return list.map((l) => ({ ...l, ...(stats.get(l.id) ?? { granted: 0, checkedIn: 0 }) }));
+  // Liczniki w bazie (count, head): wejść jest kilka, a uprawnień może być tysiące na wejście.
+  const countGrants = async (levelId: string, onlyCheckedIn: boolean): Promise<number> => {
+    let q = db
+      .from("attendee_access")
+      .select("id", { count: "exact", head: true })
+      .eq("access_level_id", levelId);
+    if (onlyCheckedIn) q = q.not("checked_in_at", "is", null);
+    const { count, error } = await q;
+    throwIfDbError("access level counts", error);
+    return count ?? 0;
+  };
+  return Promise.all(
+    list.map(async (l) => {
+      const [granted, checkedIn] = await Promise.all([countGrants(l.id, false), countGrants(l.id, true)]);
+      return { ...l, granted, checkedIn };
+    }),
+  );
 }
 
 /** Wejście tego wydarzenia; wywołujący sprawdził już dostęp do wydarzenia. */
@@ -86,6 +101,7 @@ export async function getAccessLevelByToken(
 }
 
 type GrantRow = {
+  id: string;
   attendee_id: string;
   checked_in_at: string | null;
   attendee: { first_name: string | null; last_name: string | null; company: string | null; status: string } | null;
@@ -93,11 +109,18 @@ type GrantRow = {
 
 /** Osoby z uprawnieniem (zatwierdzone), alfabetycznie; tylko pola potrzebne obsłudze. */
 export async function getAccessAttendees(level: AccessLevel): Promise<AccessAttendee[]> {
-  const { data } = await createAdminClient()
-    .from("attendee_access")
-    .select("attendee_id, checked_in_at, attendee:attendees(first_name, last_name, company, status)")
-    .eq("access_level_id", level.id);
-  return ((data ?? []) as unknown as GrantRow[])
+  const db = createAdminClient();
+  const rows = await selectAllById<GrantRow>("access attendees", (after, size) => {
+    let q = db
+      .from("attendee_access")
+      .select("id, attendee_id, checked_in_at, attendee:attendees(first_name, last_name, company, status)")
+      .eq("access_level_id", level.id)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q as unknown as PromiseLike<{ data: GrantRow[] | null; error: unknown }>;
+  });
+  return rows
     .filter((r) => r.attendee?.status === "approved")
     .map((r) => ({
       id: r.attendee_id,
@@ -110,30 +133,46 @@ export async function getAccessAttendees(level: AccessLevel): Promise<AccessAtte
 }
 
 function byName(
-  a: { first_name: string | null; last_name: string | null },
-  b: { first_name: string | null; last_name: string | null },
+  a: { id?: string; first_name: string | null; last_name: string | null },
+  b: { id?: string; first_name: string | null; last_name: string | null },
 ) {
   return (
-    (a.last_name ?? "").localeCompare(b.last_name ?? "", "pl") ||
-    (a.first_name ?? "").localeCompare(b.first_name ?? "", "pl")
+    plCollator.compare(a.last_name ?? "", b.last_name ?? "") ||
+    plCollator.compare(a.first_name ?? "", b.first_name ?? "") ||
+    byId(a.id ?? "", b.id ?? "")
   );
 }
 
 /** Wszyscy zatwierdzeni uczestnicy wydarzenia z informacją o uprawnieniu (ekran organizatora). */
 export async function getGrantCandidates(level: AccessLevel): Promise<GrantCandidate[]> {
   const db = createAdminClient();
-  const [{ data: attendees }, { data: grants }] = await Promise.all([
-    db
-      .from("attendees")
-      .select("id, first_name, last_name, company, email")
-      .eq("event_id", level.event_id)
-      .eq("status", "approved")
-      .order("last_name", { ascending: true })
-      .order("first_name", { ascending: true }),
-    db.from("attendee_access").select("attendee_id, checked_in_at").eq("access_level_id", level.id),
+  type Candidate = { id: string; first_name: string | null; last_name: string | null; company: string | null; email: string | null };
+  type Grant = { id: string; attendee_id: string; checked_in_at: string | null };
+  const [attendees, grants] = await Promise.all([
+    selectAllById<Candidate>("grant candidates", (after, size) => {
+      let q = db
+        .from("attendees")
+        .select("id, first_name, last_name, company, email")
+        .eq("event_id", level.event_id)
+        .eq("status", "approved")
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    }),
+    selectAllById<Grant>("grant candidates access", (after, size) => {
+      let q = db
+        .from("attendee_access")
+        .select("id, attendee_id, checked_in_at")
+        .eq("access_level_id", level.id)
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    }),
   ]);
-  const granted = new Map((grants ?? []).map((g) => [g.attendee_id, g.checked_in_at as string | null]));
-  return (attendees ?? []).map((a) => ({
+  const granted = new Map(grants.map((g) => [g.attendee_id, g.checked_in_at]));
+  return attendees.sort(byName).map((a) => ({
     ...a,
     granted: granted.has(a.id),
     checked_in_at: granted.get(a.id) ?? null,
@@ -246,12 +285,22 @@ export async function grantAccess(level: AccessLevel, attendeeIds: string[]): Pr
 export async function revokeAccess(level: AccessLevel, attendeeIds: string[]): Promise<AccessActionResult> {
   const ids = [...new Set(attendeeIds)];
   if (ids.length === 0) return { ok: false, error: "Zaznacz co najmniej jedną osobę." };
-  const { error } = await createAdminClient()
-    .from("attendee_access")
-    .delete()
-    .eq("access_level_id", level.id)
-    .in("attendee_id", ids);
-  return error ? { ok: false, error: "Nie udało się odebrać dostępu." } : { ok: true };
+  const db = createAdminClient();
+  // Paczkami: tysiąc id w jednym .in() przekracza limit długości adresu zapytania.
+  for (let i = 0; i < ids.length; i += REVOKE_CHUNK) {
+    const { error } = await db
+      .from("attendee_access")
+      .delete()
+      .eq("access_level_id", level.id)
+      .in("attendee_id", ids.slice(i, i + REVOKE_CHUNK));
+    if (error) {
+      return {
+        ok: false,
+        error: i === 0 ? "Nie udało się odebrać dostępu." : "Nie udało się odebrać dostępu wszystkim. Odśwież listę i spróbuj ponownie.",
+      };
+    }
+  }
+  return { ok: true };
 }
 
 // ─── Zarządzanie wejściami (tylko organizator) ───────────────────────────────
@@ -336,17 +385,24 @@ export async function setAccessToken(level: AccessLevel, token: string | null): 
 /** CSV listy uprawnionych z godziną wejścia (puste = nie wszedł). */
 export async function getAccessReportCsv(level: AccessLevel, timeZone: string): Promise<string> {
   const db = createAdminClient();
-  const { data } = await db
-    .from("attendee_access")
-    .select("checked_in_at, attendee:attendees(first_name, last_name, company, email)")
-    .eq("access_level_id", level.id);
   type Row = {
+    id: string;
     checked_in_at: string | null;
     attendee: { first_name: string | null; last_name: string | null; company: string | null; email: string | null } | null;
   };
-  const rows = ((data ?? []) as unknown as Row[])
+  const all = await selectAllById<Row>("access report", (after, size) => {
+    let q = db
+      .from("attendee_access")
+      .select("id, checked_in_at, attendee:attendees(first_name, last_name, company, email)")
+      .eq("access_level_id", level.id)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>;
+  });
+  const rows = all
     .filter((r) => r.attendee)
-    .sort((a, b) => byName(a.attendee!, b.attendee!));
+    .sort((a, b) => byName({ id: a.id, ...a.attendee! }, { id: b.id, ...b.attendee! }));
   const time = new Intl.DateTimeFormat("pl-PL", { timeZone, dateStyle: "short", timeStyle: "short" });
   return toExcelCsv(
     ["Lp.", "Imię i nazwisko", "Firma", "E-mail", "Godzina wejścia"],

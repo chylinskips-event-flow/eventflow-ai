@@ -34,7 +34,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!kind || !page) return done();
   if (kind === "registration" && page !== "welcome" && page !== "checkout") return done();
 
-  const event = await getPublicEventBySlug(slug);
+  // Statystyki nigdy nie psują strony — chwilowy błąd bazy też kończy się cichym 204.
+  const event = await getPublicEventBySlug(slug).catch(() => null);
   if (!event || (event.status !== "published" && event.status !== "live")) return done();
 
   const ip =

@@ -1,3 +1,4 @@
+import { isTransientDbError } from "@/lib/db-errors";
 import { getPartnerContext } from "@/lib/partner-portal";
 import { getPartnerLeads, isPartnerLeadsEnabled, logLeadAudit } from "@/lib/partner-leads";
 import { csvSafe, leadsToCsvRows, toExcelCsv } from "@/lib/partner-leads-core";
@@ -10,7 +11,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ partner
   const ctx = await getPartnerContext(partnerId);
   if (!ctx) return new Response("Forbidden", { status: 403 });
 
-  const leads = await getPartnerLeads(partnerId);
+  let leads: Awaited<ReturnType<typeof getPartnerLeads>>;
+  try {
+    leads = await getPartnerLeads(partnerId);
+  } catch (e) {
+    // Błąd bazy: bez niepełnego eksportu i bez wpisu audytu z błędną liczbą.
+    if (!isTransientDbError(e)) throw e;
+    console.error("[leads.csv] " + e.message);
+    return new Response("Export unavailable", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "10" } });
+  }
   const logged = await logLeadAudit({
     eventId: ctx.event.id,
     partnerId,

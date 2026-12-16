@@ -13,6 +13,7 @@ import {
   withdrawConsent,
 } from "@/lib/partner-leads";
 import { leadConsentFor, validateAnswers } from "@/lib/partner-leads-core";
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 // #10 Faza B — akcje uczestnika. Tożsamość = sesja uczestnika eventu (cookie), partner po
 // tokenie stoiska. Odpowiedzi zapisujemy WYŁĄCZNIE razem z wyraźną, osobną zgodą.
@@ -21,11 +22,31 @@ import { leadConsentFor, validateAnswers } from "@/lib/partner-leads-core";
 export type PartnerLeadState =
   | { status: "idle" }
   | { status: "success"; consentId: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; retryable?: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Chwilowy błąd bazy przy ustalaniu sesji/stoiska/eventu ≠ „Sesja wygasła” / „Nie znaleziono stoiska”. */
+function logTransient(e: unknown): void {
+  if (!isTransientDbError(e)) throw e;
+  console.error(`[partner-leads] ${e.message}`);
+}
+
 export async function submitPartnerLead(
+  slug: string,
+  partnerToken: string,
+  prev: PartnerLeadState,
+  formData: FormData,
+): Promise<PartnerLeadState> {
+  try {
+    return await submitPartnerLeadImpl(slug, partnerToken, prev, formData);
+  } catch (e) {
+    logTransient(e);
+    return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+  }
+}
+
+async function submitPartnerLeadImpl(
   slug: string,
   partnerToken: string,
   _prev: PartnerLeadState,
@@ -112,6 +133,15 @@ export async function submitPartnerLead(
 
 /** Wycofanie zgody (stoisko albo profil). Działa także przy wyłączonej fladze — prawo uczestnika. */
 export async function withdrawPartnerConsent(slug: string, consentId: string): Promise<{ ok: boolean; message?: string }> {
+  try {
+    return await withdrawPartnerConsentImpl(slug, consentId);
+  } catch (e) {
+    logTransient(e);
+    return { ok: false, message: TRANSIENT_MESSAGE };
+  }
+}
+
+async function withdrawPartnerConsentImpl(slug: string, consentId: string): Promise<{ ok: boolean; message?: string }> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) return { ok: false, message: "Sesja wygasła. Wejdź przez swój link wejściowy." };
   if (!UUID.test(consentId)) return { ok: false, message: "Zgoda nie istnieje." };

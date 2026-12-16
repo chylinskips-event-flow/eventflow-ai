@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,10 +37,26 @@ export function RecommendedContacts({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const errorNote = refreshError ? (
+    <p role="alert" className="text-sm text-destructive">
+      {refreshError}
+    </p>
+  ) : null;
 
   function generate() {
+    setRefreshError(null);
     startTransition(async () => {
-      await refreshMatches(slug);
+      try {
+        const result = await refreshMatches(slug);
+        if (!result.ok) {
+          setRefreshError(result.message);
+          return;
+        }
+      } catch {
+        setRefreshError("Brak połączenia. Spróbuj ponownie.");
+        return;
+      }
       // Bez router.refresh() wyniki nie pojawią się (Server Component nie
       // przeliczy się sam po zakończeniu akcji).
       router.refresh();
@@ -64,6 +80,7 @@ export function RecommendedContacts({
           <Button onClick={generate} disabled={isPending}>
             {isPending ? "Szukam dopasowań…" : "Znajdź dopasowania"}
           </Button>
+          {errorNote}
         </CardContent>
       </Card>
     );
@@ -71,6 +88,7 @@ export function RecommendedContacts({
 
   const canRefresh = minutesUntilRefresh <= 0;
   const refreshButton = (
+    <>
     <Button
       variant="outline"
       size="sm"
@@ -83,6 +101,8 @@ export function RecommendedContacts({
           ? "Odśwież dopasowania"
           : `Odśwież dostępne za ${minutesUntilRefresh} min`}
     </Button>
+    {errorNote}
+    </>
   );
 
   // STAN 3 — generowano, ale zero wyników.

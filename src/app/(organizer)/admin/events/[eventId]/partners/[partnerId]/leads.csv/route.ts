@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import Papa from "papaparse";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAllByKey } from "@/lib/paginate";
 
 export async function GET(
   _req: Request,
@@ -28,16 +29,10 @@ export async function GET(
     return NextResponse.json({ error: "Partner not found" }, { status: 404 });
   }
 
-  // 3. Pobierz leady — tylko uczestnicy z lead_consent_given=true
-  const { data: rows } = await admin
-    .from("checkins")
-    .select(
-      "lead_consent_given, attendees(first_name, last_name, email, company, job_title), lead_consents(consented_at, consent_text_version)",
-    )
-    .eq("partner_id", partnerId)
-    .eq("lead_consent_given", true);
-
+  // 3. Pobierz leady — tylko uczestnicy z lead_consent_given=true. Komplet stronami po id
+  // (PostgREST oddaje najwyżej 1000 wierszy na zapytanie); błąd bazy = brak pliku, nie niepełny plik.
   type LeadRow = {
+    id: string;
     lead_consent_given: boolean;
     attendees: {
       first_name: string | null;
@@ -52,8 +47,25 @@ export async function GET(
     }[] | null;
   };
 
-  const csvData = (rows ?? []).map((r) => {
-    const row = r as unknown as LeadRow;
+  const { data: rows, error } = await fetchAllByKey<LeadRow>((after, size) => {
+    let q = admin
+      .from("checkins")
+      .select(
+        "id, lead_consent_given, attendees(first_name, last_name, email, company, job_title), lead_consents(consented_at, consent_text_version)",
+      )
+      .eq("partner_id", partnerId)
+      .eq("lead_consent_given", true)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q as unknown as PromiseLike<{ data: LeadRow[] | null; error: unknown }>;
+  });
+  if (error) {
+    console.error("[partner-leads-csv] read failed:", (error as { code?: string }).code ?? "unknown");
+    return NextResponse.json({ error: "Export unavailable" }, { status: 503 });
+  }
+
+  const csvData = rows.map((row) => {
     const a = row.attendees;
     // Bierzemy pierwszy wpis lead_consents (jeden checkin = jedna zgoda)
     const consent = Array.isArray(row.lead_consents)

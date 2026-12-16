@@ -7,6 +7,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnEvent } from "@/lib/events";
 import { isEventOpenForStaff } from "@/lib/staff-link";
+import { selectAllById } from "@/lib/paginate";
 
 // ── Typy wierszy DB ─────────────────────────────────────────────────────────
 
@@ -158,13 +159,16 @@ export async function getMixerParticipants(
   if (!event) return [];
 
   const supabase = createAdminClient();
-  const { data } = await supabase
-    .from("mixer_participants")
-    .select("*")
-    .eq("mixer_id", mixerId)
-    .order("display_name", { ascending: true });
-
-  return (data ?? []) as MixerParticipant[];
+  // Komplet stronami po id (limit 1000 wierszy PostgREST), potem alfabetycznie po polsku. Błąd rzuca.
+  const rows = await selectAllById<MixerParticipant>("mixer participants", (after, size) => {
+    let q = supabase.from("mixer_participants").select("*").eq("mixer_id", mixerId);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size);
+  });
+  const collator = new Intl.Collator("pl");
+  return rows.sort(
+    (a, b) => collator.compare(a.display_name, b.display_name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
 }
 
 // ── Plan mixera (widok wg rundy) ───────────────────────────────────────────
@@ -178,40 +182,51 @@ export async function getMixerPlan(
 
   const supabase = createAdminClient();
 
-  const [{ data: assignments }, { data: icebreakers }, { data: participants }] =
-    await Promise.all([
-      supabase
-        .from("mixer_assignments")
-        .select("id, round_number, table_number, participant_id")
-        .eq("mixer_id", mixerId)
-        .order("round_number")
-        .order("table_number"),
-      supabase
-        .from("mixer_icebreakers")
-        .select("id, round_number, table_number, question, is_custom")
-        .eq("mixer_id", mixerId),
-      supabase
-        .from("mixer_participants")
-        .select("id, display_name, company, status")
-        .eq("mixer_id", mixerId),
-    ]);
-
-  const participantMap = new Map(
-    ((participants ?? []) as Pick<MixerParticipant, "id" | "display_name" | "company" | "status">[]).map(
-      (p) => [p.id, p],
+  // Komplet stronami po id: przydziałów jest uczestnicy × rundy, więc limit 1000 wierszy PostgREST
+  // obcinał ostatnie rundy planu. Kolejność rund i stołów ustalamy niżej w pamięci. Błąd rzuca.
+  const [assignments, icebreakers, participants] = await Promise.all([
+    selectAllById<Pick<MixerAssignment, "id" | "round_number" | "table_number" | "participant_id">>(
+      "mixer plan assignments",
+      (after, size) => {
+        let q = supabase
+          .from("mixer_assignments")
+          .select("id, round_number, table_number, participant_id")
+          .eq("mixer_id", mixerId);
+        if (after != null) q = q.gt("id", after);
+        return q.order("id").limit(size);
+      },
     ),
-  );
+    selectAllById<Pick<MixerIcebreaker, "id" | "round_number" | "table_number" | "question" | "is_custom">>(
+      "mixer plan icebreakers",
+      (after, size) => {
+        let q = supabase
+          .from("mixer_icebreakers")
+          .select("id, round_number, table_number, question, is_custom")
+          .eq("mixer_id", mixerId);
+        if (after != null) q = q.gt("id", after);
+        return q.order("id").limit(size);
+      },
+    ),
+    selectAllById<Pick<MixerParticipant, "id" | "display_name" | "company" | "status">>(
+      "mixer plan participants",
+      (after, size) => {
+        let q = supabase
+          .from("mixer_participants")
+          .select("id, display_name, company, status")
+          .eq("mixer_id", mixerId);
+        if (after != null) q = q.gt("id", after);
+        return q.order("id").limit(size);
+      },
+    ),
+  ]);
 
-  const icebreakerMap = new Map(
-    ((icebreakers ?? []) as MixerIcebreaker[]).map((ib) => [
-      `${ib.round_number}:${ib.table_number}`,
-      ib,
-    ]),
-  );
+  const participantMap = new Map(participants.map((p) => [p.id, p]));
+
+  const icebreakerMap = new Map(icebreakers.map((ib) => [`${ib.round_number}:${ib.table_number}`, ib]));
 
   // Group assignments by round then table
   const roundMap = new Map<number, Map<number, string[]>>();
-  for (const a of (assignments ?? []) as MixerAssignment[]) {
+  for (const a of assignments) {
     if (!roundMap.has(a.round_number)) roundMap.set(a.round_number, new Map());
     const tableMap = roundMap.get(a.round_number)!;
     if (!tableMap.has(a.table_number)) tableMap.set(a.table_number, []);

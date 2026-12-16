@@ -1,12 +1,12 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getTicketTypes } from "@/lib/tickets";
+import { getEventOrderStats, getTicketTypes } from "@/lib/tickets";
 import { getEventAccessLevels } from "@/lib/access-levels";
+import { throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 import {
-  countBy,
   networkingStats,
   partnerStats,
   sessionStats,
-  summarizeAttendance,
   topByPoints,
   topRatedSessions,
   type Attendance,
@@ -19,6 +19,11 @@ import {
 
 // Raport po wydarzeniu dla organizatora. Wywołujący sprawdza własność wydarzenia (getOwnEvent);
 // tu odczyt przez service_role, zawsze z filtrem event_id.
+//
+// PostgREST ucina KAŻDY select do 1000 wierszy (także .range(0, 4999)), więc raport nie czyta „wszystkiego
+// naraz”: liczności to zapytania count (head), a tam, gdzie potrzebne są wiersze (oceny, wizyty, kontakty),
+// pobieramy komplet stronami po id (keyset), tylko z potrzebnymi kolumnami. Błąd bazy → TransientDbError
+// (raport z niepełnych danych byłby gorszy niż „spróbuj ponownie”).
 
 export type EventReport = {
   attendance: Attendance;
@@ -44,81 +49,198 @@ export type EventReport = {
   photos: number;
 };
 
+type Db = ReturnType<typeof createAdminClient>;
+
+/** Kolejność jak w agendzie: od najwcześniejszej, bez godziny na końcu, remis po id. */
+function bySchedule(a: SessionRow, b: SessionRow): number {
+  if (a.starts_at !== b.starts_at) {
+    if (a.starts_at == null) return 1;
+    if (b.starts_at == null) return -1;
+    return a.starts_at < b.starts_at ? -1 : 1;
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Liczba wierszy (count exact, head) — bez pobierania wierszy, więc bez limitu 1000. */
+async function headCount(what: string, query: PromiseLike<{ count: number | null; error: unknown }>): Promise<number> {
+  const { count, error } = await query;
+  throwIfDbError(what, error as { code?: string | null } | null);
+  return count ?? 0;
+}
+
+/** Frekwencja z liczników po statusie (zamiast liczenia z wycinka 1000 uczestników). */
+async function attendanceCounts(db: Db, eventId: string): Promise<Attendance> {
+  const base = () => db.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", eventId);
+  const [registered, pending, rejected, checkedIn] = await Promise.all([
+    headCount("report attendees approved", base().eq("status", "approved")),
+    headCount("report attendees pending", base().eq("status", "pending")),
+    headCount("report attendees rejected", base().eq("status", "rejected")),
+    headCount("report attendees checked in", base().eq("status", "approved").not("checked_in_at", "is", null)),
+  ]);
+  return {
+    registered,
+    pending,
+    rejected,
+    checkedIn,
+    rate: registered > 0 ? Math.round((checkedIn / registered) * 100) : null,
+  };
+}
+
+/** Ranking punktów liczony w bazie (ORDER BY points DESC LIMIT) — nie z przypadkowych 1000 uczestników. */
+async function topAttendeesByPoints(db: Db, eventId: string, limit = 5): Promise<AttendeeRow[]> {
+  const { data, error } = await db
+    .from("attendees")
+    .select("id, status, checked_in_at, points, first_name, last_name, company")
+    .eq("event_id", eventId)
+    .eq("status", "approved")
+    .gt("points", 0)
+    .order("points", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(limit);
+  throwIfDbError("report top points", error);
+  return (data ?? []) as AttendeeRow[];
+}
+
+/** Komplet wierszy z filtrem `in(column, ids)` (keyset po id); pusta lista id → bez zapytania. */
+async function allByIds<T extends { id: string }>(
+  db: Db,
+  what: string,
+  table: string,
+  columns: string,
+  column: string,
+  ids: string[],
+): Promise<T[]> {
+  if (ids.length === 0) return [];
+  return selectAllById<T>(what, (after, size) => {
+    let q = db.from(table).select(columns).in(column, ids);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id", { ascending: true }).limit(size) as unknown as PromiseLike<{
+      data: T[] | null;
+      error: { code?: string | null } | null;
+    }>;
+  });
+}
+
+/** Komplet wierszy wydarzenia (`event_id`), keyset po id; opcjonalnie `status IN (…)` i `kolumna IS NULL`. */
+async function allForEvent<T extends { id: string }>(
+  db: Db,
+  what: string,
+  table: string,
+  columns: string,
+  eventId: string,
+  filter: { statusIn?: string[]; isNull?: string } = {},
+): Promise<T[]> {
+  return selectAllById<T>(what, (after, size) => {
+    let q = db.from(table).select(columns).eq("event_id", eventId);
+    if (filter.statusIn) q = q.in("status", filter.statusIn);
+    if (filter.isNull) q = q.is(filter.isNull, null);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id", { ascending: true }).limit(size) as unknown as PromiseLike<{
+      data: T[] | null;
+      error: { code?: string | null } | null;
+    }>;
+  });
+}
+
 export async function getEventReport(event: { id: string; gamification_enabled: boolean }): Promise<EventReport> {
   const db = createAdminClient();
   const eventId = event.id;
 
   const [
-    { data: attendees },
+    attendance,
+    topAttendees,
     ticketTypes,
-    { data: orders },
-    { data: sessions },
-    { data: contacts },
-    { data: partners },
-    { data: consents },
-    { data: meals },
+    orderStats,
+    sessionRowsRaw,
+    contacts,
+    partnersRaw,
+    consents,
+    mealsRaw,
     accessLevels,
-    { count: photos },
+    photos,
   ] = await Promise.all([
-    db
-      .from("attendees")
-      .select("id, status, checked_in_at, points, first_name, last_name, company")
-      .eq("event_id", eventId),
+    attendanceCounts(db, eventId),
+    topAttendeesByPoints(db, eventId),
     getTicketTypes(eventId),
-    db.from("orders").select("status, total_amount").eq("event_id", eventId),
-    db.from("sessions").select("id, title, starts_at, room").eq("event_id", eventId).order("starts_at", { ascending: true }),
-    db.from("contact_requests").select("status, requester_id, recipient_id").eq("event_id", eventId),
-    db.from("partners").select("id, name").eq("event_id", eventId),
-    db.from("partner_lead_consents").select("partner_id, withdrawn_at").eq("event_id", eventId),
-    db.from("event_meals").select("id, name").eq("event_id", eventId).order("created_at", { ascending: true }),
+    getEventOrderStats(eventId),
+    allForEvent<SessionRow>(db, "report sessions", "sessions", "id, title, starts_at, room", eventId),
+    // Do „osób z kontaktami” potrzebne są pary zaakceptowane; oczekujące tylko do licznika.
+    allForEvent<{ id: string; status: string; requester_id: string; recipient_id: string }>(
+      db,
+      "report contacts",
+      "contact_requests",
+      "id, status, requester_id, recipient_id",
+      eventId,
+      { statusIn: ["accepted", "pending"] },
+    ),
+    allForEvent<{ id: string; name: string }>(db, "report partners", "partners", "id, name", eventId),
+    allForEvent<{ id: string; partner_id: string; withdrawn_at: string | null }>(
+      db,
+      "report lead consents",
+      "partner_lead_consents",
+      "id, partner_id, withdrawn_at",
+      eventId,
+      { isNull: "withdrawn_at" },
+    ),
+    allForEvent<{ id: string; name: string; created_at: string }>(db, "report meals", "event_meals", "id, name, created_at", eventId),
     getEventAccessLevels(eventId),
-    db.from("event_photos").select("id", { count: "exact", head: true }).eq("event_id", eventId).eq("status", "ready"),
+    headCount(
+      "report photos",
+      db.from("event_photos").select("id", { count: "exact", head: true }).eq("event_id", eventId).eq("status", "ready"),
+    ),
   ]);
 
-  const sessionRows = (sessions ?? []) as SessionRow[];
+  const sessionRows = [...sessionRowsRaw].sort(bySchedule);
   const sessionIds = sessionRows.map((s) => s.id);
-  const partnerRows = (partners ?? []) as { id: string; name: string }[];
-  const mealRows = (meals ?? []) as { id: string; name: string }[];
+  const partnerRows = partnersRaw;
+  const mealRows = [...mealsRaw].sort(
+    (a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1),
+  );
 
   // Zależne od list sesji, partnerów i posiłków — drugi rzut zapytań.
-  const [{ data: feedback }, { data: questions }, { data: polls }, { data: visits }, { data: redemptions }, completions] =
-    await Promise.all([
-      sessionIds.length
-        ? db.from("feedback").select("session_id, rating").in("session_id", sessionIds)
-        : Promise.resolve({ data: [] }),
-      sessionIds.length
-        ? db.from("questions").select("session_id").in("session_id", sessionIds)
-        : Promise.resolve({ data: [] }),
-      sessionIds.length
-        ? db.from("polls").select("session_id").in("session_id", sessionIds)
-        : Promise.resolve({ data: [] }),
-      partnerRows.length
-        ? db.from("checkins").select("partner_id").in("partner_id", partnerRows.map((p) => p.id))
-        : Promise.resolve({ data: [] }),
-      mealRows.length
-        ? db.from("meal_redemptions").select("meal_id").in("meal_id", mealRows.map((m) => m.id))
-        : Promise.resolve({ data: [] }),
-      event.gamification_enabled
-        ? db
+  const [feedback, questions, polls, visits, redeemed, completions] = await Promise.all([
+    allByIds<{ id: string; session_id: string; rating: number | null }>(
+      db,
+      "report feedback",
+      "feedback",
+      "id, session_id, rating",
+      "session_id",
+      sessionIds,
+    ),
+    allByIds<{ id: string; session_id: string }>(db, "report questions", "questions", "id, session_id", "session_id", sessionIds),
+    allByIds<{ id: string; session_id: string }>(db, "report polls", "polls", "id, session_id", "session_id", sessionIds),
+    allByIds<{ id: string; partner_id: string }>(
+      db,
+      "report booth visits",
+      "checkins",
+      "id, partner_id",
+      "partner_id",
+      partnerRows.map((p) => p.id),
+    ),
+    // Wydane posiłki: licznik per posiłek (posiłków jest kilka, wydań — tysiące).
+    Promise.all(
+      mealRows.map((m) =>
+        headCount(
+          "report meal redemptions",
+          db.from("meal_redemptions").select("id", { count: "exact", head: true }).eq("meal_id", m.id),
+        ),
+      ),
+    ),
+    event.gamification_enabled
+      ? headCount(
+          "report quest completions",
+          db
             .from("quest_completions")
             .select("id, quests!inner(event_id)", { count: "exact", head: true })
-            .eq("quests.event_id" as never, eventId)
-            .then(({ count }) => count ?? 0)
-        : Promise.resolve(0),
-    ]);
+            .eq("quests.event_id" as never, eventId),
+        )
+      : Promise.resolve(0),
+  ]);
 
-  const attendeeRows = (attendees ?? []) as AttendeeRow[];
-  const paid = (orders ?? []).filter((o) => o.status === "paid" || o.status === "paid_overbooked");
-  const stats = sessionStats(
-    sessionRows,
-    (feedback ?? []) as { session_id: string; rating: number | null }[],
-    (questions ?? []) as { session_id: string }[],
-    (polls ?? []) as { session_id: string }[],
-  );
-  const redeemed = countBy((redemptions ?? []) as { meal_id: string }[], (r) => r.meal_id);
+  const stats = sessionStats(sessionRows, feedback, questions, polls);
 
   return {
-    attendance: summarizeAttendance(attendeeRows),
+    attendance,
     tickets: {
       types: ticketTypes.map((t) => ({
         name: t.name,
@@ -126,8 +248,8 @@ export async function getEventReport(event: { id: string; gamification_enabled: 
         capacity: t.quantity_total,
         price: t.price,
       })),
-      paidOrders: paid.length,
-      revenue: paid.reduce((sum, o) => sum + ((o.total_amount as number | null) ?? 0), 0),
+      paidOrders: orderStats.paidOrders,
+      revenue: orderStats.revenue,
     },
     sessions: {
       total: sessionRows.length,
@@ -137,16 +259,12 @@ export async function getEventReport(event: { id: string; gamification_enabled: 
       questions: stats.reduce((n, s) => n + s.questions, 0),
       polls: stats.reduce((n, s) => n + s.polls, 0),
     },
-    networking: networkingStats((contacts ?? []) as { status: string; requester_id: string; recipient_id: string }[]),
-    partners: partnerStats(
-      partnerRows,
-      (consents ?? []) as { partner_id: string; withdrawn_at: string | null }[],
-      (visits ?? []) as { partner_id: string }[],
-    ),
-    meals: mealRows.map((m) => ({ name: m.name, redeemed: redeemed.get(m.id) ?? 0 })),
+    networking: networkingStats(contacts),
+    partners: partnerStats(partnerRows, consents, visits),
+    meals: mealRows.map((m, i) => ({ name: m.name, redeemed: redeemed[i] ?? 0 })),
     access: accessLevels.map((l) => ({ name: l.name, granted: l.granted, checkedIn: l.checkedIn })),
-    gamification: { enabled: event.gamification_enabled, completions, top: topByPoints(attendeeRows) },
-    photos: photos ?? 0,
+    gamification: { enabled: event.gamification_enabled, completions, top: topByPoints(topAttendees) },
+    photos,
   };
 }
 

@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Attendee } from "@/lib/attendees";
+import { throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 
 export type ContactRequestStatus = "pending" | "accepted" | "declined";
 
@@ -86,7 +88,7 @@ function toParty(row: ContactParty & { email: string | null }): ContactParty {
 
 /**
  * Wszystkie prośby eventu dotykające danego uczestnika w OBIE strony —
- * JEDNYM zapytaniem, z dociągniętymi profilami obu stron.
+ * jednym odczytem (stronami po 1000), z dociągniętymi profilami obu stron.
  *
  * service_role: contact_requests ma RLS bez polityk (anon key nie widzi nic).
  * Tożsamość pytającego jest już ustalona przez getCurrentAttendee() zanim tu
@@ -97,14 +99,18 @@ async function getRowsForAttendee(
   attendeeId: string,
 ): Promise<Row[]> {
   const supabase = createAdminClient();
-  const { data } = await supabase
-    .from("contact_requests")
-    .select(`*, ${REQUESTER_EMBED}, ${RECIPIENT_EMBED}`)
-    .eq("event_id", eventId)
-    .or(`requester_id.eq.${attendeeId},recipient_id.eq.${attendeeId}`)
-    .order("created_at", { ascending: false });
-
-  return (data ?? []) as Row[];
+  // Komplet stronami po id (PostgREST tnie odczyt do 1000 wierszy — przy wielu prośbach znikały
+  // najstarsze kontakty), potem najnowsze pierwsze. Błąd bazy rzuca TransientDbError.
+  const rows = await selectAllById<Row>("contact requests", (after, size) => {
+    let q = supabase
+      .from("contact_requests")
+      .select(`*, ${REQUESTER_EMBED}, ${RECIPIENT_EMBED}`)
+      .eq("event_id", eventId)
+      .or(`requester_id.eq.${attendeeId},recipient_id.eq.${attendeeId}`);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>;
+  });
+  return rows.sort((a, b) => b.created_at.localeCompare(a.created_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
 /**
@@ -113,19 +119,22 @@ async function getRowsForAttendee(
  * Zawężenie do eventId jest granicą bezpieczeństwa: kod z innego wydarzenia
  * jest dla tej trasy "nieprawidłowy", a nie oknem na cudzy event. Zwraca tylko
  * zatwierdzonych (approved) — kodu niezatwierdzonego uczestnika nie honorujemy.
+ *
+ * Błąd odczytu rzuca TransientDbError — inaczej uczestnik zobaczyłby „Nieprawidłowy kod”.
  */
 export async function getAttendeeByContactCode(
   code: string,
   eventId: string,
 ): Promise<Attendee | null> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("attendees")
     .select("*")
     .eq("contact_code", code)
     .eq("event_id", eventId)
     .eq("status", "approved")
     .maybeSingle();
+  throwIfDbError("attendee by contact code", error);
 
   return (data as Attendee | null) ?? null;
 }
@@ -255,6 +264,7 @@ type FollowupParty = {
 };
 
 type FollowupRow = {
+  id: string;
   requester_id: string;
   recipient_id: string;
   requester_note: string | null;
@@ -270,7 +280,7 @@ const FOLLOWUP_FIELDS =
  * Adresaci maila follow-up dla danego eventu: każdy zatwierdzony uczestnik
  * z co najmniej jednym kontaktem 'accepted', wraz z listą tych kontaktów.
  *
- * JEDNO zapytanie o wszystkie accepted w evencie (obie strony embedowane),
+ * Jeden odczyt (stronami) o wszystkie accepted w evencie (obie strony embedowane),
  * grupowanie per właściciel w pamięci — bez N+1 po uczestnikach. Każdy wiersz
  * accepted daje DWA wpisy: z perspektywy requestera (kontakt = recipient,
  * notatka = requester_note) i recipienta (odwrotnie). Adresatem jest tylko
@@ -280,17 +290,22 @@ export async function getEventFollowupRecipients(
   eventId: string,
 ): Promise<FollowupRecipient[]> {
   const supabase = createAdminClient();
-  const { data } = await supabase
-    .from("contact_requests")
-    .select(
-      `requester_id, recipient_id, requester_note, recipient_note, ` +
-        `requester:attendees!contact_requests_requester_id_fkey(${FOLLOWUP_FIELDS}), ` +
-        `recipient:attendees!contact_requests_recipient_id_fkey(${FOLLOWUP_FIELDS})`,
-    )
-    .eq("event_id", eventId)
-    .eq("status", "accepted");
-
-  const rows = (data ?? []) as unknown as FollowupRow[];
+  // Komplet stronami po id: PostgREST tnie odczyt do 1000 wierszy, a niepełna lista oznaczałaby
+  // maile z brakującymi kontaktami (albo żadnego) — jednorazowo, bez powtórki. Błąd bazy rzuca
+  // TransientDbError, żeby cron nie wysłał niczego z niepełnych danych.
+  const rows = await selectAllById<FollowupRow>("followup recipients", (after, size) => {
+    let q = supabase
+      .from("contact_requests")
+      .select(
+        `id, requester_id, recipient_id, requester_note, recipient_note, ` +
+          `requester:attendees!contact_requests_requester_id_fkey(${FOLLOWUP_FIELDS}), ` +
+          `recipient:attendees!contact_requests_recipient_id_fkey(${FOLLOWUP_FIELDS})`,
+      )
+      .eq("event_id", eventId)
+      .eq("status", "accepted");
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size) as unknown as PromiseLike<{ data: FollowupRow[] | null; error: unknown }>;
+  });
   const byOwner = new Map<string, FollowupRecipient>();
 
   function add(owner: FollowupParty, other: FollowupParty, note: string | null) {

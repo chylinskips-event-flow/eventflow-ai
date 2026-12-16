@@ -28,10 +28,9 @@ export default async function EventAttendeesPage({
 
   const badgesGate = await featureGate(event.organization_id, "badges");
 
-  // Sortowanie: najnowsze zgłoszenia na górze (getEventAttendees już sortuje
-  // po created_at desc). Bez paginacji na tym etapie — przy większej skali
-  // (setki/tysiące uczestników na event) warto rozważyć ją w przyszłości,
-  // ale dla MVP to prawdopodobnie nie jest jeszcze problem.
+  // Najnowsze zgłoszenia na górze (getEventAttendees sortuje po created_at desc). Lista jest
+  // kompletna (stronami po id, ponad limit 1000 wierszy PostgREST), więc kafelki i liczniki
+  // zakładek liczone z niej są poprawne. Paginacja/wyszukiwanie po stronie serwera to osobny temat.
   const attendees = await getEventAttendees(eventId);
   const count = (status: string) => attendees.filter((a) => a.status === status).length;
   const { tabs, defaultTab } = attendeeTabs({

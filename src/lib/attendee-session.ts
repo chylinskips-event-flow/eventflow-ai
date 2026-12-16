@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Attendee } from "@/lib/attendees";
+import { throwIfDbError } from "@/lib/db-errors";
 
 /**
  * Dawna nazwa cookie — jedna dla wszystkich wydarzeń. Nowe sesje zapisujemy pod nazwą zależną
@@ -111,7 +112,9 @@ export async function getAttendeeByTokenAndSlug(
     .eq("events.slug", slug)
     .maybeSingle();
 
-  if (error || !data) {
+  // Błąd bazy to nie „nieprawidłowy link” (inaczej uczestnik dostaje „Zarejestruj się”).
+  throwIfDbError("attendee by token", error);
+  if (!data) {
     return null;
   }
 
@@ -133,7 +136,9 @@ async function getAttendeesByTokensAndSlug(tokens: string[], slug: string): Prom
     .in("qr_code_token", tokens)
     .eq("events.slug", slug);
 
-  if (error || !data) return [];
+  // Błąd bazy to nie „niezalogowany” — rzucamy, żeby strona nie pokazała widoku gościa.
+  throwIfDbError("attendees by tokens", error);
+  if (!data) return [];
   return (data as (Attendee & { events: { slug: string } })[]).map(({ events, ...attendee }) => {
     void events;
     return attendee;

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { selectAllById } from "@/lib/paginate";
 
 export type AttendeeStatus = "pending" | "approved" | "rejected";
 
@@ -33,13 +34,26 @@ export type Attendee = {
   updated_at: string;
 };
 
+/**
+ * Wszyscy uczestnicy wydarzenia, najnowsze zgłoszenia na górze. Klient z sesją (RLS decyduje,
+ * czy organizator widzi to wydarzenie). PostgREST oddaje najwyżej 1000 wierszy na zapytanie,
+ * więc komplet stronami po id, a kolejność w JS — kafelki i liczniki zakładek liczą się z tej listy.
+ * Błąd bazy rzuca TransientDbError (zamiast niepełnej listy z zaniżonymi licznikami).
+ */
 export async function getEventAttendees(eventId: string): Promise<Attendee[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("attendees")
-    .select("*")
-    .eq("event_id", eventId)
-    .order("created_at", { ascending: false });
-
-  return data ?? [];
+  const rows = await selectAllById<Attendee>("event attendees", (after, size) => {
+    let q = supabase
+      .from("attendees")
+      .select("*")
+      .eq("event_id", eventId)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+  return rows.sort(
+    (a, b) =>
+      Date.parse(b.created_at) - Date.parse(a.created_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
 }

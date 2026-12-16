@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCheckoutDbMock } from "./helpers/checkout-db-mock";
 
 // Kasa biletowa: bilet darmowy przy wydarzeniu z zatwierdzaniem, rabat 100% bez bramki płatności,
@@ -41,6 +41,13 @@ vi.mock("@/lib/duplicate-registration", () => ({
   isActiveEmailConflict: (e: { code?: string; message?: string; details?: string } | null) =>
     e?.code === "23505" && `${e.message ?? ""} ${e.details ?? ""}`.includes("attendees_event_email_active_key"),
 }));
+// Limit prób rejestracji: domyślnie przepuszcza (osobny rpc nie miesza się do list db.rpcCalls).
+type RateLimitArgs = { eventId: string; email: string; headers: Pick<Headers, "get"> };
+const rateLimitCheck = vi.fn(async (_p: RateLimitArgs) => true);
+vi.mock("@/lib/registration-rate-limit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/registration-rate-limit")>()),
+  checkRegistrationRateLimit: (p: RateLimitArgs) => rateLimitCheck(p),
+}));
 vi.mock("@/lib/p24", () => ({
   getPaymentConfig: () => p24.getPaymentConfig(),
   registerTransaction: () => p24.registerTransaction(),
@@ -61,6 +68,17 @@ vi.mock("next/navigation", () => ({
 const { completeFreeCheckout, startPaidCheckout } = await import(
   "@/app/(participant)/e/[slug]/checkout/actions"
 );
+const { TRANSIENT_MESSAGE } = await import("@/lib/db-errors");
+const DB_TIMEOUT = { code: "57014", message: "canceling statement due to statement timeout" };
+const TRANSIENT = { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+const registrationRateLimit = await vi.importActual<typeof import("@/lib/registration-rate-limit")>(
+  "@/lib/registration-rate-limit",
+);
+const RATE_LIMITED = {
+  status: "error",
+  message: registrationRateLimit.REGISTRATION_RATE_LIMITED_MESSAGE,
+  retryable: true,
+};
 
 const baseEvent = {
   id: "ev1",
@@ -83,6 +101,8 @@ beforeEach(() => {
   p24.registerTransaction.mockClear();
   duplicate.message = null;
   duplicateChecks.mockClear();
+  rateLimitCheck.mockReset();
+  rateLimitCheck.mockImplementation(async () => true);
   cookieSets.length = 0;
   event = { ...baseEvent };
   ticketType = { id: "tt1", price: 0, quantity_total: 10, sales_start: null, sales_end: null };
@@ -341,5 +361,221 @@ describe("bilet płatny przez Przelewy24", () => {
     );
     expect((result as { message: string }).message).toMatch(/nie są skonfigurowane/);
     expect(db.inserts("orders")).toHaveLength(0);
+  });
+});
+
+describe("chwilowa awaria bazy — komunikat „spróbuj za chwilę”, nie „nie istnieje”", () => {
+  let errorLog: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    // W logach tylko kody błędów — bez adresu kupującego.
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("anna@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("bilet darmowy: błąd odczytu wydarzenia", async () => {
+    db.results["events:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("bilet darmowy: wydarzenie naprawdę nie istnieje (baza sprawna) — dotychczasowy komunikat", async () => {
+    db.results["events:select"] = () => ({ data: null, error: null });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual({ status: "error", message: "Wydarzenie nie istnieje." });
+  });
+
+  it("bilet darmowy: błąd odczytu typu biletu to nie „Typ biletu niedostępny”", async () => {
+    db.results["ticket_types:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+  });
+
+  it("bilet darmowy: błąd rezerwacji puli to nie „Brak dostępnych miejsc”", async () => {
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("bilet płatny: błąd odczytu wydarzenia", async () => {
+    db.results["events:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { url, result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+  });
+
+  it("bilet płatny: błąd odczytu kodu rabatowego to nie „Nieprawidłowy kod”", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    db.results["discount_codes:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "lato" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls).toHaveLength(0);
+  });
+
+  it("rabat 100%: błąd użycia kodu to nie „Kod rabatowy wyczerpany”", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: null, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    db.rpcResults.try_use_discount_code = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("rabat 100%: błąd rezerwacji puli — użycie kodu oddane, komunikat przejściowy", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: null, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual([
+      "try_use_discount_code",
+      "try_reserve_ticket_quantity",
+      "release_discount_code_use",
+    ]);
+  });
+
+  it("bilet płatny: błąd rezerwacji puli przed płatnością — bez zamówienia", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("limit prób rejestracji (e-mail i IP)", () => {
+  let warnLog: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warnLog = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => warnLog.mockRestore());
+
+  it("bilet darmowy po przekroczeniu limitu: bez duplikatu, rezerwacji, zapisów, maila i cookie", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(RATE_LIMITED);
+    expect(rateLimitCheck).toHaveBeenCalledTimes(1);
+    expect(rateLimitCheck.mock.calls[0][0]).toMatchObject({ eventId: "ev1", email: "anna@example.com" });
+    expect(duplicateChecks).not.toHaveBeenCalled();
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+  });
+
+  it("bilet płatny po przekroczeniu limitu: bez rezerwacji, zamówienia i Przelewy24", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    rateLimitCheck.mockImplementation(async () => false);
+    const { url, result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(RATE_LIMITED);
+    expect(duplicateChecks).not.toHaveBeenCalled();
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(p24.getPaymentConfig).not.toHaveBeenCalled();
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+  });
+
+  it("rabat 100%: limiter wołany dokładnie raz; po przekroczeniu bez użycia kodu", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: 5, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    const { url } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(url).toContain("/checkout/success");
+    expect(rateLimitCheck).toHaveBeenCalledTimes(1);
+
+    db.reset();
+    db.results["events:select"] = () => ({ data: event, error: null });
+    db.results["ticket_types:select"] = () => ({ data: ticketType, error: null });
+    db.results["discount_codes:select"] = () => ({ data: discountCode, error: null });
+    rateLimitCheck.mockClear();
+    rateLimitCheck.mockImplementation(async () => false);
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual(RATE_LIMITED);
+    expect(rateLimitCheck).toHaveBeenCalledTimes(1);
+    expect(db.rpcCalls.map((c) => c.fn)).not.toContain("try_use_discount_code");
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("ta sama odpowiedź dla adresu już zarejestrowanego (bez wyroczni)", async () => {
+    duplicate.message = "Już zarejestrowany — link wysłany.";
+    rateLimitCheck.mockImplementation(async () => false);
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(RATE_LIMITED);
+  });
+
+  it("błędny formularz, za długie pola i nieistniejące wydarzenie nie zużywają limitu", async () => {
+    const tooLong = "x".repeat(101);
+    const cases = [
+      form({ email: "zly-adres" }),
+      form({ first_name: tooLong }),
+      form({ last_name: tooLong }),
+      form({ email: `${"a".repeat(250)}@example.com` }),
+    ];
+    for (const fd of cases) {
+      const free = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, fd));
+      const paid = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, fd));
+      expect((free.result as { status: string }).status).toBe("error");
+      expect((paid.result as { status: string }).status).toBe("error");
+    }
+    db.results["events:select"] = () => ({ data: null, error: null });
+    await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(rateLimitCheck).not.toHaveBeenCalled();
+    expect(db.calls.filter((c) => c.op !== "select")).toHaveLength(0);
+  });
+
+  it("za długie imię, nazwisko albo e-mail: komunikat jak w rejestracji", async () => {
+    const { result } = await catchRedirect(
+      completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ last_name: "x".repeat(101) })),
+    );
+    expect(result).toEqual({ status: "error", message: "Imię, nazwisko albo e-mail są za długie." });
+    const paid = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ first_name: "x".repeat(101) })),
+    );
+    expect(paid.result).toEqual({ status: "error", message: "Imię, nazwisko albo e-mail są za długie." });
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("brak funkcji limitu w bazie (migracja niewgrana): zakup przechodzi, w logu tylko kod", async () => {
+    rateLimitCheck.mockImplementation((p) => registrationRateLimit.checkRegistrationRateLimit(p));
+    db.rpcResults.try_consume_rate_limit = () => ({ data: null, error: { code: "PGRST202", message: "not found" } });
+    const { url } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toContain("/checkout/success");
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_consume_rate_limit", "try_reserve_ticket_quantity"]);
+    expect(db.inserts("attendees")).toHaveLength(1);
+    expect(String(warnLog.mock.calls.flat().join(" "))).toContain("PGRST202");
+    expect(JSON.stringify(warnLog.mock.calls)).not.toContain("anna@example.com");
+  });
+
+  it("prawdziwy limiter: wyczerpany klucz → komunikat, rpc limitu jedyne wywołanie", async () => {
+    rateLimitCheck.mockImplementation((p) => registrationRateLimit.checkRegistrationRateLimit(p));
+    db.rpcResults.try_consume_rate_limit = () => ({ data: 1, error: null });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(RATE_LIMITED);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_consume_rate_limit"]);
+    const args = db.rpcCalls[0].args as { p_scope: string; p_keys: string[]; p_window_seconds: number };
+    expect(args.p_scope).toBe("registration");
+    expect(args.p_window_seconds).toBe(600);
+    expect(JSON.stringify(args)).not.toContain("anna@example.com");
   });
 });

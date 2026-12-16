@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 // Galeria — widok uczestnika i zgłoszenia (bez bazy: atrapa klienta service_role).
 // Dostęp tylko po check-inie i publikacji, tylko do zdjęć własnego eventu; „To ja” tylko dla
@@ -29,7 +30,7 @@ function builder(table: string) {
     maybeSingle: run,
     then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => run().then(res, rej),
   };
-  for (const m of ["eq", "in", "lt", "gte", "is", "not", "order"]) {
+  for (const m of ["eq", "neq", "in", "lt", "gt", "gte", "is", "not", "order", "limit"]) {
     b[m] = (...args: unknown[]) => (q.filters.push([m, ...args]), b);
   }
   return b;
@@ -127,8 +128,21 @@ function seed(opts: { settings?: unknown; photos?: Photo[]; reports?: Report[]; 
       const v = eqv(q, col);
       if (v !== undefined) rows = rows.filter((r) => r[col as keyof Report] === v);
     }
+    const neqStatus = q.filters.find((f) => f[0] === "neq" && f[1] === "status")?.[2];
+    if (neqStatus !== undefined) rows = rows.filter((r) => r.status !== neqStatus);
     if ((q.opts as { head?: boolean } | undefined)?.head) return { count: rows.length };
-    return { data: eqv(q, "id") ? rows[0] ?? null : rows };
+    if (eqv(q, "id")) return { data: rows[0] ?? null };
+    // Jak PostgREST: keyset (gt id), porządek, limit i ciche ucięcie do 1000 wierszy.
+    const after = q.filters.find((f) => f[0] === "gt" && f[1] === "id")?.[2] as string | undefined;
+    if (after !== undefined) rows = rows.filter((r) => r.id > after);
+    const order = q.filters.find((f) => f[0] === "order")?.[1];
+    if (order === "id") rows = [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (order === "created_at") {
+      const at = (r: Report) => String((r as Report & { created_at?: string }).created_at ?? "");
+      rows = [...rows].sort((a, b) => at(b).localeCompare(at(a)));
+    }
+    const limit = q.filters.find((f) => f[0] === "limit")?.[1] as number | undefined;
+    return { data: rows.slice(0, Math.min(limit ?? Infinity, 1000)) };
   };
   db.tables.event_photo_tags = (q) => {
     if (q.op !== "select") return {};
@@ -476,5 +490,87 @@ describe("logi", () => {
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     expect(logged).not.toContain("TAJNA-TRESC");
     expect(logged).not.toContain("token=SECRET");
+  });
+});
+
+describe("chwilowy błąd bazy ≠ „galeria niedostępna”", () => {
+  const DB_ERROR = { data: null, error: { code: "57014", message: "timeout" } };
+
+  it("błąd odczytu ustawień → TransientDbError na stronie, kafelek w menu po prostu znika", async () => {
+    seed();
+    db.tables.event_gallery_settings = () => DB_ERROR;
+    const err = await lib.resolveParticipantGallery("next-stop-lodz").catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    // Layout / strona główna: bez wywracania całej strony.
+    expect(await lib.canSeeGallery(eventA as never, attendee() as never)).toBe(false);
+  });
+
+  it("akcje: błąd odczytu → komunikat „spróbuj ponownie”, nie „Galeria jest niedostępna”", async () => {
+    seed();
+    db.tables.event_gallery_settings = () => DB_ERROR;
+    expect(await participant.loadParticipantPhotos("next-stop-lodz", {})).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+    expect(await participant.reportParticipantPhoto("next-stop-lodz", P1, "remove_me", "")).toEqual({
+      ok: false,
+      error: TRANSIENT_MESSAGE,
+    });
+    expect(await participant.getParticipantPhotoView("next-stop-lodz", P1)).toBeNull();
+    expect(await participant.toggleParticipantPhotoTag("next-stop-lodz", P1, true)).toBe(false);
+  });
+
+  it("błąd odczytu zdjęć → TransientDbError zamiast pustej galerii", async () => {
+    seed();
+    db.tables.event_photos = () => DB_ERROR;
+    const err = await lib.listParticipantPhotos(EVENT_A, ATT_A).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    expect(await participant.loadParticipantPhotos("next-stop-lodz", {})).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+  });
+
+  it("błąd odczytu otwartych zgłoszeń → nie pokazujemy zdjęć, które mogły zostać zgłoszone", async () => {
+    seed();
+    db.tables.event_photo_reports = () => DB_ERROR;
+    const err = await lib.listParticipantPhotos(EVENT_A, ATT_A).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    const urlErr = await lib.getParticipantPhotoUrl(EVENT_A, P1, "view").catch((e) => e);
+    expect(isTransientDbError(urlErr)).toBe(true);
+    expect(db.storage.createSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("zgłoszenie: błąd odczytu zdjęcia → chwilowy, nie „Zdjęcie nie istnieje.”", async () => {
+    seed();
+    db.tables.event_photos = () => DB_ERROR;
+    const res = await participant.reportParticipantPhoto("next-stop-lodz", P1, "remove_me", "");
+    expect(res).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+    expect(inserts("event_photo_reports")).toHaveLength(0);
+  });
+});
+
+describe("zgłoszenia powyżej limitu 1000 wierszy", () => {
+  const rid = (n: number) => `r-${String(n).padStart(6, "0")}`;
+  const many = (count: number, status: string): Report[] =>
+    Array.from({ length: count }, (_, n) => ({
+      id: rid(n),
+      event_id: EVENT_A,
+      photo_id: null,
+      attendee_id: ATT_B,
+      status,
+      created_at: new Date(Date.UTC(2026, 9, 1) + n * 1000).toISOString(),
+    }));
+
+  it("1200 otwartych zgłoszeń: zdjęcie zgłoszone jako ostatnie (poza pierwszą stroną) dalej ukryte", async () => {
+    const reports = many(1200, "pending");
+    reports.push({ id: "r-zzz", event_id: EVENT_A, photo_id: P2, attendee_id: ATT_B, status: "pending" });
+    seed({ reports });
+    const page = await lib.listParticipantPhotos(EVENT_A, ATT_A);
+    expect(page.photos.map((p) => p.id).sort()).toEqual([P1, P3].sort());
+  });
+
+  it("organizator: stare otwarte zgłoszenie nie znika za 1100 rozpatrzonymi; historia to 30 ostatnich", async () => {
+    const reports = many(1100, "kept");
+    reports.unshift({ id: "r-old", event_id: EVENT_A, photo_id: P1, attendee_id: ATT_B, status: "pending" });
+    seed({ reports });
+    const res = await lib.listPhotoReports(EVENT_A);
+    expect(res.pending.map((r) => r.id)).toEqual(["r-old"]);
+    expect(res.resolved).toHaveLength(30);
+    expect(res.resolved[0].id).toBe(rid(1099));
   });
 });

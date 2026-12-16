@@ -13,6 +13,7 @@ import { getActiveConsent, getPartnerQuestions, isPartnerLeadsEnabled } from "@/
 import { leadCardState } from "@/lib/partner-leads-core";
 import { alreadyVisitedPointsLabel } from "@/lib/booth-visit";
 import { getCurrentBoothQuest } from "@/lib/booth-quest";
+import { throwIfDbError } from "@/lib/db-errors";
 import { BoothClient, type BoothQuestForClient } from "./booth-client";
 import { BoothResult } from "./booth-result";
 import { PartnerLeadCard } from "./partner-lead-card";
@@ -138,24 +139,27 @@ export default async function BoothPage({
   let completedLevel: string | null = null;
 
   if (questId) {
-    const { data: completion } = await supabase
+    const { data: completion, error: completionError } = await supabase
       .from("quest_completions")
       .select("points_awarded")
       .eq("quest_id", questId)
       .eq("attendee_id", attendee.id)
       .maybeSingle();
+    // Błąd odczytu → ekran „Spróbuj ponownie”, a nie quiz od nowa mimo zaliczonego stoiska.
+    throwIfDbError("booth quest completion", completionError);
 
     if (completion) {
       alreadyCompleted = true;
       completedPoints = (completion as { points_awarded: number | null }).points_awarded;
       completedLevel = attendee.level;
     } else {
-      const { data: attemptsRow } = await supabase
+      const { data: attemptsRow, error: attemptsError } = await supabase
         .from("quiz_attempts")
         .select("attempts, last_attempt_at")
         .eq("quest_id", questId)
         .eq("attendee_id", attendee.id)
         .maybeSingle();
+      throwIfDbError("booth quiz attempts", attemptsError);
 
       attemptsUsed = (attemptsRow as { attempts: number } | null)?.attempts ?? 0;
 

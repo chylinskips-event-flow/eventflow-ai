@@ -2,6 +2,8 @@
 // KAŻDĄ funkcję wywoływać dopiero po autoryzacji: getCurrentAttendee() (uczestnik),
 // getOwnEvent() (organizator) albo tokenem rzutnika (getQaProjectorState).
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingDbFunction, TransientDbError } from "@/lib/db-errors";
+import { dedupeById, selectAllById } from "@/lib/paginate";
 import {
   parsePollOptions,
   pollResults,
@@ -62,15 +64,24 @@ export type PollView = {
   created_at: string;
 };
 
-async function pollCounts(pollIds: string[]): Promise<Map<string, Record<string, number>>> {
+/**
+ * strict: błąd (inny niż brak funkcji) rzuca — tylko dla migawki sali, która trafia do wspólnego cache
+ * (zerowe wyniki widziałaby cała sala). Ekrany odświeżające się same (rzutnik, moderator, organizator)
+ * dostają jak dawniej puste wyniki na jeden cykl — rzut wyjątku zatrzymałby ich odświeżanie.
+ */
+async function pollCounts(
+  pollIds: string[],
+  { strict = false }: { strict?: boolean } = {},
+): Promise<Map<string, Record<string, number>>> {
   const map = new Map<string, Record<string, number>>();
   if (pollIds.length === 0) return map;
   const { data, error } = await createAdminClient().rpc("poll_option_counts", {
     p_poll_ids: pollIds,
   });
   if (error) {
-    // Bez wyników ankiety strona nadal działa (np. nieodświeżony schemat PostgREST).
-    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code, message: error.message }));
+    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code }));
+    // Bez funkcji (nieodświeżony schemat PostgREST) strona działa bez wyników.
+    if (strict && !isMissingDbFunction(error)) throw new TransientDbError("poll counts", error.code);
     return map;
   }
   for (const row of (data ?? []) as { poll_id: string; option_id: string; votes: number }[]) {
@@ -133,26 +144,111 @@ export type SessionSharedState = {
   poll: PollView | null;
 };
 
-/** Ile pytań sesji czytamy: najnowsze, więc przy limicie odpadają najstarsze, a nie świeże. */
-const SESSION_QUESTIONS_LIMIT = 1000;
+/**
+ * Ile pytań sesji czytamy do list: najnowsze (PostgREST i tak tnie każdy odczyt do 1000 wierszy).
+ * Przy limicie odpadają najstarsze, a nie świeże — pełna lista byłaby za ciężka dla ekranów
+ * odświeżanych co kilkanaście sekund i dla wspólnego cache sali.
+ */
+export const SESSION_QUESTIONS_LIMIT = 1000;
+/** Oczekujące pytania z największą liczbą głosów — dokładane zawsze, nawet gdy są starsze niż najnowsze. */
+export const TOP_PENDING_LIMIT = 50;
+/** „Teraz omawiane” — zwykle jedno; dokładane zawsze, żeby wyróżnione pytanie nie wypadło z listy. */
+const SELECTED_LIMIT = 20;
 
 /**
- * Błąd odczytu pytań rzuca (pusta lista w cache ukryłaby pytania całej sali). Błąd ankiety jak dawniej
- * nie wywraca strony: bez ankiety albo bez wyników — w cache najwyżej na kilka sekund.
+ * Pytania sesji do list (uczestnik, organizator, prowadzący): najnowsze SESSION_QUESTIONS_LIMIT
+ * + wszystkie „teraz omawiane” + TOP_PENDING_LIMIT najpopularniejszych oczekujących, bez powtórzeń.
+ * Kolejność wyniku nieistotna — wywołujący sortują przez sortQuestions(). Błąd bazy rzuca TransientDbError
+ * (pusta lista wyglądałaby jak „brak pytań”).
+ */
+async function readSessionQuestionRows(sessionId: string, what: string): Promise<QuestionRow[]> {
+  const admin = createAdminClient();
+  const base = () => admin.from("questions").select(QUESTION_SELECT).eq("session_id", sessionId);
+  const [newestRes, selectedRes, topRes] = await Promise.all([
+    base()
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(SESSION_QUESTIONS_LIMIT),
+    base().eq("status", "selected").order("created_at", { ascending: false }).limit(SELECTED_LIMIT),
+    base()
+      .eq("status", "pending")
+      .order("vote_count", { ascending: false })
+      .order("created_at", { ascending: true })
+      .limit(TOP_PENDING_LIMIT),
+  ]);
+  for (const r of [newestRes, selectedRes, topRes]) {
+    if (r.error) {
+      console.error(`[engagement] ${what} read failed`, JSON.stringify({ code: r.error.code }));
+      throw new TransientDbError(what, r.error.code);
+    }
+  }
+  const newest = ((newestRes.data ?? []) as unknown as QuestionRow[]).slice().reverse();
+  return dedupeById([
+    ...((selectedRes.data ?? []) as unknown as QuestionRow[]),
+    ...((topRes.data ?? []) as unknown as QuestionRow[]),
+    ...newest,
+  ]);
+}
+
+export type QuestionCounts = {
+  /** Wszystkie pytania sesji (także te spoza wczytanej listy). */
+  total: number;
+  pending: number;
+  selected: number;
+  answered: number;
+  hidden: number;
+};
+
+/**
+ * Dokładne liczniki pytań sesji wg statusu (count head — bez limitu 1000 wierszy). Liczniki to tylko
+ * nagłówki paneli odświeżanych co kilka sekund: przy błędzie null, a wywołujący liczy je z wczytanej listy.
+ */
+async function readQuestionCounts(sessionId: string): Promise<QuestionCounts | null> {
+  const admin = createAdminClient();
+  const statuses = ["pending", "selected", "answered", "hidden"] as const;
+  const res = await Promise.all(
+    statuses.map((s) =>
+      admin
+        .from("questions")
+        .select("id", { count: "exact", head: true })
+        .eq("session_id", sessionId)
+        .eq("status", s),
+    ),
+  );
+  const counts = { total: 0, pending: 0, selected: 0, answered: 0, hidden: 0 };
+  for (let i = 0; i < res.length; i++) {
+    const r = res[i];
+    if (r.error) {
+      console.error("[engagement] question counts read failed", JSON.stringify({ code: r.error.code }));
+      return null;
+    }
+    counts[statuses[i]] = r.count ?? 0;
+    counts.total += r.count ?? 0;
+  }
+  return counts;
+}
+
+/** Liczniki z wczytanej listy — gdy dokładne zliczenie się nie udało. */
+function countsFromRows(rows: { status: QuestionStatus }[]): QuestionCounts {
+  const counts: QuestionCounts = { total: rows.length, pending: 0, selected: 0, answered: 0, hidden: 0 };
+  for (const r of rows) counts[r.status] += 1;
+  return counts;
+}
+
+/**
+ * Błąd odczytu pytań, ankiety albo wyników rzuca (pusta lista albo brak ankiety w cache ukryłyby je całej
+ * sali); wywołujący pokazuje „spróbuj za chwilę” i ponawia.
  * `asOf` = chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed nią.
+ * Pytania: najnowsze SESSION_QUESTIONS_LIMIT + omawiane + najpopularniejsze oczekujące (readSessionQuestionRows),
+ * więc przy bardzo dużej sesji mogą brakować tylko stare pytania z niewieloma głosami.
  */
 export async function readSessionSharedState(
   sessionId: string,
   asOf: string = new Date().toISOString(),
 ): Promise<SessionSharedState> {
   const admin = createAdminClient();
-  const [questionsRes, pollRes] = await Promise.all([
-    admin
-      .from("questions")
-      .select(QUESTION_SELECT)
-      .eq("session_id", sessionId)
-      .order("created_at", { ascending: false })
-      .limit(SESSION_QUESTIONS_LIMIT),
+  const [rows, pollRes] = await Promise.all([
+    readSessionQuestionRows(sessionId, "questions"),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
@@ -162,18 +258,15 @@ export async function readSessionSharedState(
       .limit(1)
       .maybeSingle(),
   ]);
-  if (questionsRes.error) {
-    console.error("[engagement] participant read failed", JSON.stringify({ code: questionsRes.error.code }));
-    throw new Error(`questions read failed: ${questionsRes.error.code ?? ""}`);
-  }
   if (pollRes.error) {
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
+    // Nie „brak ankiety”: inaczej ankieta znika całej sali (wynik idzie do wspólnego cache).
+    throw new TransientDbError("poll", pollRes.error.code);
   }
 
-  const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
-  const counts = pollRow ? await pollCounts([pollRow.id]) : null;
+  const pollRow = pollRes.data as PollRow | null;
+  const counts = pollRow ? await pollCounts([pollRow.id], { strict: true }) : null;
 
-  const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   return {
     asOf,
     questions: rows.map((q) => ({
@@ -335,11 +428,30 @@ export type OrganizerFeedback = {
 };
 
 export type OrganizerEngagement = {
+  /** Najnowsze pytania + omawiane + najpopularniejsze oczekujące (readSessionQuestionRows). */
   questions: OrganizerQuestion[];
+  /** Dokładne liczniki pytań sesji — do liczników w UI (lista `questions` bywa przycięta). */
+  questionCounts: QuestionCounts;
   polls: PollView[];
+  /** Najnowsze komentarze (FEEDBACK_COMMENTS_LIMIT). */
   feedback: OrganizerFeedback[];
+  /** Średnia i rozkład ze WSZYSTKICH ocen sesji. */
   rating: RatingSummary;
 };
+
+/** Ile najnowszych komentarzy do ocen pokazujemy organizatorowi. */
+const FEEDBACK_COMMENTS_LIMIT = 1000;
+
+/** Wszystkie oceny sesji (keyset po id, tylko kolumna oceny) — średnia nie może wynikać z wycinka. */
+async function readAllRatings(sessionId: string): Promise<number[]> {
+  const admin = createAdminClient();
+  const rows = await selectAllById<{ id: string; rating: number }>("feedback ratings", (after, size) => {
+    let q = admin.from("feedback").select("id, rating").eq("session_id", sessionId);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size);
+  });
+  return rows.map((r) => r.rating);
+}
 
 function fullName(a: AttendeeName | null) {
   if (!a) return "—";
@@ -349,33 +461,31 @@ function fullName(a: AttendeeName | null) {
 
 export async function getOrganizerEngagement(sessionId: string): Promise<OrganizerEngagement> {
   const admin = createAdminClient();
-  const [questionsRes, pollsRes, feedbackRes] = await Promise.all([
-    admin
-      .from("questions")
-      .select(QUESTION_SELECT)
-      .eq("session_id", sessionId)
-      .order("created_at", { ascending: true })
-      .limit(1000),
+  const [questionRows, questionCountsRead, ratings, pollsRes, feedbackRes] = await Promise.all([
+    readSessionQuestionRows(sessionId, "organizer questions"),
+    readQuestionCounts(sessionId),
+    readAllRatings(sessionId),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
       .eq("session_id", sessionId)
       .order("created_at", { ascending: false }),
+    // Lista do wglądu: tylko oceny z komentarzem, najnowsze. Średnia i rozkład liczone z readAllRatings.
     admin
       .from("feedback")
       .select("rating, comment, created_at, attendees!feedback_attendee_id_fkey(first_name, last_name, company)")
       .eq("session_id", sessionId)
+      .not("comment", "is", null)
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(FEEDBACK_COMMENTS_LIMIT),
   ]);
-  for (const r of [questionsRes, pollsRes, feedbackRes]) {
+  for (const r of [pollsRes, feedbackRes]) {
     if (r.error) {
-      console.error("[engagement] organizer read failed", JSON.stringify({ code: r.error.code, message: r.error.message }));
-      throw new Error(`engagement read failed: ${r.error.message}`);
+      console.error("[engagement] organizer read failed", JSON.stringify({ code: r.error.code }));
+      throw new TransientDbError("organizer engagement", r.error.code);
     }
   }
 
-  const questionRows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   const pollRows = (pollsRes.data ?? []) as PollRow[];
   const counts = await pollCounts(pollRows.map((p) => p.id));
   const feedbackRows = (feedbackRes.data ?? []) as unknown as {
@@ -396,6 +506,7 @@ export async function getOrganizerEngagement(sessionId: string): Promise<Organiz
       author: fullName(q.attendees),
       target: targetName(q),
     })),
+    questionCounts: questionCountsRead ?? countsFromRows(questionRows),
     polls: pollRows.map((p) => toPollView(p, counts.get(p.id))),
     feedback: feedbackRows.map((f) => ({
       rating: f.rating,
@@ -403,7 +514,7 @@ export async function getOrganizerEngagement(sessionId: string): Promise<Organiz
       author: fullName(f.attendees),
       created_at: f.created_at,
     })),
-    rating: ratingSummary(feedbackRows.map((f) => f.rating)),
+    rating: ratingSummary(ratings),
   };
 }
 
@@ -424,6 +535,9 @@ export type QaProjectorState = {
   questions: ProjectorQuestion[];
   poll: PollView | null;
 };
+
+/** Ile oczekujących pytań mieści ekran rzutnika. */
+const PROJECTOR_PENDING_LIMIT = 8;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -458,13 +572,24 @@ export async function getQaProjectorState(token: string): Promise<QaProjectorSta
   ]);
   if (eventSus.data || orgSus.data) return null;
 
-  const [questionsRes, pollRes] = await Promise.all([
+  // Rzutnik pokazuje omawiane pytanie i PROJECTOR_PENDING_LIMIT najpopularniejszych oczekujących —
+  // czytamy dokładnie to (z jawnym porządkiem), a nie dowolny wycinek wszystkich pytań.
+  const [selectedRes, pendingRes, pollRes] = await Promise.all([
     admin
       .from("questions")
       .select(QUESTION_SELECT)
       .eq("session_id", session.id)
-      .in("status", ["pending", "selected"])
-      .limit(1000),
+      .eq("status", "selected")
+      .order("created_at", { ascending: false })
+      .limit(1),
+    admin
+      .from("questions")
+      .select(QUESTION_SELECT)
+      .eq("session_id", session.id)
+      .eq("status", "pending")
+      .order("vote_count", { ascending: false })
+      .order("created_at", { ascending: true })
+      .limit(PROJECTOR_PENDING_LIMIT),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
@@ -475,10 +600,12 @@ export async function getQaProjectorState(token: string): Promise<QaProjectorSta
       .maybeSingle(),
   ]);
 
-  if (questionsRes.error) {
-    console.error("[engagement] projector read failed", JSON.stringify({ code: questionsRes.error.code, message: questionsRes.error.message }));
+  // Rzutnik odświeża się sam: przy błędzie pokazuje jak dawniej pustą listę na jeden cykl.
+  for (const r of [selectedRes, pendingRes]) {
+    if (r.error) console.error("[engagement] projector read failed", JSON.stringify({ code: r.error.code }));
   }
-  const rows = sortQuestions((questionsRes.data ?? []) as unknown as QuestionRow[]);
+  const selectedRow = ((selectedRes.data ?? []) as unknown as QuestionRow[])[0] ?? null;
+  const pendingRows = sortQuestions((pendingRes.data ?? []) as unknown as QuestionRow[]);
   const toView = (q: QuestionRow) => ({
     id: q.id,
     content: q.content,
@@ -486,7 +613,6 @@ export async function getQaProjectorState(token: string): Promise<QaProjectorSta
     target: targetName(q),
     vote_count: q.vote_count,
   });
-  const selected = rows.find((q) => q.status === "selected") ?? null;
 
   let poll: PollView | null = null;
   const pollRow = pollRes.data as PollRow | null;
@@ -503,8 +629,8 @@ export async function getQaProjectorState(token: string): Promise<QaProjectorSta
     organizationId: event.organization_id,
     room: session.room,
     primaryColor: event.primary_color,
-    selected: selected ? toView(selected) : null,
-    questions: rows.filter((q) => q.status === "pending").slice(0, 8).map(toView),
+    selected: selectedRow ? toView(selectedRow) : null,
+    questions: pendingRows.slice(0, PROJECTOR_PENDING_LIMIT).map(toView),
     poll,
   };
 }
@@ -523,33 +649,29 @@ export type ModeratorQuestion = {
 };
 
 export type ModeratorEngagement = {
+  /** Najnowsze pytania + omawiane + najpopularniejsze oczekujące (readSessionQuestionRows). */
   questions: ModeratorQuestion[];
+  /** Dokładne liczniki pytań sesji — do liczników w UI (lista `questions` bywa przycięta). */
+  questionCounts: QuestionCounts;
   polls: PollView[];
 };
 
 /** Q&A i ankiety sesji dla prowadzącego — po walidacji tokenu i zakresu sali w wywołującym. */
 export async function getModeratorSessionEngagement(sessionId: string): Promise<ModeratorEngagement> {
   const admin = createAdminClient();
-  const [questionsRes, pollsRes] = await Promise.all([
-    admin
-      .from("questions")
-      .select(QUESTION_SELECT)
-      .eq("session_id", sessionId)
-      .order("created_at", { ascending: true })
-      .limit(1000),
+  const [questionRows, questionCountsRead, pollsRes] = await Promise.all([
+    readSessionQuestionRows(sessionId, "moderator questions"),
+    readQuestionCounts(sessionId),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
       .eq("session_id", sessionId)
       .order("created_at", { ascending: false }),
   ]);
-  for (const r of [questionsRes, pollsRes]) {
-    if (r.error) {
-      console.error("[engagement] moderator read failed", JSON.stringify({ code: r.error.code, message: r.error.message }));
-      throw new Error(`moderator engagement read failed: ${r.error.message}`);
-    }
+  if (pollsRes.error) {
+    console.error("[engagement] moderator read failed", JSON.stringify({ code: pollsRes.error.code }));
+    throw new TransientDbError("moderator polls", pollsRes.error.code);
   }
-  const questionRows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   const pollRows = (pollsRes.data ?? []) as PollRow[];
   const counts = await pollCounts(pollRows.map((p) => p.id));
 
@@ -563,6 +685,7 @@ export async function getModeratorSessionEngagement(sessionId: string): Promise<
       author: publicAuthorName(q.is_anonymous, q.attendees),
       target: targetName(q),
     })),
+    questionCounts: questionCountsRead ?? countsFromRows(questionRows),
     polls: pollRows.map((p) => toPollView(p, counts.get(p.id))),
   };
 }

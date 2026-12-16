@@ -25,7 +25,9 @@ import {
   validateReportInput,
   type ReportKind,
 } from "@/lib/gallery-core";
-import { getGallerySettings, isUuid, signedUrls, type GallerySettings } from "@/lib/gallery";
+import { DEFAULT_GALLERY_SETTINGS, isUuid, signedUrls, type GallerySettings } from "@/lib/gallery";
+import { isTransientDbError, throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 
 // ── Kontekst i dostęp ──────────────────────────────────────────────────────
 
@@ -35,13 +37,28 @@ export type ParticipantGalleryContext =
   | { state: "not_checked_in" | "coming_soon"; event: Event }
   | { state: "open"; event: Event; attendee: Attendee; settings: GallerySettings };
 
+/**
+ * Ustawienia galerii do decyzji o dostępie. W odróżnieniu od getGallerySettings błąd odczytu
+ * NIE zamienia się w domyślne (wyłączone) ustawienia — rzuca TransientDbError, żeby uczestnik
+ * zobaczył „Spróbuj ponownie”, a nie „galeria niedostępna”.
+ */
+async function readGallerySettingsForAccess(eventId: string): Promise<GallerySettings> {
+  const { data, error } = await createAdminClient()
+    .from("event_gallery_settings")
+    .select("enabled, watermark_enabled, info_text, published_at")
+    .eq("event_id", eventId)
+    .maybeSingle();
+  throwIfDbError("gallery settings", error);
+  return (data as GallerySettings | null) ?? DEFAULT_GALLERY_SETTINGS;
+}
+
 /** Stan galerii dla zalogowanego uczestnika i danego eventu (bez cookie — testowalne). */
 export async function galleryContextFor(
   event: Event,
   attendee: Attendee,
 ): Promise<ParticipantGalleryContext> {
   const [settings, featureOn] = await Promise.all([
-    getGallerySettings(event.id),
+    readGallerySettingsForAccess(event.id),
     hasFeature(event.organization_id, "event_photos"),
   ]);
   const state = participantGalleryState({
@@ -66,10 +83,20 @@ export async function resolveParticipantGallery(slug: string): Promise<Participa
   return galleryContextFor(event, attendee);
 }
 
-/** Czy pokazać pozycję „Zdjęcia” w menu (tylko po check-inie i publikacji). */
+/**
+ * Czy pokazać pozycję „Zdjęcia” w menu (tylko po check-inie i publikacji).
+ * Woła ją layout i strona główna wydarzenia — chwilowy błąd bazy ukrywa tylko kafelek
+ * (false), zamiast wywracać całą stronę. Sama strona /zdjecia rzuca (ekran „Spróbuj ponownie”).
+ */
 export async function canSeeGallery(event: Event | null, attendee: Attendee): Promise<boolean> {
   if (!event || !attendee.checked_in_at) return false;
-  return (await galleryContextFor(event, attendee)).state === "open";
+  try {
+    return (await galleryContextFor(event, attendee)).state === "open";
+  } catch (e) {
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[gallery] ${e.message}`);
+    return false;
+  }
 }
 
 // ── Widoczne zdjęcia ───────────────────────────────────────────────────────
@@ -79,7 +106,8 @@ type VisibleRow = { id: string; thumb_path: string; width: number | null; height
 /** Gotowe, nieukryte, bez otwartego zgłoszenia — od najnowszych. */
 async function visiblePhotoRows(eventId: string): Promise<VisibleRow[]> {
   const admin = createAdminClient();
-  const [{ data: photos }, { data: pending }] = await Promise.all([
+  const [{ data: photos, error: photosError }, pending] = await Promise.all([
+    // Zdjęć jest najwyżej MAX_PHOTOS_PER_EVENT (500) — mieści się w jednym odczycie.
     admin
       .from("event_photos")
       .select("id, thumb_path, width, height, created_at")
@@ -87,9 +115,17 @@ async function visiblePhotoRows(eventId: string): Promise<VisibleRow[]> {
       .eq("status", "ready")
       .eq("hidden", false)
       .order("created_at", { ascending: false }),
-    admin.from("event_photo_reports").select("photo_id").eq("event_id", eventId).eq("status", "pending"),
+    // Otwarte zgłoszenia — komplet stronami po id: obcięta lista (limit 1000 wierszy PostgREST)
+    // odsłoniłaby zgłoszone zdjęcia. Błąd rzuca TransientDbError.
+    selectAllById<{ id: string; photo_id: string | null }>("gallery pending reports", (after, size) => {
+      let q = admin.from("event_photo_reports").select("id, photo_id").eq("event_id", eventId).eq("status", "pending");
+      if (after != null) q = q.gt("id", after);
+      return q.order("id").limit(size);
+    }),
   ]);
-  const blocked = new Set(((pending ?? []) as { photo_id: string | null }[]).map((r) => r.photo_id));
+  // Błąd ≠ „brak zdjęć”; bez listy zgłoszeń pokazalibyśmy też zdjęcia ukryte przez zgłoszenie.
+  throwIfDbError("gallery photos", photosError);
+  const blocked = new Set(pending.map((r) => r.photo_id));
   return ((photos ?? []) as VisibleRow[]).filter((p) => !blocked.has(p.id));
 }
 
@@ -97,7 +133,7 @@ async function visiblePhotoRows(eventId: string): Promise<VisibleRow[]> {
 async function visiblePhoto(eventId: string, photoId: string): Promise<{ id: string; display_path: string } | null> {
   if (!isUuid(photoId)) return null;
   const admin = createAdminClient();
-  const [{ data: photo }, { data: pending }] = await Promise.all([
+  const [{ data: photo, error: photoError }, { data: pending, error: pendingError }] = await Promise.all([
     admin
       .from("event_photos")
       .select("id, display_path, hidden, status")
@@ -106,6 +142,8 @@ async function visiblePhoto(eventId: string, photoId: string): Promise<{ id: str
       .maybeSingle(),
     admin.from("event_photo_reports").select("id").eq("photo_id", photoId).eq("status", "pending"),
   ]);
+  throwIfDbError("gallery photo", photoError);
+  throwIfDbError("gallery photo reports", pendingError);
   const row = photo as { id: string; display_path: string | null; hidden: boolean; status: string } | null;
   if (!row || row.status !== "ready" || row.hidden || !row.display_path) return null;
   if (((pending ?? []) as unknown[]).length > 0) return null;
@@ -137,11 +175,13 @@ export async function listParticipantPhotos(
   opts: { mine?: boolean; cursor?: string | null } = {},
 ): Promise<ParticipantPhotoPage> {
   const admin = createAdminClient();
-  const [rows, { data: tags }, { data: reports }] = await Promise.all([
+  const [rows, { data: tags, error: tagsError }, { data: reports, error: reportsError }] = await Promise.all([
     visiblePhotoRows(eventId),
     admin.from("event_photo_tags").select("photo_id").eq("attendee_id", attendeeId),
     admin.from("event_photo_reports").select("photo_id").eq("event_id", eventId).eq("attendee_id", attendeeId),
   ]);
+  throwIfDbError("gallery tags", tagsError);
+  throwIfDbError("gallery own reports", reportsError);
   const tagged = new Set(((tags ?? []) as { photo_id: string }[]).map((t) => t.photo_id));
   const reported = new Set(((reports ?? []) as { photo_id: string | null }[]).map((r) => r.photo_id));
   const mineRows = rows.filter((r) => tagged.has(r.id));
@@ -226,10 +266,13 @@ export async function reportPhoto(
   if (!isUuid(photoId)) return { ok: false, error: "Zdjęcie nie istnieje." };
 
   const admin = createAdminClient();
-  const [{ data: photo }, { data: existing }] = await Promise.all([
+  const [{ data: photo, error: photoError }, { data: existing, error: existingError }] = await Promise.all([
     admin.from("event_photos").select("id, status, hidden").eq("id", photoId).eq("event_id", eventId).maybeSingle(),
     admin.from("event_photo_reports").select("status").eq("photo_id", photoId).eq("attendee_id", attendeeId),
   ]);
+  // Błąd ≠ „Zdjęcie nie istnieje” — akcja zamienia go w komunikat „spróbuj ponownie”.
+  throwIfDbError("report photo", photoError);
+  throwIfDbError("report existing", existingError);
   const p = photo as { id: string; status: string; hidden: boolean } | null;
   if (!p || p.status !== "ready" || p.hidden) return { ok: false, error: "Zdjęcie nie istnieje." };
 
@@ -279,11 +322,25 @@ const RESOLVED_HISTORY_LIMIT = 30;
 /** Otwarte zgłoszenia (wszystkie) + ostatnie rozpatrzone. Wywołujący autoryzuje organizatora. */
 export async function listPhotoReports(eventId: string): Promise<{ pending: PhotoReport[]; resolved: PhotoReport[] }> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("event_photo_reports")
-    .select("id, photo_id, kind, message, status, created_at, resolved_at, attendees(first_name, last_name)")
-    .eq("event_id", eventId)
-    .order("created_at", { ascending: false });
+  const REPORT_FIELDS = "id, photo_id, kind, message, status, created_at, resolved_at, attendees(first_name, last_name)";
+  // Otwarte — komplet stronami po id (dawniej jedno zapytanie o wszystkie: po 1000 rozpatrzonych
+  // stare otwarte znikały z kolejki, a zdjęcie zostawało zablokowane). Rozpatrzone — tylko ostatnie.
+  const [pendingAll, resolvedRes] = await Promise.all([
+    selectAllById<Row>("photo reports", (after, size) => {
+      let q = admin.from("event_photo_reports").select(REPORT_FIELDS).eq("event_id", eventId).eq("status", "pending");
+      if (after != null) q = q.gt("id", after);
+      return q.order("id").limit(size) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>;
+    }),
+    admin
+      .from("event_photo_reports")
+      .select(REPORT_FIELDS)
+      .eq("event_id", eventId)
+      .neq("status", "pending")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(RESOLVED_HISTORY_LIMIT),
+  ]);
+  throwIfDbError("resolved photo reports", resolvedRes.error);
   type Row = {
     id: string;
     photo_id: string | null;
@@ -294,9 +351,11 @@ export async function listPhotoReports(eventId: string): Promise<{ pending: Phot
     resolved_at: string | null;
     attendees: { first_name: string | null; last_name: string | null } | null;
   };
-  const rows = (data ?? []) as unknown as Row[];
-  const pendingRows = rows.filter((r) => r.status === "pending");
-  const resolvedRows = rows.filter((r) => r.status !== "pending").slice(0, RESOLVED_HISTORY_LIMIT);
+  // Najnowsze pierwsze, jak dawniej.
+  const pendingRows = pendingAll.sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+  const resolvedRows = (resolvedRes.data ?? []) as unknown as Row[];
 
   const photoIds = [...new Set(pendingRows.map((r) => r.photo_id).filter((id): id is string => !!id))];
   const thumbs = new Map<string, string>();

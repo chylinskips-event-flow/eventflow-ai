@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 import type { Attendee } from "@/lib/attendees";
 
 const anthropic = new Anthropic(); // czyta ANTHROPIC_API_KEY ze środowiska
@@ -46,6 +48,10 @@ function goalScore(
   return 0;
 }
 
+/** Pola profilu, z których liczy się dopasowanie (tylko te czytamy dla wszystkich kandydatów). */
+export type MatchProfile = Pick<Attendee, "interests" | "industry" | "goal">;
+const MATCH_PROFILE_FIELDS = "id, interests, industry, goal";
+
 /**
  * Rule-based scoring dopasowania dwóch uczestników. Symetryczne:
  * computeMatchScore(a, b) === computeMatchScore(b, a).
@@ -59,7 +65,7 @@ function goalScore(
  * słownika, synonimy, literówki). Zostaje sygnałem wyłącznie dla LLM w
  * generateMatchReason(), gdzie model potrafi go zinterpretować semantycznie.
  */
-export function computeMatchScore(a: Attendee, b: Attendee): number {
+export function computeMatchScore(a: MatchProfile, b: MatchProfile): number {
   let score = 0;
 
   const interestsB = new Set((b.interests ?? []).map(normalize));
@@ -100,33 +106,62 @@ export async function getTopMatches(
 ): Promise<MatchSuggestion[]> {
   const supabase = createAdminClient();
 
-  const { data: self } = await supabase
+  const { data: self, error: selfError } = await supabase
     .from("attendees")
     .select("*")
     .eq("id", attendeeId)
     .eq("event_id", eventId)
     .maybeSingle<Attendee>();
+  // Błąd bazy to nie „brak dopasowań” — inaczej stare dopasowania zostałyby skasowane i zablokowane na 60 min.
+  throwIfDbError("matchmaking self", selfError);
 
   if (!self) {
     return [];
   }
 
-  const { data: others } = await supabase
+  // Wszyscy kandydaci stronami po id (limit 1000 wierszy PostgREST oceniał dowolny wycinek),
+  // tylko pola potrzebne do computeMatchScore. Błąd rzuca TransientDbError.
+  const candidates = await selectAllById<MatchProfile & { id: string }>("matchmaking candidates", (after, size) => {
+    let q = supabase
+      .from("attendees")
+      .select(MATCH_PROFILE_FIELDS)
+      .eq("event_id", eventId)
+      .eq("status", "approved")
+      .eq("networking_visible", true)
+      .neq("id", attendeeId);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size) as unknown as PromiseLike<{
+      data: (MatchProfile & { id: string })[] | null;
+      error: unknown;
+    }>;
+  });
+
+  // Remis rozstrzyga id — wynik nie zależy od kolejności wierszy z bazy.
+  const top = candidates
+    .map((candidate) => ({ id: candidate.id, score: computeMatchScore(self, candidate) }))
+    .filter((match) => match.score > 0)
+    .sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+    .slice(0, limit);
+  if (top.length === 0) return [];
+
+  // Pełne profile tylko zwycięzców (do uzasadnienia LLM i kart).
+  const { data: profiles, error: profilesError } = await supabase
     .from("attendees")
     .select("*")
+    .in(
+      "id",
+      top.map((m) => m.id),
+    )
     .eq("event_id", eventId)
     .eq("status", "approved")
-    .eq("networking_visible", true)
-    .neq("id", attendeeId);
+    .eq("networking_visible", true);
+  throwIfDbError("matchmaking profiles", profilesError);
+  const byId = new Map(((profiles ?? []) as Attendee[]).map((p) => [p.id, p]));
 
-  return (others ?? [])
-    .map((candidate) => ({
-      attendee: candidate as Attendee,
-      score: computeMatchScore(self, candidate as Attendee),
-    }))
-    .filter((match) => match.score > 0)
-    .sort((x, y) => y.score - x.score)
-    .slice(0, limit);
+  return top.flatMap((m) => {
+    const attendee = byId.get(m.id);
+    return attendee ? [{ attendee, score: m.score }] : [];
+  });
 }
 
 export type CachedMatch = {
@@ -147,7 +182,7 @@ export async function getCachedMatches(
 ): Promise<CachedMatch[]> {
   const supabase = createAdminClient();
 
-  const { data: rows } = await supabase
+  const { data: rows, error: rowsError } = await supabase
     .from("match_suggestions")
     .select("suggested_attendee_id, score, reason, first_question")
     .eq("event_id", eventId)
@@ -155,18 +190,20 @@ export async function getCachedMatches(
     .order("score", { ascending: false })
     .limit(3);
 
+  throwIfDbError("match_suggestions", rowsError);
   if (!rows || rows.length === 0) {
     return [];
   }
 
   const ids = rows.map((row) => row.suggested_attendee_id as string);
-  const { data: profiles } = await supabase
+  const { data: profiles, error: profilesError } = await supabase
     .from("attendees")
     .select("*")
     .in("id", ids)
     .eq("event_id", eventId)
     .eq("status", "approved")
     .eq("networking_visible", true);
+  throwIfDbError("match profiles", profilesError);
 
   return joinCachedMatches(
     rows as CachedMatchRow[],
