@@ -199,8 +199,11 @@ export type QuestionCounts = {
   hidden: number;
 };
 
-/** Dokładne liczniki pytań sesji wg statusu (count head — bez limitu 1000 wierszy). Błąd rzuca. */
-async function readQuestionCounts(sessionId: string): Promise<QuestionCounts> {
+/**
+ * Dokładne liczniki pytań sesji wg statusu (count head — bez limitu 1000 wierszy). Liczniki to tylko
+ * nagłówki paneli odświeżanych co kilka sekund: przy błędzie null, a wywołujący liczy je z wczytanej listy.
+ */
+async function readQuestionCounts(sessionId: string): Promise<QuestionCounts | null> {
   const admin = createAdminClient();
   const statuses = ["pending", "selected", "answered", "hidden"] as const;
   const res = await Promise.all(
@@ -213,14 +216,22 @@ async function readQuestionCounts(sessionId: string): Promise<QuestionCounts> {
     ),
   );
   const counts = { total: 0, pending: 0, selected: 0, answered: 0, hidden: 0 };
-  res.forEach((r, i) => {
+  for (let i = 0; i < res.length; i++) {
+    const r = res[i];
     if (r.error) {
       console.error("[engagement] question counts read failed", JSON.stringify({ code: r.error.code }));
-      throw new TransientDbError("question counts", r.error.code);
+      return null;
     }
     counts[statuses[i]] = r.count ?? 0;
     counts.total += r.count ?? 0;
-  });
+  }
+  return counts;
+}
+
+/** Liczniki z wczytanej listy — gdy dokładne zliczenie się nie udało. */
+function countsFromRows(rows: { status: QuestionStatus }[]): QuestionCounts {
+  const counts: QuestionCounts = { total: rows.length, pending: 0, selected: 0, answered: 0, hidden: 0 };
+  for (const r of rows) counts[r.status] += 1;
   return counts;
 }
 
@@ -450,7 +461,7 @@ function fullName(a: AttendeeName | null) {
 
 export async function getOrganizerEngagement(sessionId: string): Promise<OrganizerEngagement> {
   const admin = createAdminClient();
-  const [questionRows, questionCounts, ratings, pollsRes, feedbackRes] = await Promise.all([
+  const [questionRows, questionCountsRead, ratings, pollsRes, feedbackRes] = await Promise.all([
     readSessionQuestionRows(sessionId, "organizer questions"),
     readQuestionCounts(sessionId),
     readAllRatings(sessionId),
@@ -495,7 +506,7 @@ export async function getOrganizerEngagement(sessionId: string): Promise<Organiz
       author: fullName(q.attendees),
       target: targetName(q),
     })),
-    questionCounts,
+    questionCounts: questionCountsRead ?? countsFromRows(questionRows),
     polls: pollRows.map((p) => toPollView(p, counts.get(p.id))),
     feedback: feedbackRows.map((f) => ({
       rating: f.rating,
@@ -648,7 +659,7 @@ export type ModeratorEngagement = {
 /** Q&A i ankiety sesji dla prowadzącego — po walidacji tokenu i zakresu sali w wywołującym. */
 export async function getModeratorSessionEngagement(sessionId: string): Promise<ModeratorEngagement> {
   const admin = createAdminClient();
-  const [questionRows, questionCounts, pollsRes] = await Promise.all([
+  const [questionRows, questionCountsRead, pollsRes] = await Promise.all([
     readSessionQuestionRows(sessionId, "moderator questions"),
     readQuestionCounts(sessionId),
     admin
@@ -674,7 +685,7 @@ export async function getModeratorSessionEngagement(sessionId: string): Promise<
       author: publicAuthorName(q.is_anonymous, q.attendees),
       target: targetName(q),
     })),
-    questionCounts,
+    questionCounts: questionCountsRead ?? countsFromRows(questionRows),
     polls: pollRows.map((p) => toPollView(p, counts.get(p.id))),
   };
 }

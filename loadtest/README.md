@@ -75,7 +75,7 @@ Skrypt nie wystartuje, jeśli którykolwiek warunek nie jest spełniony:
 - Adresy osób testowych to `delivered+…@resend.dev` (adres testowy Resend: udaje doręczenie).
   Każda rejestracja to jednak wysyłka w Resend: liczy się do limitów konta (opis w `docs/srodowisko-testowe.md`).
 - Nagłówek `X-Forwarded-For` z rejestracji Vercel nadpisuje, więc wszystkie żądania mają jeden adres IP.
-- Rejestracja i kasa biletów mają limit prób na adres IP (domyślnie 120 na wydarzenie i 300 na wszystkie
+- Rejestracja i kasa biletów mają limit prób na adres IP (domyślnie 300 na wydarzenie i 600 na wszystkie
   wydarzenia w 10 minut). Przy jednym IP scenariusz `rejestracja` dostałby resztę odpowiedzi z komunikatem
   „Zbyt wiele prób rejestracji…”. Na czas testu ustaw w zmiennych Vercel **tylko dla gałęzi `staging`**
   (Preview → staging) `REGISTRATION_RATE_LIMIT_IP_PER_EVENT` i `REGISTRATION_RATE_LIMIT_IP_GLOBAL`

@@ -25,7 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
-import { getEventOrderStats } from "@/lib/tickets";
+import { getEventOrderStats, summarizeOrders } from "@/lib/tickets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { computeChecklist } from "@/lib/event-checklist";
@@ -106,7 +106,11 @@ export default async function EventDashboardPage({
     attendeeCount("pending"),
     attendeeCount("checked_in"),
     // Komplet zamówień (keyset, wąskie kolumny) — pojedynczy select ucina się na 1000 wierszach.
-    getEventOrderStats(eventId),
+    // Kafelek przychodu nie może wywrócić całego pulpitu: przy błędzie zera (jak pozostałe kafelki).
+    getEventOrderStats(eventId).catch((e: unknown) => {
+      console.error("[dashboard] order stats read failed", e instanceof Error ? e.message : "unknown");
+      return summarizeOrders([]);
+    }),
     countFor("ticket_types"),
     countFor("sessions"),
     countFor("speakers"),

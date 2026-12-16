@@ -61,8 +61,8 @@ describe("registrationRateLimitRules", () => {
     expect(r).toEqual([
       { name: "email_event", value: "ev1:ania@x.pl", limit: 5 },
       { name: "email_global", value: "ania@x.pl", limit: 20 },
-      { name: "ip_event", value: "ev1:198.51.100.4", limit: 120 },
-      { name: "ip_global", value: "198.51.100.4", limit: 300 },
+      { name: "ip_event", value: "ev1:198.51.100.4", limit: 300 },
+      { name: "ip_global", value: "198.51.100.4", limit: 600 },
     ]);
   });
 
@@ -78,7 +78,7 @@ describe("registrationRateLimitRules", () => {
     for (const bad of ["", "abc", "0", "-5", "1.5", "1e3", "99999999999999999999"]) {
       vi.stubEnv("REGISTRATION_RATE_LIMIT_IP_PER_EVENT", bad);
       vi.stubEnv("REGISTRATION_RATE_LIMIT_IP_GLOBAL", bad);
-      expect(mod.registrationIpLimits()).toEqual({ perEvent: 120, global: 300 });
+      expect(mod.registrationIpLimits()).toEqual({ perEvent: 300, global: 600 });
     }
   });
 });
@@ -97,7 +97,7 @@ describe("checkRegistrationRateLimit", () => {
         rateLimitKey("registration", "ip_event", "ev1:198.51.100.4"),
         rateLimitKey("registration", "ip_global", "198.51.100.4"),
       ],
-      p_limits: [5, 20, 700, 300],
+      p_limits: [5, 20, 700, 600],
       p_window_seconds: 600,
     });
     expect(JSON.stringify(rpcCalls)).not.toContain("ania@x.pl");

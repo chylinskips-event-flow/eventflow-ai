@@ -10,9 +10,13 @@ export const REGISTRATION_WINDOW_MINUTES = 10;
 export const REGISTRATION_MAX_PER_EMAIL_PER_EVENT = 5;
 /** Ochrona cudzej skrzynki: zapisywanie ofiary na wiele wydarzeń (każdy zapis = mail z QR). */
 export const REGISTRATION_MAX_PER_EMAIL_GLOBAL = 20;
-/** Sala na kilkaset osób za jednym NAT-em: ~720 zapisów na godzinę z jednego IP na wydarzenie. */
-export const REGISTRATION_DEFAULT_MAX_PER_IP_PER_EVENT = 120;
-export const REGISTRATION_DEFAULT_MAX_PER_IP_GLOBAL = 300;
+/**
+ * Sala na kilkaset osób za jednym NAT-em (Wi-Fi obiektu) i QR na ekranie: 300 prób w 10 min z jednego IP
+ * na wydarzenie (~30 na minutę). Bota z jednego adresu i tak zatrzymuje to wcześnie, a limit na e-mail
+ * chroni każdy adres. Większe wydarzenia: zmienne env (bez migracji).
+ */
+export const REGISTRATION_DEFAULT_MAX_PER_IP_PER_EVENT = 300;
+export const REGISTRATION_DEFAULT_MAX_PER_IP_GLOBAL = 600;
 
 export const REGISTRATION_RATE_LIMITED_MESSAGE =
   "Zbyt wiele prób rejestracji w krótkim czasie. Odczekaj kilka minut i spróbuj ponownie.";

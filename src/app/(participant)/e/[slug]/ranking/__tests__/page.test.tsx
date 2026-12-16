@@ -82,9 +82,9 @@ describe("ranking", () => {
     // Top 10 widocznych: miejsca 1,2,4,5,7..12 (3 i 6 zajmują ukryci), potem moje miejsce.
     expect(all.slice(0, 10)).toEqual([1, 2, 4, 5, 7, 8, 9, 10, 11, 12]);
     expect(all[10]).toBe(2502);
-    // Bez czytania całej listy: tylko Top 10 i zliczenia.
+    // Bez czytania całej listy: Top 10, ukryci przed dziesiątym (ograniczony odczyt) i zliczenia.
     const reads = db.calls.filter((c) => c.table === "attendees" && !c.head);
-    expect(reads.map((c) => c.limit)).toEqual([10]);
+    expect(reads.map((c) => c.limit)).toEqual([10, 500]);
   });
 
   it("bez ukrytych przed dziesiątym: miejsca 1..10 jednym sprawdzeniem", async () => {
@@ -92,7 +92,19 @@ describe("ranking", () => {
     me.current = db.tables.attendees[1400];
     const page = await RankingPage({ params: Promise.resolve({ slug: "ev" }) });
     expect(ranks(page)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1401]);
-    // 2 zliczenia na moje miejsce + 2 na ukrytych przed dziesiątym.
-    expect(db.calls.filter((c) => c.head)).toHaveLength(4);
+    // 3 zliczenia na moje miejsce; ukrytych sprawdza jeden odczyt wierszy.
+    expect(db.calls.filter((c) => c.head)).toHaveLength(3);
+  });
+
+  it("remis punktów i chwili rejestracji (import gości): Top 10 i moje miejsce spójne", async () => {
+    const same = new Date(t0).toISOString();
+    db.tables.attendees = Array.from({ length: 12 }, (_, n) => person(n, 100, { created_at: same }));
+    me.current = db.tables.attendees[1];
+    const page = await RankingPage({ params: Promise.resolve({ slug: "ev" }) });
+    const all = ranks(page);
+    expect(all.slice(0, 10)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    // Moje miejsce = miejsce mojego wiersza w Top 10 (ten sam porządek: punkty, rejestracja, id).
+    const myIndex = db.tables.attendees.map((a) => a.id).sort().indexOf(me.current!.id as string);
+    expect(all[10] ?? myIndex + 1).toBe(myIndex + 1);
   });
 });

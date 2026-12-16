@@ -124,7 +124,11 @@ export default async function AttendeesPage({
 
   // Stan przycisku kontaktu dla całej siatki — JEDNO zapytanie zwracające mapę
   // otherId → stan, zamiast odpytywania per karta (N+1).
-  const contactStates = await getContactStatesForEvent(event.id, attendee.id);
+  // Stany przycisków kontaktu to dodatek: chwilowy błąd nie może zabrać całego katalogu.
+  const contactStates = await getContactStatesForEvent(event.id, attendee.id).catch((e: unknown) => {
+    console.error("[attendees] contact states read failed", e instanceof Error ? e.message : "unknown");
+    return {} as Awaited<ReturnType<typeof getContactStatesForEvent>>;
+  });
 
   let minutesUntilRefresh = 0;
   if (attendee.matches_generated_at) {
