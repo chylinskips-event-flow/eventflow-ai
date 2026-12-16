@@ -15,7 +15,6 @@ import {
   ExternalLink,
 } from "lucide-react";
 import {
-  getEventBySlugForRegistration,
   getRegistrationUnavailableReason,
   isCurrentUserEventOwner,
   DEFAULT_INTEREST_OPTIONS,
@@ -28,14 +27,18 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
-import { getEventSessionsForParticipant } from "@/lib/sessions";
-import { getEventSpeakersForParticipant } from "@/lib/speakers";
-import { getEventPartnersForParticipant } from "@/lib/partners";
-import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
 import {
-  getEventContentSectionsForPreview,
-} from "@/lib/event-content";
-import { getEventSections } from "@/lib/event-sections";
+  getPublicActiveCustomDomain,
+  getPublicContentSections,
+  getPublicEventBySlug,
+  getPublicEventSections,
+  getPublicOrgFlags,
+  getPublicPartners,
+  getPublicSessions,
+  getPublicSpeakers,
+  getPublicUsesTickets,
+} from "@/lib/public-event-cache";
+import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
 import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
 import { EventSectionBlock } from "@/components/event-sections";
@@ -49,14 +52,12 @@ import { isDefaultSectionStyle, parseSectionStyle, sectionAnchor } from "@/lib/e
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
-  eventUsesTickets,
   getPublicTicketTypes,
   formatPrice,
   isTicketTypeSoldOut,
   isTicketTypeSellable,
   availableQuantity,
 } from "@/lib/tickets";
-import { hasFeature } from "@/lib/entitlements";
 import { computeLevel, computeNextLevelThreshold, LEVEL_LABELS } from "@/lib/gamification";
 import { formatDate, formatDateTimeRange, formatLastSeats, pluralizePl } from "@/lib/format";
 import { countContactsToFollowUp } from "@/lib/contact-requests";
@@ -73,14 +74,13 @@ import { ContactQr } from "./contact-qr";
 import { CheckinQr } from "@/components/checkin-qr";
 import { ReturnAccessLink } from "./return-access-link";
 import { isDraftEvent, NEUTRAL_EVENT_METADATA, NEUTRAL_EVENT_TITLE } from "@/lib/event-metadata";
-import { getActiveCustomDomain } from "@/lib/custom-domain";
 import { isPartnersVisible, isProgramVisible } from "@/lib/event-stages";
 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
 
   if (!event) return {};
   // Szkic: bez nazwy, opisu i obrazka wydarzenia, z noindex.
@@ -88,20 +88,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Przekierowanie na stronę organizatora: goście trafiają tam, a tej strony wyszukiwarki nie indeksują.
   if (shouldSendToExternalSite(event)) return { title: event.name, robots: { index: false, follow: false } };
 
-  // event_content_sections has no RLS policy yet (blocked for anon) — use admin client.
-  // Opis i własna domena równolegle (wcześniej jedno po drugim).
-  const supabase = createAdminClient();
-  const [{ data: sections }, customDomain, requestHeaders] = await Promise.all([
-    supabase
-      .from("event_content_sections")
-      .select("body")
-      .eq("event_id", event.id)
-      .order("position", { ascending: true })
-      .limit(1)
-      .maybeSingle(),
-    getActiveCustomDomain(event.id),
+  // Opis (pierwsza sekcja treści) i własna domena z cache publicznych danych wydarzenia.
+  const [contentSections, customDomain, requestHeaders] = await Promise.all([
+    getPublicContentSections(event.id),
+    getPublicActiveCustomDomain(event.id),
     headers(),
   ]);
+  const sections = contentSections[0] ?? null;
 
   let description: string;
   if (sections?.body) {
@@ -150,9 +143,10 @@ export default async function ParticipantEventPage({
         Twoje dane zostały usunięte.
       </div>
     ) : null;
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
 
   // Nieistniejący slug → HTTP 404 (komunikat w not-found.tsx tego segmentu).
+  // Brak wydarzenia: layout najpierw sprawdza, czy adres nie został właśnie zmieniony (redirectIfEventRenamed).
   if (!event) notFound();
 
   // Tryb podglądu: tylko właściciel eventu i tylko z jawnym ?preview=1. Param
@@ -462,7 +456,7 @@ export default async function ParticipantEventPage({
       // Prelegenci przychodzą razem z sesjami (nested select).
       const [sessions, agendaSessionIds] = await Promise.all([
         // Program ukryty do premiery etapu — „Teraz trwa” bez sesji.
-        isProgramVisible(event) ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
+        isProgramVisible(event) ? getPublicSessions(event.id) : Promise.resolve([]),
         getAttendeeAgendaSessionIds(attendee.id),
       ]);
 
@@ -522,7 +516,7 @@ export default async function ParticipantEventPage({
     !(await isCustomDomainTarget(externalUrl))
   ) {
     if (await isOrganizationRedirectTrusted(event.organization_id)) redirect(externalUrl);
-    const freeRegistration = event.registration_open && !(await eventUsesTickets(event.id));
+    const freeRegistration = event.registration_open && !(await getPublicUsesTickets(event.id));
     return (
       <ExternalSiteInterstitial
         event={event}
@@ -565,15 +559,15 @@ export default async function ParticipantEventPage({
   // Publicznych polityk RLS na tych tabelach nie ma — wystawiały kolumny z tokenami.
   const [sections, sessions, speakers, eventSections, publicTicketTypes, partners, usesTickets, paidTicketsAllowed] =
     await Promise.all([
-      getEventContentSectionsForPreview(event.id),
+      getPublicContentSections(event.id),
       // Program i partnerzy ukryci do premiery etapu (event-stages.ts) — bez bloków i liczników.
-      programVisible ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
-      programVisible ? getEventSpeakersForParticipant(event.id) : Promise.resolve([]),
-      getEventSections(event.id),
+      programVisible ? getPublicSessions(event.id) : Promise.resolve([]),
+      programVisible ? getPublicSpeakers(event.id) : Promise.resolve([]),
+      getPublicEventSections(event.id),
       getPublicTicketTypes(event.id),
-      isPartnersVisible(event) ? getEventPartnersForParticipant(event.id) : Promise.resolve([]),
-      eventUsesTickets(event.id),
-      hasFeature(event.organization_id, "tickets_paid"),
+      isPartnersVisible(event) ? getPublicPartners(event.id) : Promise.resolve([]),
+      getPublicUsesTickets(event.id),
+      getPublicOrgFlags(event.organization_id).then((f) => f.ticketsPaid),
     ]);
 
   const hasTickets = publicTicketTypes.length > 0;

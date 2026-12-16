@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCustomDomainRoute, getEventRouteStatus, updateSession } from "@/lib/supabase/middleware";
+import { EVENT_PATH_HEADER } from "@/lib/event-path-header";
 import { isCustomEventHost } from "@/lib/custom-domain-core";
 import { eventPublicPath, isShortEventSlug } from "@/lib/slug";
 
@@ -19,6 +20,8 @@ const RESERVED = new Set([
 export async function middleware(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0];
   const { pathname } = request.nextUrl;
+  // Ścieżkę strony wydarzenia ustawia tylko middleware (poniżej) — nigdy nie bierzemy jej od klienta.
+  setRequestHeader(request, EVENT_PATH_HEADER, null);
 
   // Guard: jeśli żądanie już zostało przepisane, nie rób tego ponownie.
   // /robots.txt nie jest przepisywany — subdomena wydarzenia dostaje te same reguły co apex
@@ -89,10 +92,22 @@ export async function middleware(request: NextRequest) {
       target.pathname = `/e/${status.slug}${eventMatch[2] ?? ""}`;
       return NextResponse.redirect(target, 307);
     }
+    // Stan „ok” bywa zapamiętany (do 30 s): gdy wydarzenie właśnie zmieniło adres, layout przekierowuje
+    // sam (redirectIfEventRenamed) i do tego potrzebuje pełnej ścieżki z parametrami.
+    setRequestHeader(request, EVENT_PATH_HEADER, `${pathname}${request.nextUrl.search}`);
   }
 
   // Domyślne: odświeżenie sesji Supabase + redirect /admin dla niezalogowanych.
   return await updateSession(request);
+}
+
+function setRequestHeader(request: NextRequest, name: string, value: string | null) {
+  try {
+    if (value === null) request.headers.delete(name);
+    else request.headers.set(name, value);
+  } catch {
+    // nagłówki tylko do odczytu — bez ścieżki layout przekieruje na stronę główną wydarzenia
+  }
 }
 
 /** Adres wydarzenia bez /e/{slug} (subdomena, własna domena) → wewnętrzna ścieżka /e/{slug}/…. */

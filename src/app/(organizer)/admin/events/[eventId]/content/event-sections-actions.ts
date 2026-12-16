@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnEvent } from "@/lib/events";
 import {
@@ -81,6 +82,7 @@ export async function createEventSection(
     await materializeLayout(eventId, keys);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -154,6 +156,7 @@ export async function updateEventSectionContent(
   const ownFiles = dropped.filter((p) => p.startsWith(`${eventId}/${sectionId}/`));
   if (ownFiles.length) await supabase.storage.from(STORAGE_BUCKET).remove(ownFiles).catch(() => {});
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -249,6 +252,7 @@ export async function toggleEventSection(
     .eq("event_id", eventId)
     .select("id");
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   if (error || !data?.length) return { ok: false, error: "Nie udało się zmienić widoczności sekcji." };
   return { ok: true };
@@ -270,6 +274,7 @@ export async function deleteEventSection(
     .not("type", "in", `(${BUILTIN_BLOCKS.join(",")})`)
     .select("id, type");
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   if (error || !data?.length) return { ok: false, error: "Nie udało się usunąć sekcji." };
 
@@ -301,6 +306,7 @@ export async function reorderEventSections(
   }
 
   const ids = await materializeLayout(eventId, orderedKeys);
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   if (!ids) return { ok: false, error: "Nie udało się zapisać kolejności sekcji." };
   return { ok: true };
@@ -387,6 +393,7 @@ export async function uploadGaleriaImage(
   const oldPaths = replaced.map((i) => i.storage_path).filter((p) => p.startsWith(`${eventId}/${sectionId}/`));
   if (oldPaths.length) await supabase.storage.from(STORAGE_BUCKET).remove(oldPaths).catch(() => {});
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true, storage_path: path, public_url: publicUrl };
 }
@@ -432,6 +439,7 @@ export async function removeGaleriaImage(
   // Plik usuwamy po zapisie sekcji (best-effort), żeby strona nie wskazywała brakującego pliku.
   await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]).catch(() => {});
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -489,6 +497,7 @@ export async function updateEventSectionStyle(
     .eq("id", sectionId)
     .eq("event_id", eventId);
   if (error) return { ok: false, error: "Nie udało się zapisać wyglądu sekcji." };
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -536,6 +545,7 @@ export async function uploadSectionBackground(
   if (previous.background_image?.startsWith(`${eventId}/${sectionId}/`)) {
     await bucket.remove([previous.background_image]).catch(() => {});
   }
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true, storage_path: path, public_url: bucket.getPublicUrl(path).data.publicUrl };
 }
@@ -559,6 +569,7 @@ export async function removeSectionBackground(
   if (background_image?.startsWith(`${eventId}/${sectionId}/`)) {
     await loaded.supabase.storage.from(STORAGE_BUCKET).remove([background_image]).catch(() => {});
   }
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -585,6 +596,7 @@ export async function updateRegisterIntro(
     .eq("id", loaded.id)
     .eq("event_id", eventId);
   if (error) return { ok: false, error: "Nie udało się zapisać tekstu." };
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { ok: true };
 }
@@ -707,6 +719,7 @@ export async function applyPageTemplate(
   });
   await supabase.from("events").update({ page_style: pageStyle, updated_at: new Date().toISOString() }).eq("id", eventId);
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   revalidatePath(`/e/${event.slug}`, "layout");
   return { ok: true, added: sections.length, hidden: sections.filter((s) => !s.enabled).length };

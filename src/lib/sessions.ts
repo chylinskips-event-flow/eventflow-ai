@@ -36,7 +36,7 @@ export type Session = {
 // a tabela ma kolumny-sekrety (qa_present_token — dostęp do rzutnika Q&A), które nie mogą
 // znaleźć się w danych strony uczestnika ani panelu moderatora.
 export const SESSION_COLUMNS = "id, event_id, title, description, track, room, starts_at, ends_at, questions_enabled, created_at, updated_at";
-const SESSION_SELECT = `${SESSION_COLUMNS}, session_speakers(role, position, speakers(*))`;
+export const SESSION_SELECT = `${SESSION_COLUMNS}, session_speakers(role, position, speakers(*))`;
 
 type SessionRow = Omit<Session, "speakers"> & {
   session_speakers: {
@@ -45,6 +45,11 @@ type SessionRow = Omit<Session, "speakers"> & {
     speakers: Speaker | null;
   }[] | null;
 };
+
+/** Wiersze z SESSION_SELECT → sesje z prelegentami w kolejności. */
+export function mapSessionRows(data: unknown): Session[] {
+  return ((data ?? []) as unknown as SessionRow[]).map(mapSession);
+}
 
 function mapSession(row: SessionRow): Session {
   const { session_speakers, ...rest } = row;

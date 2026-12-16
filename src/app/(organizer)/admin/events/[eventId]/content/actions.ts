@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
@@ -105,6 +106,7 @@ export async function uploadEventBanner(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Baner zapisany." };
 }
@@ -175,6 +177,7 @@ export async function createSection(
     );
 
     if (result !== "ok" || !publicUrl) {
+      invalidatePublicEvent(eventId);
       revalidatePath(`/admin/events/${eventId}/content`);
       const message =
         result === "invalid_type"
@@ -191,6 +194,7 @@ export async function createSection(
       .eq("id", section.id);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Sekcja dodana." };
 }
@@ -220,6 +224,7 @@ export async function updateSection(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Zapisano zmiany." };
 }
@@ -275,6 +280,7 @@ export async function uploadSectionImage(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Zdjęcie zapisane." };
 }
@@ -297,6 +303,7 @@ export async function removeSectionImage(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Zdjęcie usunięte." };
 }
@@ -319,6 +326,7 @@ export async function deleteSection(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success", message: "Sekcja usunięta." };
 }
@@ -368,6 +376,7 @@ export async function moveSection(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/content`);
   return { status: "success" };
 }

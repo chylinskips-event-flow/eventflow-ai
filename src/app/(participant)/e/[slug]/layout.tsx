@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { fraunces } from "@/lib/event-fonts";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { headers } from "next/headers";
-import { hidesPlatformBranding } from "@/lib/platform-branding";
 import { getCurrentAttendee } from "@/lib/attendee-session";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug, getPublicOrgFlags } from "@/lib/public-event-cache";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { shouldSendToExternalSite } from "@/lib/external-site";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getOrigin } from "@/lib/request-origin";
+import { redirectIfEventRenamed } from "@/lib/event-renamed";
 import { buildEventBasePath } from "@/lib/event-url";
 import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
@@ -22,10 +22,10 @@ import { ParticipantPageSkeleton } from "@/components/page-skeletons";
 // Przekierowanie na stronę organizatora: podstrony w Eventro (rejestracja, kasa…) bez indeksowania.
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   if (!event) return {};
   const metadata: Metadata = shouldSendToExternalSite(event) ? { robots: { index: false, follow: false } } : {};
-  if (await hidesPlatformBranding(event.organization_id)) {
+  if ((await getPublicOrgFlags(event.organization_id)).hidePlatformBranding) {
     metadata.title = { template: "%s", default: event.name };
   }
   return metadata;
@@ -41,11 +41,12 @@ export default async function ParticipantEventLayout({
   const { slug } = await params;
   const [attendee, event, requestHeaders] = await Promise.all([
     getCurrentAttendee(slug),
-    getEventBySlugForRegistration(slug),
+    getPublicEventBySlug(slug),
     headers(),
   ]);
 
   const origin = getOrigin(requestHeaders);
+  if (!event) await redirectIfEventRenamed(slug, requestHeaders, origin);
   const basePath = buildEventBasePath(slug, origin);
   // Na subdomenie wydarzenia ścieżki względne trafiają do /e/{slug}/…, więc linki prawne
   // prowadzą na adres główny.

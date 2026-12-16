@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseExternalSiteUrl } from "@/lib/external-site";
@@ -41,6 +42,7 @@ export async function saveExternalSite(eventId: string, _prev: SiteFormState, fo
     console.error("[site] save failed", JSON.stringify({ code: error.code }));
     return { status: "error", message: "Nie udało się zapisać. Spróbuj ponownie." };
   }
+  invalidatePublicEvent(event.id);
   revalidatePath(`/admin/events/${event.id}`, "layout");
   revalidatePath(`/e/${event.slug}`, "layout");
   return {

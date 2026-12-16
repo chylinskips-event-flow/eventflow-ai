@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnEvent } from "@/lib/events";
 import { getTicketTypes } from "@/lib/tickets";
@@ -84,6 +85,7 @@ export async function createTicketType(
 
   if (error) return { status: "error", message: "Nie udało się dodać. Spróbuj ponownie." };
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
   return { status: "success", message: "Typ biletu dodany." };
 }
@@ -154,6 +156,7 @@ export async function updateTicketType(
 
   if (error) return { status: "error", message: "Nie udało się zapisać. Spróbuj ponownie." };
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
   return { status: "success", message: "Zapisano." };
 }
@@ -197,6 +200,7 @@ export async function deleteTicketType(
     return { ok: false, message: "Nie udało się usunąć. Spróbuj ponownie." };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
   return { ok: true };
 }
@@ -216,6 +220,7 @@ export async function toggleTicketType(
     .eq("id", ticketTypeId)
     .eq("event_id", eventId);
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
 }
 
@@ -277,6 +282,7 @@ export async function createDiscountCode(
     return { status: "error", message: "Nie udalo sie dodac kodu." };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
   return { status: "success", message: "Kod rabatowy dodany." };
 }
@@ -295,5 +301,6 @@ export async function deleteDiscountCode(
     .eq("id", codeId)
     .eq("event_id", eventId);
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/tickets`);
 }

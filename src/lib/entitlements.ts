@@ -71,6 +71,52 @@ export const getPlanSelection = cache(async (organizationId: string): Promise<st
 });
 
 /**
+ * Te same uprawnienia, ale błąd odczytu RZUCA zamiast dawać pełny dostęp. Dla wspólnego cache
+ * (public-event-cache.ts): wynik awaryjny nie może zostać zapamiętany dla wszystkich gości.
+ */
+export async function readEntitlementsStrict(organizationId: string): Promise<Entitlements> {
+  const admin = createAdminClient();
+  const readPlans = async (): Promise<PlanRow[]> => {
+    const { data, error } = await admin
+      .from("plans")
+      .select("key, name, sort_order, is_active, features, limits")
+      .order("sort_order", { ascending: true });
+    if (error) throw new Error(`[entitlements] plans read failed: ${error.code ?? ""}`);
+    return (data ?? []) as PlanRow[];
+  };
+  if (!isBillingEnabled()) {
+    const { data, error } = await admin
+      .from("plan_selections")
+      .select("plan_key")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (error) throw new Error(`[entitlements] plan_selections read failed: ${error.code ?? ""}`);
+    const selected = (data?.plan_key as string | undefined) ?? null;
+    if (!selected) return computeEntitlements({ billingEnabled: false });
+    return computeSelectionEntitlements(await readPlans(), selected);
+  }
+  const [plans, subscriptionRes, overrideRes] = await Promise.all([
+    readPlans(),
+    admin.from("subscriptions").select("plan_key, status").eq("organization_id", organizationId).maybeSingle(),
+    admin
+      .from("entitlement_overrides")
+      .select("plan_key, features, limits, expires_at")
+      .eq("organization_id", organizationId)
+      .maybeSingle(),
+  ]);
+  if (subscriptionRes.error || overrideRes.error) {
+    throw new Error(`[entitlements] read failed: ${(subscriptionRes.error ?? overrideRes.error)?.code ?? ""}`);
+  }
+  return computeEntitlements({
+    billingEnabled: true,
+    plans,
+    subscription: subscriptionRes.data as SubscriptionRow | null,
+    override: overrideRes.data as OverrideRow | null,
+    now: new Date(),
+  });
+}
+
+/**
  * Uprawnienia organizacji — jedno źródło prawdy, liczone wyłącznie serwerowo.
  * Cache'owane na czas jednego requestu.
  */

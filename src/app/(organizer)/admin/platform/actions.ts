@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicOrg } from "@/lib/public-event-tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AuditLogError, auditLog, requireSuperAdmin } from "@/lib/platform-admin";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -41,6 +42,8 @@ async function withAudit(
 }
 
 function revalidateOrg(organizationId: string) {
+  // Plan i uprawnienia (np. płatne bilety, white label) widać też na publicznych stronach wydarzeń.
+  invalidatePublicOrg(organizationId);
   revalidatePath("/admin/platform");
   revalidatePath(`/admin/platform/organizations/${organizationId}`);
 }
@@ -116,6 +119,7 @@ export async function setPlanOverride(
     );
     if (error) throw new Error(error.message);
 
+    invalidatePublicOrg(organizationId); // przed dziennikiem: zmiana już zapisana
     await auditLog(actor, "set_plan_override", { type: "organization", id: organizationId }, {
       before: existing ?? null,
       after: { plan_key: planKey, limits, reason, expires_at: expiresAt },
@@ -144,6 +148,7 @@ export async function removePlanOverride(organizationId: string): Promise<Platfo
       .eq("organization_id", organizationId);
     if (error) throw new Error(error.message);
 
+    invalidatePublicOrg(organizationId); // przed dziennikiem: zmiana już zapisana
     await auditLog(actor, "remove_plan_override", { type: "organization", id: organizationId }, {
       before: existing,
     });
@@ -201,6 +206,7 @@ export async function setPlanSelection(
     );
     if (error) throw new Error(error.message);
 
+    invalidatePublicOrg(organizationId); // przed dziennikiem: zmiana już zapisana
     await auditLog(actor, "set_plan_selection", { type: "organization", id: organizationId }, {
       before: existing ?? null,
       after: { plan_key: planKey },
@@ -229,6 +235,7 @@ export async function clearPlanSelection(organizationId: string): Promise<Platfo
     const { error } = await admin.from("plan_selections").delete().eq("organization_id", organizationId);
     if (error) throw new Error(error.message);
 
+    invalidatePublicOrg(organizationId); // przed dziennikiem: zmiana już zapisana
     await auditLog(actor, "clear_plan_selection", { type: "organization", id: organizationId }, {
       before: existing,
     });
