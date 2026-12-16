@@ -109,3 +109,110 @@ export function nextRefreshDelay(failures: number, random: number, base = LIVE_R
   const backoff = Math.min(base * 2 ** Math.max(0, failures), MAX_BACKOFF_MS);
   return Math.round(backoff * (0.7 + 0.6 * random));
 }
+
+/**
+ * Ponawianie odpowiedzi w ankiecie. Gdy cała sala odpowiada naraz, część zapisów kończy się chwilowym
+ * błędem (504, zerwane połączenie). Telefon ponawia sam, z rosnącym i losowym odstępem, żeby kolejne
+ * próby sali nie trafiły znowu w tę samą sekundę. Po tym czasie od pierwszej próby — komunikat o błędzie.
+ */
+export const POLL_RETRY_BUDGET_MS = 60_000;
+const POLL_RETRY_BASE_MS = 1_000;
+const POLL_RETRY_MAX_MS = 8_000;
+
+/**
+ * Odstęp przed próbą nr `attempt` (1 = pierwsze ponowienie): 1 s, 2 s, 4 s, potem 8 s, każdy
+ * losowo od połowy do półtora raza. `random` w [0, 1) — wstrzykiwane w testach.
+ */
+export function pollRetryDelay(attempt: number, random: number): number {
+  const base = Math.min(POLL_RETRY_BASE_MS * 2 ** Math.max(0, attempt - 1), POLL_RETRY_MAX_MS);
+  return Math.round(base * (0.5 + random));
+}
+
+export type PollSaveResult = { status: "success"; at: string } | { status: "error"; message: string; retryable?: boolean };
+
+export type PollSaverDeps = {
+  /** Zapis odpowiedzi na serwerze (akcja answerPoll). Wyjątek = chwilowy błąd sieci. */
+  save: (optionId: string) => Promise<PollSaveResult>;
+  /** Serwer potwierdził ostatni wybór; `at` = chwila zapisu. */
+  onConfirmed: (optionId: string, at: string) => void;
+  /** Błąd ostateczny albo koniec czasu na ponowienia — wybór nie został zapisany. */
+  onFailed: (message: string) => void;
+  /** Czeka na ponowienie (true) / skończyło (false). */
+  onRetrying: (retrying: boolean) => void;
+  now?: () => number;
+  random?: () => number;
+  schedule?: (fn: () => void, ms: number) => unknown;
+  cancel?: (handle: unknown) => void;
+};
+
+/**
+ * Zapis odpowiedzi w ankiecie z telefonu: najwyżej jedna próba naraz i zawsze ostatni wybór
+ * (szybkie przeklikanie opcji wysyła tylko ostatnią), chwilowe błędy ponawiane z losowym odstępem
+ * (pollRetryDelay) do POLL_RETRY_BUDGET_MS od pierwszego niepotwierdzonego wyboru.
+ * Próby lecą po kolei, więc starsza odpowiedź nigdy nie nadpisze nowszej.
+ */
+export function createPollSaver(deps: PollSaverDeps) {
+  const now = deps.now ?? Date.now;
+  const random = deps.random ?? Math.random;
+  const schedule = deps.schedule ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const cancel = deps.cancel ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  let desired: string | null = null;
+  let inFlight = false;
+  let timer: unknown = null;
+  let attempt = 0;
+  let startedAt = 0;
+  let stopped = false;
+
+  async function send(): Promise<void> {
+    timer = null;
+    if (stopped || inFlight || desired === null) return;
+    const optionId = desired;
+    inFlight = true;
+    let res: PollSaveResult;
+    try {
+      res = await deps.save(optionId);
+    } catch {
+      res = { status: "error", message: "Brak połączenia. Spróbuj ponownie.", retryable: true };
+    }
+    inFlight = false;
+    if (stopped) return;
+
+    if (res.status === "success") {
+      if (desired !== optionId) return send(); // w trakcie zapisu wybrano inną opcję — od razu
+      desired = null;
+      deps.onRetrying(false);
+      deps.onConfirmed(optionId, res.at);
+      return;
+    }
+    if (res.retryable && now() - startedAt < POLL_RETRY_BUDGET_MS) {
+      attempt += 1;
+      deps.onRetrying(true);
+      timer = schedule(() => void send(), pollRetryDelay(attempt, random()));
+      return;
+    }
+    desired = null;
+    deps.onRetrying(false);
+    deps.onFailed(res.message);
+  }
+
+  return {
+    /** Nowy wybór. `first` = pierwszy niepotwierdzony (zapamiętaj stan do cofnięcia przy błędzie). */
+    choose(optionId: string): { first: boolean } {
+      const first = desired === null;
+      if (first) {
+        startedAt = now();
+        attempt = 0;
+      }
+      desired = optionId;
+      // Zapis w toku albo czeka na ponowienie — wyśle wtedy ten (ostatni) wybór.
+      if (!inFlight && timer === null) void send();
+      return { first };
+    },
+    /** Koniec (karta zniknęła): bez dalszych prób i bez wywołań zwrotnych. */
+    stop() {
+      stopped = true;
+      if (timer !== null) cancel(timer);
+      timer = null;
+    },
+  };
+}

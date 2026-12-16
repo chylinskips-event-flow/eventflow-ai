@@ -15,6 +15,7 @@ import {
   NO_LOCAL_CHANGES,
   PENDING_AT,
   applyLocalChanges,
+  createPollSaver,
   isNewerSnapshot,
   nextRefreshDelay,
   optimisticPollResults,
@@ -168,7 +169,7 @@ export function SessionEngagement({
 
   return (
     <div className="flex flex-col gap-5">
-      {view.poll && <PollCard slug={slug} sessionId={sessionId} poll={view.poll} setLocal={setLocal} />}
+      {view.poll && <PollCard key={view.poll.id} slug={slug} sessionId={sessionId} poll={view.poll} setLocal={setLocal} />}
       {questionsOn && (
       <QuestionsCard
         slug={slug}
@@ -206,35 +207,60 @@ function PollCard({
   poll: Poll;
   setLocal: SetLocal;
 }) {
-  const [isPending, startTransition] = useTransition();
+  const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answered = poll.myOptionId !== null;
+  /** Stan sprzed pierwszego niepotwierdzonego wyboru — do cofnięcia przy błędzie ostatecznym. */
+  const baseline = useRef<LocalChanges["poll"]>(null);
+  const saverRef = useRef<ReturnType<typeof createPollSaver> | null>(null);
+  useEffect(() => {
+    const ref = saverRef;
+    return () => ref.current?.stop();
+  }, []);
+
+  // Zapis odpowiedzi (createPollSaver): jedna próba naraz, ostatni wybór, chwilowe błędy (cała sala
+  // odpowiada naraz) ponawiane z losowym odstępem. Uczestnik widzi swój wybór od razu i może go
+  // zmieniać także w trakcie zapisu. Karta ma key = id ankiety, więc nowa ankieta = nowy zapis.
+  // Wywołania zwrotne zmieniają stan przez kolejkę setLocal, więc zawsze po optymistycznym wyborze.
+  function saver() {
+    saverRef.current ??= createPollSaver({
+      save: (optionId) => answerPoll(slug, sessionId, poll.id, optionId),
+      onConfirmed: (optionId, at) =>
+        setLocal((l) => {
+          baseline.current = null;
+          return l.poll && l.poll.pollId === poll.id && l.poll.myOptionId === optionId && l.poll.at === PENDING_AT
+            ? { ...l, poll: { ...l.poll, at } }
+            : l;
+        }),
+      onFailed: (message) => {
+        // Wracamy do stanu sprzed wyboru; najbliższe odświeżenie i tak pokaże, co jest zapisane.
+        let before: LocalChanges["poll"] | undefined;
+        setLocal((l) => {
+          // updater bywa wołany dwukrotnie (StrictMode) — stan do cofnięcia bierzemy raz
+          if (before === undefined) {
+            before = baseline.current;
+            baseline.current = null;
+          }
+          return l.poll && l.poll.pollId === poll.id && l.poll.at === PENDING_AT ? { ...l, poll: before } : l;
+        });
+        setError(message);
+      },
+      onRetrying: setRetrying,
+    });
+    return saverRef.current;
+  }
 
   function vote(optionId: string) {
     if (optionId === poll.myOptionId) return;
     setError(null);
-    // Od razu: moja odpowiedź i wyniki z nią; przy błędzie wracamy do stanu sprzed kliknięcia
-    // (także do wcześniejszej, zapisanej odpowiedzi, której migawka jeszcze nie zawiera).
+    // Od razu: moja odpowiedź i wyniki z nią (także zmiana wcześniejszej, zapisanej odpowiedzi,
+    // której migawka jeszcze nie zawiera).
     const next = optimisticPollResults(poll.results, poll.myOptionId, optionId);
     const optimistic = { pollId: poll.id, myOptionId: optionId, ...next, at: PENDING_AT };
-    let previous: LocalChanges["poll"] = null;
+    const { first } = saver().choose(optionId);
     setLocal((l) => {
-      previous = l.poll;
+      if (first) baseline.current = l.poll;
       return { ...l, poll: optimistic };
-    });
-    startTransition(async () => {
-      let res: Awaited<ReturnType<typeof answerPoll>>;
-      try {
-        res = await answerPoll(slug, sessionId, poll.id, optionId);
-      } catch {
-        res = { status: "error", message: "Brak połączenia. Spróbuj ponownie." };
-      }
-      const result = res;
-      setLocal((l) => {
-        if (l.poll !== optimistic) return l; // nowsze kliknięcie już nadpisało
-        return { ...l, poll: result.status === "success" ? { ...optimistic, at: result.at } : previous };
-      });
-      if (res.status === "error") setError(res.message);
     });
   }
 
@@ -254,7 +280,6 @@ function PollCard({
             <button
               key={o.id}
               type="button"
-              disabled={isPending}
               onClick={() => vote(o.id)}
               aria-pressed={mine}
               className={cn(
@@ -281,6 +306,11 @@ function PollCard({
             ? `${poll.total} ${poll.total === 1 ? "głos" : "głosów"} · możesz zmienić odpowiedź, dopóki ankieta jest otwarta.`
             : "Wybierz odpowiedź, aby zobaczyć wyniki."}
         </p>
+        {retrying && !error && (
+          <p role="status" className="text-xs text-muted-foreground">
+            Zapisuję odpowiedź… Dużo osób odpowiada naraz, to może chwilę potrwać.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

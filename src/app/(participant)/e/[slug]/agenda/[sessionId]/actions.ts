@@ -2,7 +2,7 @@
 
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import type { Attendee } from "@/lib/attendees";
-import { readSessionAccess, type SessionAccess } from "@/lib/engagement-live";
+import { getSessionLiveCached, readSessionAccess, type SessionAccess } from "@/lib/engagement-live";
 import type { ParticipantQuestion } from "@/lib/engagement";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -31,7 +31,10 @@ export type VoteResult =
   | { status: "success"; voted: boolean; vote_count: number; at: string }
   | { status: "error"; message: string };
 
-export type PollAnswerResult = { status: "success"; at: string } | { status: "error"; message: string };
+/** `retryable`: chwilowy błąd (baza, sieć) — klient sam ponawia zapis; bez niego błąd jest ostateczny. */
+export type PollAnswerResult =
+  | { status: "success"; at: string }
+  | { status: "error"; message: string; retryable?: boolean };
 
 const SESSION_EXPIRED = "Sesja wygasła. Zeskanuj swój kod QR ponownie, aby się zalogować.";
 const UNAVAILABLE = "Ta funkcja nie jest dostępna dla tego wydarzenia.";
@@ -210,15 +213,83 @@ export async function setQuestionVote(
   };
 }
 
+const POLL_CLOSED = "Ankieta jest już zamknięta.";
+const POLL_INVALID_OPTION = "Nieprawidłowa odpowiedź.";
+const POLL_SAVE_FAILED = "Nie udało się zapisać odpowiedzi. Spróbuj ponownie.";
+
+/** Funkcji answer_poll nie ma jeszcze w bazie (migracja nie wgrana) — wtedy stara ścieżka. */
+function isMissingFunction(error: { code?: string }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
+}
+
+/**
+ * Odpowiedź w ankiecie. Cała sala odpowiada zwykle w tej samej chwili, więc ścieżka ma jak najmniej
+ * zapytań: uczestnik z cookie (świeżo) i wspólny dostęp do sesji (cache sali, ten sam co odświeżanie)
+ * równolegle, potem JEDNO wywołanie answer_poll, które świeżo sprawdza wydarzenie, sesję, uczestnika,
+ * otwartą ankietę i opcję, i zapisuje odpowiedź. Plan (live_qa) z cache może być o kilka sekund starszy;
+ * gdy cache mówi „nie ma” albo „bez live_qa”, sprawdzamy świeżo (np. sesja dodana przed chwilą).
+ */
 export async function answerPoll(
   slug: string,
   sessionId: string,
   pollId: string,
   optionId: string,
 ): Promise<PollAnswerResult> {
-  if (!UUID.test(pollId)) return { status: "error", message: "Ankieta jest już zamknięta." };
+  if (!UUID.test(pollId)) return { status: "error", message: POLL_CLOSED };
+  if (!UUID.test(sessionId)) return { status: "error", message: "Sesja nie istnieje." };
+  if (typeof optionId !== "string" || optionId.length === 0 || optionId.length > 200) {
+    return { status: "error", message: POLL_INVALID_OPTION };
+  }
+
+  let attendee: Attendee | null;
+  let access: SessionAccess | null;
+  try {
+    const [current, live] = await Promise.all([getCurrentAttendee(slug), getSessionLiveCached(slug, sessionId)]);
+    attendee = current;
+    access = live.access;
+    if (attendee && (!access || !access.liveQa)) access = await readSessionAccess(slug, sessionId);
+  } catch {
+    return { status: "error", message: TRY_AGAIN, retryable: true };
+  }
+  if (!attendee) return { status: "error", message: SESSION_EXPIRED };
+  if (!access) return { status: "error", message: "Sesja nie istnieje." };
+  if (access.event.id !== attendee.event_id) return { status: "error", message: SESSION_EXPIRED };
+  if (!access.liveQa) return { status: "error", message: UNAVAILABLE };
+
+  const { data, error } = await createAdminClient().rpc("answer_poll", {
+    p_attendee_id: attendee.id,
+    p_event_id: access.event.id,
+    p_session_id: sessionId,
+    p_poll_id: pollId,
+    p_option_id: optionId,
+  });
+  if (error) {
+    if (isMissingFunction(error)) return answerPollStepByStep(slug, sessionId, pollId, optionId);
+    return { status: "error", message: POLL_SAVE_FAILED, retryable: true };
+  }
+  switch (data) {
+    case "ok":
+      return { status: "success", at: new Date().toISOString() };
+    case "closed":
+      return { status: "error", message: POLL_CLOSED };
+    case "invalid_option":
+      return { status: "error", message: POLL_INVALID_OPTION };
+    case "not_found":
+      return { status: "error", message: "Sesja nie istnieje." };
+    default:
+      return { status: "error", message: POLL_SAVE_FAILED, retryable: true };
+  }
+}
+
+/** Dawna ścieżka (zapytania po kolei) — tylko gdy w bazie nie ma jeszcze funkcji answer_poll. */
+async function answerPollStepByStep(
+  slug: string,
+  sessionId: string,
+  pollId: string,
+  optionId: string,
+): Promise<PollAnswerResult> {
   const ctx = await participantContext(slug, sessionId);
-  if ("error" in ctx) return { status: "error", message: ctx.error };
+  if ("error" in ctx) return { status: "error", message: ctx.error, retryable: ctx.error === TRY_AGAIN };
 
   const admin = createAdminClient();
   const { data: poll, error: readError } = await admin
@@ -228,12 +299,10 @@ export async function answerPoll(
     .eq("session_id", sessionId)
     .eq("event_id", ctx.event.id)
     .maybeSingle();
-  if (readError) return { status: "error", message: TRY_AGAIN };
-  if (!poll || poll.status !== "open") {
-    return { status: "error", message: "Ankieta jest już zamknięta." };
-  }
+  if (readError) return { status: "error", message: TRY_AGAIN, retryable: true };
+  if (!poll || poll.status !== "open") return { status: "error", message: POLL_CLOSED };
   if (!parsePollOptions(poll.options).some((o) => o.id === optionId)) {
-    return { status: "error", message: "Nieprawidłowa odpowiedź." };
+    return { status: "error", message: POLL_INVALID_OPTION };
   }
 
   // Zmiana zdania dozwolona, dopóki ankieta jest otwarta.
@@ -243,7 +312,7 @@ export async function answerPoll(
       { poll_id: pollId, attendee_id: ctx.attendee.id, selected_option_id: optionId },
       { onConflict: "poll_id,attendee_id" },
     );
-  if (error) return { status: "error", message: "Nie udało się zapisać odpowiedzi. Spróbuj ponownie." };
+  if (error) return { status: "error", message: POLL_SAVE_FAILED, retryable: true };
 
   return { status: "success", at: new Date().toISOString() };
 }
