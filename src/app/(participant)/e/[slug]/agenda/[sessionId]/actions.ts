@@ -228,12 +228,15 @@ function isMissingFunction(error: { code?: string }): boolean {
  * równolegle, potem JEDNO wywołanie answer_poll, które świeżo sprawdza wydarzenie, sesję, uczestnika,
  * otwartą ankietę i opcję, i zapisuje odpowiedź. Plan (live_qa) z cache może być o kilka sekund starszy;
  * gdy cache mówi „nie ma” albo „bez live_qa”, sprawdzamy świeżo (np. sesja dodana przed chwilą).
+ * `clientSeq` (rośnie z każdym wyborem na telefonie): baza nie nadpisze nowszej odpowiedzi starszą,
+ * np. spóźnionym żądaniem sprzed zerwanego połączenia, które telefon już ponowił.
  */
 export async function answerPoll(
   slug: string,
   sessionId: string,
   pollId: string,
   optionId: string,
+  clientSeq?: number,
 ): Promise<PollAnswerResult> {
   if (!UUID.test(pollId)) return { status: "error", message: POLL_CLOSED };
   if (!UUID.test(sessionId)) return { status: "error", message: "Sesja nie istnieje." };
@@ -262,6 +265,7 @@ export async function answerPoll(
     p_session_id: sessionId,
     p_poll_id: pollId,
     p_option_id: optionId,
+    p_client_seq: Number.isSafeInteger(clientSeq) && (clientSeq as number) > 0 ? clientSeq : null,
   });
   if (error) {
     if (isMissingFunction(error)) return answerPollStepByStep(slug, sessionId, pollId, optionId);

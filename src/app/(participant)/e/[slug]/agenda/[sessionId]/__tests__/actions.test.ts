@@ -258,15 +258,28 @@ describe("głosy na pytania", () => {
 
 describe("ankiety i oceny", () => {
   it("odpowiedź w ankiecie: jedno wywołanie answer_poll z uczestnikiem z cookie", async () => {
-    const res = await a.answerPoll("ev", S1, P1, "a");
+    const res = await a.answerPoll("ev", S1, P1, "a", 1765880000123);
     expect(res).toMatchObject({ status: "success", at: expect.any(String) });
     expect(ops).toEqual([
       {
         table: "answer_poll",
         op: "rpc",
-        payload: { p_attendee_id: "att1", p_event_id: "ev1", p_session_id: S1, p_poll_id: P1, p_option_id: "a" },
+        payload: {
+          p_attendee_id: "att1",
+          p_event_id: "ev1",
+          p_session_id: S1,
+          p_poll_id: P1,
+          p_option_id: "a",
+          p_client_seq: 1765880000123,
+        },
       },
     ]);
+    // numer kolejny z telefonu: tylko dodatnia liczba całkowita, inaczej bez numeru
+    for (const bad of [undefined, -1, 1.5, Number.NaN]) {
+      ops.length = 0;
+      await a.answerPoll("ev", S1, P1, "a", bad);
+      expect(ops[0]).toMatchObject({ payload: { p_client_seq: null } });
+    }
     // dostęp z cache sali — bez świeżych odczytów wydarzenia i sesji
     expect(ctx.freshReads).toBe(0);
   });

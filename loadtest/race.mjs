@@ -143,19 +143,21 @@ const TESTS = {
         spread(async () => {
           const cookie = attendeeCookie(L.id, a.token);
           const t0 = Date.now();
+          let seq = Date.now();
           let desired = opts[i % 3];
           // zmiana zdania w trakcie pierwszego zapisu (wyśle się po nim — ostatni wybór wygrywa)
-          const change = i % 3 === 0 ? sleep(Math.random() * 1500).then(() => { desired = opts[(i + 1) % 3]; }) : null;
+          const change = i % 3 === 0 ? sleep(Math.random() * 1500).then(() => { desired = opts[(i + 1) % 3]; seq = Math.max(Date.now(), seq + 1); }) : null;
           let attempt = 0;
           for (;;) {
             const sent = desired;
-            const r = await statusOf(callAction(path, id, [L.slug, L.sessionId, L.pollId, sent], { cookie }));
+            const r = await statusOf(callAction(path, id, [L.slug, L.sessionId, L.pollId, sent, seq], { cookie }));
             res.push(r);
             const ok = r.http === 200 && /"status":"success"/.test(r.body);
             if (ok && desired === sent && change) await change; // zmiana zdania jeszcze przed nami
             if (ok && desired === sent) return { id: a.id, want: sent, ok: true, ms: Date.now() - t0, attempts: attempt + 1 };
             if (ok) continue; // nowszy wybór czeka — od razu
-            const retryable = r.http === 0 || r.http >= 500 || /"retryable":true/.test(r.body);
+            // Jak telefon: każda odpowiedź inna niż wynik akcji (HTML 4xx/5xx, zerwane połączenie) to wyjątek → ponowienie.
+            const retryable = r.http !== 200 || /"retryable":true/.test(r.body);
             if (!retryable || Date.now() - t0 > POLL_RETRY_BUDGET_MS) return { id: a.id, want: desired, ok: false, ms: Date.now() - t0, attempts: attempt + 1 };
             attempt += 1;
             await sleep(pollRetryDelay(attempt, Math.random()));

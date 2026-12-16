@@ -130,68 +130,94 @@ export function pollRetryDelay(attempt: number, random: number): number {
 
 export type PollSaveResult = { status: "success"; at: string } | { status: "error"; message: string; retryable?: boolean };
 
+/** Pojedyncza próba zapisu, która nie odpowiada w tym czasie, liczy się jak chwilowy błąd (ponowienie). */
+export const POLL_ATTEMPT_TIMEOUT_MS = 20_000;
+/** Po tym czasie trwającej próby pokazujemy „Zapisuję…”. */
+const POLL_BUSY_AFTER_MS = 2_000;
+
 export type PollSaverDeps = {
-  /** Zapis odpowiedzi na serwerze (akcja answerPoll). Wyjątek = chwilowy błąd sieci. */
-  save: (optionId: string) => Promise<PollSaveResult>;
+  /**
+   * Zapis odpowiedzi na serwerze (akcja answerPoll). `seq` rośnie z każdym wyborem — baza nie nadpisze
+   * nowszej odpowiedzi starszą (np. spóźnionym żądaniem sprzed zerwanego połączenia). Wyjątek = błąd sieci.
+   */
+  save: (optionId: string, seq: number) => Promise<PollSaveResult>;
   /** Serwer potwierdził ostatni wybór; `at` = chwila zapisu. */
   onConfirmed: (optionId: string, at: string) => void;
-  /** Błąd ostateczny albo koniec czasu na ponowienia — wybór nie został zapisany. */
+  /** Błąd ostateczny albo koniec czasu na ponowienia — ostatni wybór nie został zapisany. */
   onFailed: (message: string) => void;
-  /** Czeka na ponowienie (true) / skończyło (false). */
-  onRetrying: (retrying: boolean) => void;
+  /** Zapis trwa dłużej niż chwilę albo czeka na ponowienie (true) / skończył się (false). */
+  onBusy: (busy: boolean) => void;
   now?: () => number;
   random?: () => number;
   schedule?: (fn: () => void, ms: number) => unknown;
   cancel?: (handle: unknown) => void;
 };
 
+export type PollSaver = { choose(optionId: string): { first: boolean }; stop(): void };
+
 /**
  * Zapis odpowiedzi w ankiecie z telefonu: najwyżej jedna próba naraz i zawsze ostatni wybór
- * (szybkie przeklikanie opcji wysyła tylko ostatnią), chwilowe błędy ponawiane z losowym odstępem
- * (pollRetryDelay) do POLL_RETRY_BUDGET_MS od pierwszego niepotwierdzonego wyboru.
- * Próby lecą po kolei, więc starsza odpowiedź nigdy nie nadpisze nowszej.
+ * (szybkie przeklikanie opcji wysyła tylko ostatnią), chwilowe błędy i zbyt długie próby ponawiane
+ * z losowym odstępem (pollRetryDelay) do POLL_RETRY_BUDGET_MS od pierwszego niepotwierdzonego wyboru.
+ * Każdy wybór ma rosnący numer (seq): nawet gdy porzucona próba dotrze do bazy później, nie nadpisze nowszej.
  */
-export function createPollSaver(deps: PollSaverDeps) {
+export function createPollSaver(deps: PollSaverDeps): PollSaver {
   const now = deps.now ?? Date.now;
   const random = deps.random ?? Math.random;
   const schedule = deps.schedule ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const cancel = deps.cancel ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
-  let desired: string | null = null;
+  let desired: { optionId: string; seq: number } | null = null;
+  let lastSeq = 0;
   let inFlight = false;
   let timer: unknown = null;
   let attempt = 0;
   let startedAt = 0;
   let stopped = false;
 
+  function attemptSave(optionId: string, seq: number): Promise<PollSaveResult> {
+    const timeout: PollSaveResult = { status: "error", message: "Brak połączenia. Spróbuj ponownie.", retryable: true };
+    let busy: unknown = null;
+    let limit: unknown = null;
+    return new Promise<PollSaveResult>((resolve) => {
+      busy = schedule(() => deps.onBusy(true), POLL_BUSY_AFTER_MS);
+      limit = schedule(() => resolve(timeout), POLL_ATTEMPT_TIMEOUT_MS);
+      deps.save(optionId, seq).then(resolve, () => resolve(timeout));
+    }).finally(() => {
+      cancel(busy);
+      cancel(limit);
+    });
+  }
+
   async function send(): Promise<void> {
     timer = null;
     if (stopped || inFlight || desired === null) return;
-    const optionId = desired;
+    const sent = desired;
     inFlight = true;
-    let res: PollSaveResult;
-    try {
-      res = await deps.save(optionId);
-    } catch {
-      res = { status: "error", message: "Brak połączenia. Spróbuj ponownie.", retryable: true };
-    }
+    const res = await attemptSave(sent.optionId, sent.seq);
     inFlight = false;
     if (stopped) return;
 
     if (res.status === "success") {
-      if (desired !== optionId) return send(); // w trakcie zapisu wybrano inną opcję — od razu
+      if (desired !== sent) return send(); // w trakcie zapisu wybrano inną opcję — od razu
       desired = null;
-      deps.onRetrying(false);
-      deps.onConfirmed(optionId, res.at);
+      deps.onBusy(false);
+      deps.onConfirmed(sent.optionId, res.at);
       return;
     }
     if (res.retryable && now() - startedAt < POLL_RETRY_BUDGET_MS) {
       attempt += 1;
-      deps.onRetrying(true);
+      deps.onBusy(true);
       timer = schedule(() => void send(), pollRetryDelay(attempt, random()));
       return;
     }
+    if (desired !== sent) {
+      // Nie udał się starszy wybór, ale czeka nowszy — dostaje własną próbę i własny czas.
+      startedAt = now();
+      attempt = 0;
+      return send();
+    }
     desired = null;
-    deps.onRetrying(false);
+    deps.onBusy(false);
     deps.onFailed(res.message);
   }
 
@@ -203,12 +229,13 @@ export function createPollSaver(deps: PollSaverDeps) {
         startedAt = now();
         attempt = 0;
       }
-      desired = optionId;
+      lastSeq = Math.max(now(), lastSeq + 1);
+      desired = { optionId, seq: lastSeq };
       // Zapis w toku albo czeka na ponowienie — wyśle wtedy ten (ostatni) wybór.
       if (!inFlight && timer === null) void send();
       return { first };
     },
-    /** Koniec (karta zniknęła): bez dalszych prób i bez wywołań zwrotnych. */
+    /** Koniec (strona sesji zamknięta): bez dalszych prób i bez wywołań zwrotnych. */
     stop() {
       stopped = true;
       if (timer !== null) cancel(timer);

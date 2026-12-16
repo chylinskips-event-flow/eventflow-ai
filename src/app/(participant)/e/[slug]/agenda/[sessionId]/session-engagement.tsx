@@ -16,6 +16,7 @@ import {
   PENDING_AT,
   applyLocalChanges,
   createPollSaver,
+  type PollSaver,
   isNewerSnapshot,
   nextRefreshDelay,
   optimisticPollResults,
@@ -166,10 +167,18 @@ export function SessionEngagement({
   );
   // Z odświeżania (sesja się zaczęła → ocena, organizator wyłączył pytania), nie tylko z renderu strony.
   const { canAsk: askOpen, canRate: rateOpen, questionsEnabled: questionsOn } = view.flags;
+  const polls = usePollAnswers(slug, sessionId, setLocal);
 
   return (
     <div className="flex flex-col gap-5">
-      {view.poll && <PollCard key={view.poll.id} slug={slug} sessionId={sessionId} poll={view.poll} setLocal={setLocal} />}
+      {view.poll && (
+        <PollCard
+          poll={view.poll}
+          onVote={(optionId) => polls.vote(view.poll!, optionId)}
+          busy={polls.status[view.poll.id]?.busy ?? false}
+          error={polls.status[view.poll.id]?.error ?? null}
+        />
+      )}
       {questionsOn && (
       <QuestionsCard
         slug={slug}
@@ -196,73 +205,91 @@ export function SessionEngagement({
 
 // ── Ankieta ────────────────────────────────────────────────────────────────
 
-function PollCard({
-  slug,
-  sessionId,
-  poll,
-  setLocal,
-}: {
-  slug: string;
-  sessionId: string;
-  poll: Poll;
-  setLocal: SetLocal;
-}) {
-  const [retrying, setRetrying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const answered = poll.myOptionId !== null;
-  /** Stan sprzed pierwszego niepotwierdzonego wyboru — do cofnięcia przy błędzie ostatecznym. */
-  const baseline = useRef<LocalChanges["poll"]>(null);
-  const saverRef = useRef<ReturnType<typeof createPollSaver> | null>(null);
+type PollStatus = Record<string, { busy: boolean; error: string | null }>;
+
+/**
+ * Zapis odpowiedzi w ankietach (createPollSaver): jedna próba naraz, ostatni wybór, chwilowe błędy
+ * (cała sala odpowiada naraz) ponawiane z losowym odstępem. Uczestnik widzi swój wybór od razu
+ * i może go zmieniać także w trakcie zapisu. Zapis żyje na poziomie strony sesji, nie karty ankiety:
+ * gdy karta na chwilę zniknie (odświeżenie bez ankiety), zapis i tak się dokończy albo cofnie wybór.
+ */
+function usePollAnswers(slug: string, sessionId: string, setLocal: SetLocal) {
+  const savers = useRef(new Map<string, PollSaver>());
+  /** Stan sprzed pierwszego niepotwierdzonego wyboru (na ankietę) — do cofnięcia przy błędzie ostatecznym. */
+  const baselines = useRef(new Map<string, LocalChanges["poll"]>());
+  const [status, setStatus] = useState<PollStatus>({});
   useEffect(() => {
-    const ref = saverRef;
-    return () => ref.current?.stop();
+    const ref = savers;
+    return () => {
+      for (const saver of ref.current.values()) saver.stop();
+    };
   }, []);
 
-  // Zapis odpowiedzi (createPollSaver): jedna próba naraz, ostatni wybór, chwilowe błędy (cała sala
-  // odpowiada naraz) ponawiane z losowym odstępem. Uczestnik widzi swój wybór od razu i może go
-  // zmieniać także w trakcie zapisu. Karta ma key = id ankiety, więc nowa ankieta = nowy zapis.
-  // Wywołania zwrotne zmieniają stan przez kolejkę setLocal, więc zawsze po optymistycznym wyborze.
-  function saver() {
-    saverRef.current ??= createPollSaver({
-      save: (optionId) => answerPoll(slug, sessionId, poll.id, optionId),
-      onConfirmed: (optionId, at) =>
-        setLocal((l) => {
-          baseline.current = null;
-          return l.poll && l.poll.pollId === poll.id && l.poll.myOptionId === optionId && l.poll.at === PENDING_AT
-            ? { ...l, poll: { ...l.poll, at } }
-            : l;
-        }),
-      onFailed: (message) => {
-        // Wracamy do stanu sprzed wyboru; najbliższe odświeżenie i tak pokaże, co jest zapisane.
-        let before: LocalChanges["poll"] | undefined;
-        setLocal((l) => {
-          // updater bywa wołany dwukrotnie (StrictMode) — stan do cofnięcia bierzemy raz
-          if (before === undefined) {
-            before = baseline.current;
-            baseline.current = null;
-          }
-          return l.poll && l.poll.pollId === poll.id && l.poll.at === PENDING_AT ? { ...l, poll: before } : l;
-        });
-        setError(message);
-      },
-      onRetrying: setRetrying,
-    });
-    return saverRef.current;
+  const patch = (pollId: string, next: Partial<PollStatus[string]>) =>
+    setStatus((s) => ({ ...s, [pollId]: { ...{ busy: false, error: null }, ...s[pollId], ...next } }));
+
+  function saverFor(pollId: string): PollSaver {
+    let saver = savers.current.get(pollId);
+    if (!saver) {
+      saver = createPollSaver({
+        save: (optionId, seq) => answerPoll(slug, sessionId, pollId, optionId, seq),
+        onConfirmed: (optionId, at) =>
+          setLocal((l) => {
+            baselines.current.delete(pollId);
+            return l.poll && l.poll.pollId === pollId && l.poll.myOptionId === optionId && l.poll.at === PENDING_AT
+              ? { ...l, poll: { ...l.poll, at } }
+              : l;
+          }),
+        onFailed: (message) => {
+          // Wracamy do stanu sprzed wyboru; najbliższe odświeżenie i tak pokaże, co jest zapisane.
+          // Updater bywa wołany dwukrotnie (StrictMode) — stan do cofnięcia bierzemy raz.
+          let before: LocalChanges["poll"] | undefined;
+          setLocal((l) => {
+            if (before === undefined) {
+              before = baselines.current.get(pollId) ?? null;
+              baselines.current.delete(pollId);
+            }
+            return l.poll && l.poll.pollId === pollId && l.poll.at === PENDING_AT ? { ...l, poll: before } : l;
+          });
+          patch(pollId, { error: message });
+        },
+        onBusy: (busy) => patch(pollId, { busy }),
+      });
+      savers.current.set(pollId, saver);
+    }
+    return saver;
   }
 
-  function vote(optionId: string) {
+  function vote(poll: Poll, optionId: string) {
     if (optionId === poll.myOptionId) return;
-    setError(null);
+    patch(poll.id, { error: null });
     // Od razu: moja odpowiedź i wyniki z nią (także zmiana wcześniejszej, zapisanej odpowiedzi,
-    // której migawka jeszcze nie zawiera).
+    // której migawka jeszcze nie zawiera). Wywołania zwrotne zapisu idą przez tę samą kolejkę
+    // setLocal, więc zawsze po tym optymistycznym wyborze.
     const next = optimisticPollResults(poll.results, poll.myOptionId, optionId);
     const optimistic = { pollId: poll.id, myOptionId: optionId, ...next, at: PENDING_AT };
-    const { first } = saver().choose(optionId);
+    const { first } = saverFor(poll.id).choose(optionId);
     setLocal((l) => {
-      if (first) baseline.current = l.poll;
+      if (first) baselines.current.set(poll.id, l.poll && l.poll.pollId === poll.id ? l.poll : null);
       return { ...l, poll: optimistic };
     });
   }
+
+  return { vote, status };
+}
+
+function PollCard({
+  poll,
+  onVote,
+  busy,
+  error,
+}: {
+  poll: Poll;
+  onVote: (optionId: string) => void;
+  busy: boolean;
+  error: string | null;
+}) {
+  const answered = poll.myOptionId !== null;
 
   return (
     <Card className="border-primary/40">
@@ -280,7 +307,7 @@ function PollCard({
             <button
               key={o.id}
               type="button"
-              onClick={() => vote(o.id)}
+              onClick={() => onVote(o.id)}
               aria-pressed={mine}
               className={cn(
                 "relative overflow-hidden rounded-lg border px-3 py-2.5 text-left text-sm transition-colors disabled:opacity-60",
@@ -306,7 +333,7 @@ function PollCard({
             ? `${poll.total} ${poll.total === 1 ? "głos" : "głosów"} · możesz zmienić odpowiedź, dopóki ankieta jest otwarta.`
             : "Wybierz odpowiedź, aby zobaczyć wyniki."}
         </p>
-        {retrying && !error && (
+        {busy && !error && (
           <p role="status" className="text-xs text-muted-foreground">
             Zapisuję odpowiedź… Dużo osób odpowiada naraz, to może chwilę potrwać.
           </p>

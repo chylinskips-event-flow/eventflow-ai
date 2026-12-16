@@ -8,17 +8,24 @@
 --
 -- Wynik (text): 'ok' | 'not_found' (wydarzenie, sesja albo uczestnik) | 'closed' | 'invalid_option'.
 -- Opcja jak parsePollOptions w src/lib/engagement-core.ts: element tablicy z tekstowymi id i label.
--- Zmiana zdania dozwolona, dopóki ankieta jest otwarta (ostatni zapis wygrywa).
+-- Zmiana zdania dozwolona, dopóki ankieta jest otwarta. Kolejność: p_client_seq rośnie z każdym wyborem
+-- na telefonie; zapis ze starszym numerem nie nadpisuje nowszego (telefon ponawia po zerwanym połączeniu,
+-- a porzucone żądanie może dotrzeć do bazy później). Bez numeru (NULL) — ostatni zapis wygrywa, jak dotąd.
 --
 -- Idempotentna. Zastosować w Supabase (SQL Editor) PRZED scaleniem PR. Bez niej akcja działa
 -- jak dotąd (wraca do zapytań po kolei), tylko wolniej.
+
+ALTER TABLE public.poll_answers ADD COLUMN IF NOT EXISTS client_seq bigint;
+
+DROP FUNCTION IF EXISTS public.answer_poll(uuid, uuid, uuid, uuid, text);
 
 CREATE OR REPLACE FUNCTION public.answer_poll(
   p_attendee_id uuid,
   p_event_id uuid,
   p_session_id uuid,
   p_poll_id uuid,
-  p_option_id text
+  p_option_id text,
+  p_client_seq bigint DEFAULT NULL
 )
 RETURNS text
 LANGUAGE plpgsql
@@ -62,14 +69,19 @@ BEGIN
     RETURN 'invalid_option';
   END IF;
 
-  INSERT INTO public.poll_answers (poll_id, attendee_id, selected_option_id)
-  VALUES (p_poll_id, p_attendee_id, p_option_id)
-  ON CONFLICT (poll_id, attendee_id) DO UPDATE SET selected_option_id = EXCLUDED.selected_option_id;
+  -- Starszy numer niż zapisany: nic nie zmieniamy, ale to nie błąd (nowszy wybór już jest w bazie).
+  INSERT INTO public.poll_answers (poll_id, attendee_id, selected_option_id, client_seq)
+  VALUES (p_poll_id, p_attendee_id, p_option_id, p_client_seq)
+  ON CONFLICT (poll_id, attendee_id) DO UPDATE
+    SET selected_option_id = EXCLUDED.selected_option_id, client_seq = EXCLUDED.client_seq
+    WHERE public.poll_answers.client_seq IS NULL
+       OR EXCLUDED.client_seq IS NULL
+       OR public.poll_answers.client_seq < EXCLUDED.client_seq;
   RETURN 'ok';
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.answer_poll(uuid, uuid, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.answer_poll(uuid, uuid, uuid, uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION public.answer_poll(uuid, uuid, uuid, uuid, text, bigint) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.answer_poll(uuid, uuid, uuid, uuid, text, bigint) TO service_role;
 
 NOTIFY pgrst, 'reload schema';

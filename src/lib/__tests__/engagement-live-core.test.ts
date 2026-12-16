@@ -7,6 +7,7 @@ import {
   nextRefreshDelay,
   pollRetryDelay,
   createPollSaver,
+  POLL_ATTEMPT_TIMEOUT_MS,
   POLL_RETRY_BUDGET_MS,
   optimisticPollResults,
   pruneLocalChanges,
@@ -206,28 +207,37 @@ describe("pollRetryDelay", () => {
 describe("createPollSaver", () => {
   type Res = Awaited<ReturnType<Parameters<typeof createPollSaver>[0]["save"]>>;
   function setup() {
-    const calls: { option: string; resolve: (r: Res) => void; reject: (e: unknown) => void }[] = [];
+    const calls: { option: string; seq: number; resolve: (r: Res) => void; reject: (e: unknown) => void }[] = [];
     const events: string[] = [];
-    const timers: { fn: () => void; ms: number }[] = [];
-    let t = 0;
+    let nextId = 0;
+    const timers = new Map<number, { fn: () => void; ms: number }>();
+    let t = 1000;
     const saver = createPollSaver({
-      save: (option) => new Promise<Res>((resolve, reject) => calls.push({ option, resolve, reject })),
+      save: (option, seq) => new Promise<Res>((resolve, reject) => calls.push({ option, seq, resolve, reject })),
       onConfirmed: (o, at) => events.push(`ok:${o}@${at}`),
       onFailed: (m) => events.push(`fail:${m}`),
-      onRetrying: (r) => events.push(`retrying:${r}`),
+      onBusy: (b) => events.push(`busy:${b}`),
       now: () => t,
-      random: () => 0.5,
+      random: () => 0.25, // odstępy 750, 1500, 3000… (różne od 2 s „Zapisuję…” i 20 s limitu próby)
       schedule: (fn, ms) => {
-        timers.push({ fn, ms });
-        return timers.length;
+        timers.set(++nextId, { fn, ms });
+        return nextId;
       },
-      cancel: () => {},
+      cancel: (h) => void timers.delete(h as number),
     });
     const tick = () => new Promise((r) => setTimeout(r, 0));
-    return { saver, calls, events, timers, tick, advance: (ms: number) => (t += ms) };
+    /** Oczekujące ponowienia (bez stałych 2 s i 20 s każdej próby). */
+    const retries = () => [...timers.entries()].filter(([, x]) => x.ms !== 2000 && x.ms !== POLL_ATTEMPT_TIMEOUT_MS);
+    const fire = (ms: number) => {
+      const e = [...timers.entries()].find(([, x]) => x.ms === ms);
+      if (!e) throw new Error(`brak timera ${ms}`);
+      timers.delete(e[0]);
+      e[1].fn();
+    };
+    return { saver, calls, events, retries, fire, tick, advance: (ms: number) => (t += ms) };
   }
 
-  it("jedna próba naraz; w trakcie zapisu wysyła tylko OSTATNI wybór, po kolei", async () => {
+  it("jedna próba naraz; w trakcie zapisu wysyła tylko OSTATNI wybór, po kolei, z rosnącym numerem", async () => {
     const { saver, calls, events, tick } = setup();
     expect(saver.choose("a")).toEqual({ first: true });
     expect(saver.choose("b")).toEqual({ first: false });
@@ -236,51 +246,76 @@ describe("createPollSaver", () => {
     calls[0].resolve({ status: "success", at: "T1" });
     await tick();
     expect(calls.map((c) => c.option)).toEqual(["a", "c"]); // „b” pominięte
+    expect(calls[1].seq).toBeGreaterThan(calls[0].seq);
     calls[1].resolve({ status: "success", at: "T2" });
     await tick();
-    expect(events).toEqual(["retrying:false", "ok:c@T2"]);
+    expect(events).toEqual(["busy:false", "ok:c@T2"]);
   });
 
-  it("chwilowy błąd i wyjątek sieci: ponawia z odstępem, potem potwierdza", async () => {
-    const { saver, calls, events, timers, tick } = setup();
+  it("chwilowy błąd i wyjątek sieci: ponawia z rosnącym odstępem, nowszy wybór czeka na ponowienie", async () => {
+    const { saver, calls, events, retries, fire, tick } = setup();
     saver.choose("a");
     calls[0].resolve({ status: "error", message: "x", retryable: true });
     await tick();
-    expect(timers.map((x) => x.ms)).toEqual([1000]);
-    timers[0].fn();
+    expect(retries().map(([, x]) => x.ms)).toEqual([750]);
+    fire(750);
     calls[1].reject(new Error("504"));
     await tick();
-    expect(timers.map((x) => x.ms)).toEqual([1000, 2000]);
+    expect(retries().map(([, x]) => x.ms)).toEqual([1500]);
     saver.choose("b"); // czeka na ponowienie — nie wysyła od razu
     expect(calls).toHaveLength(2);
-    timers[1].fn();
+    fire(1500);
     expect(calls[2].option).toBe("b");
+    expect(calls[2].seq).toBeGreaterThan(calls[0].seq);
     calls[2].resolve({ status: "success", at: "T" });
     await tick();
-    expect(events).toEqual(["retrying:true", "retrying:true", "retrying:false", "ok:b@T"]);
+    expect(events).toEqual(["busy:true", "busy:true", "busy:false", "ok:b@T"]);
   });
 
-  it("błąd ostateczny (ankieta zamknięta): bez ponawiania, komunikat", async () => {
-    const { saver, calls, events, timers, tick } = setup();
+  it("próba bez odpowiedzi: po 2 s „Zapisuję…”, po 20 s ponowienie", async () => {
+    const { saver, calls, events, retries, fire, tick } = setup();
+    saver.choose("a");
+    fire(2000);
+    expect(events).toEqual(["busy:true"]);
+    fire(POLL_ATTEMPT_TIMEOUT_MS);
+    await tick();
+    expect(retries()).toHaveLength(1);
+    expect(calls).toHaveLength(1); // porzucona próba może dojść później — numer chroni nowszy zapis
+  });
+
+  it("błąd ostateczny (ankieta zamknięta): bez ponawiania, komunikat; kolejny wybór zaczyna od nowa", async () => {
+    const { saver, calls, events, retries, tick } = setup();
     saver.choose("a");
     calls[0].resolve({ status: "error", message: "Ankieta jest już zamknięta." });
     await tick();
-    expect(timers).toHaveLength(0);
-    expect(events).toEqual(["retrying:false", "fail:Ankieta jest już zamknięta."]);
-    expect(saver.choose("b")).toEqual({ first: true }); // kolejny wybór zaczyna od nowa
+    expect(retries()).toHaveLength(0);
+    expect(events).toEqual(["busy:false", "fail:Ankieta jest już zamknięta."]);
+    expect(saver.choose("b")).toEqual({ first: true });
+  });
+
+  it("błąd ostateczny starszego wyboru, gdy czeka nowszy: nowszy dostaje własną próbę", async () => {
+    const { saver, calls, events, tick } = setup();
+    saver.choose("a");
+    saver.choose("b");
+    calls[0].resolve({ status: "error", message: "Nieprawidłowa odpowiedź." });
+    await tick();
+    expect(calls.map((c) => c.option)).toEqual(["a", "b"]);
+    calls[1].resolve({ status: "success", at: "T" });
+    await tick();
+    expect(events).toEqual(["busy:false", "ok:b@T"]);
   });
 
   it("po czasie na ponowienia: komunikat zamiast kolejnej próby", async () => {
-    const { saver, calls, events, timers, tick, advance } = setup();
+    const { saver, calls, events, retries, tick, advance } = setup();
     saver.choose("a");
     advance(POLL_RETRY_BUDGET_MS + 1);
     calls[0].resolve({ status: "error", message: "Nie udało się zapisać odpowiedzi.", retryable: true });
     await tick();
-    expect(timers).toHaveLength(0);
+    expect(retries()).toHaveLength(0);
     expect(events.at(-1)).toBe("fail:Nie udało się zapisać odpowiedzi.");
   });
 
-  it("stop(): odpowiedź po zniknięciu karty nic nie robi", async () => {
+  it("stop(): odpowiedź po zamknięciu strony nic nie robi", async () => {
     const { saver, calls, events, tick } = setup();
     saver.choose("a");
     saver.stop();
