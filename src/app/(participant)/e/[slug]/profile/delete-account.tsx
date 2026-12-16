@@ -27,7 +27,9 @@ export function DeleteAccount({ slug }: { slug: string }) {
     setError(null);
     startTransition(async () => {
       try {
-        await deleteMyAttendeeData(slug);
+        // Sukces i brak sesji kończą się redirectem; wraca tylko komunikat błędu.
+        const result = await deleteMyAttendeeData(slug);
+        if (result?.error) setError(result.error);
       } catch (err) {
         // redirect() rzuca kontrolowany wyjątek (NEXT_REDIRECT) — nie jest
         // błędem, przepuszczamy go dalej. Łapiemy tylko realne porażki.

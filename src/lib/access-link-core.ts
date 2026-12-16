@@ -29,11 +29,6 @@ export const ACCESS_LINK_RATE_LIMITED_MESSAGE =
   "Zbyt wiele prób. Spróbuj ponownie za kilkanaście minut.";
 export const ACCESS_LINK_UNAVAILABLE_MESSAGE =
   "Wysyłanie linków dla tego wydarzenia jest teraz niedostępne.";
-/**
- * Token z linku wejściowego /e/{slug}/a/{token} (UUID/hex). Tylko taki wolno odesłać w ?retry=
- * na stronę statusu (link „Spróbuj ponownie”) — bez dowolnego tekstu z adresu w linku.
- */
-export const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9-]{1,128}$/;
 
 export const ACCESS_LINK_INVALID_EMAIL_MESSAGE = "Podaj poprawny adres e-mail.";
 export const ACCESS_LINK_ERROR_MESSAGE = "Nie udało się wysłać prośby. Spróbuj ponownie za chwilę.";

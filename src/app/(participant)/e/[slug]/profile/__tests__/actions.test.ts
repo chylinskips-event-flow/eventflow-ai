@@ -61,7 +61,7 @@ describe("profil — błąd bazy ≠ wygasła sesja", () => {
 
   it("deleteMyAttendeeData: błąd bazy → błąd z komunikatem chwilowym, bez przekierowania", async () => {
     session.fail = true;
-    await expect(actions.deleteMyAttendeeData("expo")).rejects.toThrow(TRANSIENT_MESSAGE);
+    await expect(actions.deleteMyAttendeeData("expo")).resolves.toEqual({ error: TRANSIENT_MESSAGE });
     expect(redirect).not.toHaveBeenCalled();
   });
 });

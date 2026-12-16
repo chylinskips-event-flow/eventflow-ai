@@ -6,7 +6,18 @@ import {
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { isTransientDbError } from "@/lib/db-errors";
-import { ACCESS_TOKEN_PATTERN } from "@/lib/access-link-core";
+
+// Statyczna strona (bez danych z żądania): nie wymaga bazy, która właśnie nie odpowiada.
+const UNAVAILABLE_HTML = `<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Chwilowy problem z połączeniem</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f8fafc;color:#0f172a}
+main{max-width:22rem;margin:1rem;padding:2rem;background:#fff;border-radius:1rem;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}
+h1{font-size:1.25rem;margin:0 0 .5rem}p{color:#475569;margin:0 0 1.5rem}
+a{display:inline-block;padding:.7rem 1.4rem;border-radius:.6rem;background:#0f172a;color:#fff;text-decoration:none;font-weight:600}</style>
+</head><body><main><h1>Chwilowy problem z połączeniem</h1>
+<p>Nie udało się sprawdzić linku. Twój link jest w porządku — spróbuj ponownie za chwilę.</p>
+<a href="">Spróbuj ponownie</a></main></body></html>`;
 
 export async function GET(
   request: NextRequest,
@@ -25,14 +36,20 @@ export async function GET(
   } catch (error) {
     if (!isTransientDbError(error)) throw error;
     // Chwilowa awaria bazy to NIE „nieprawidłowy link”: strona „invalid” proponuje
-    // „Zarejestruj się”, co kończyło się podwójnymi rejestracjami. Odsyłamy na stronę
-    // „spróbuj ponownie” z tym samym linkiem; ciasteczek nie ruszamy (sesja zostaje, jaka była).
+    // „Zarejestruj się”, co kończyło się podwójnymi rejestracjami. Odpowiadamy 503 pod tym samym
+    // adresem (bez przekierowania — token nie trafia do nowego URL ani historii), z „Spróbuj ponownie”,
+    // które ładuje ten sam link. Ciasteczek nie ruszamy (sesja zostaje, jaka była).
     console.error("[access] attendee lookup failed:", error.code || "unknown");
-    const retry = ACCESS_TOKEN_PATTERN.test(token) ? `&retry=${encodeURIComponent(token)}` : "";
-    const response = NextResponse.redirect(eventPath(`/a/status?reason=unavailable${retry}`));
-    // Odpowiedź z tokenem w adresie — bez cache po drodze.
-    response.headers.set("Cache-Control", "no-store");
-    return response;
+    return new NextResponse(UNAVAILABLE_HTML, {
+      status: 503,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Retry-After": "10",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
+      },
+    });
   }
 
   if (!attendee) {

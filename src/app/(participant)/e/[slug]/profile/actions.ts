@@ -324,17 +324,17 @@ async function removeAttendeeAvatarImpl(
  * Po usunięciu czyścimy cookie tokenu (tą samą ścieżką, którą był ustawiony)
  * i przekierowujemy na stronę eventu z ?deleted=1 → jednorazowy baner.
  */
-export async function deleteMyAttendeeData(slug: string): Promise<void> {
+export async function deleteMyAttendeeData(slug: string): Promise<{ error: string }> {
   const origin = getOrigin(await headers());
   let attendee;
   try {
     attendee = await getCurrentAttendee(slug);
   } catch (e) {
-    // Chwilowy błąd bazy ≠ brak sesji: nie przekierowujemy, tylko pokazujemy komunikat
-    // (DeleteAccount wyświetla message rzuconego błędu).
+    // Chwilowy błąd bazy ≠ brak sesji: nie przekierowujemy, tylko zwracamy komunikat (zwracamy, bo
+    // treść rzuconego błędu Next w produkcji zastępuje ogólnym tekstem).
     if (!isTransientDbError(e)) throw e;
     console.error(`[profile] ${e.message}`);
-    throw new Error(TRANSIENT_MESSAGE);
+    return { error: TRANSIENT_MESSAGE };
   }
   if (!attendee) {
     redirect(buildEventInternalPath(slug, "", origin) || "/");
@@ -344,7 +344,7 @@ export async function deleteMyAttendeeData(slug: string): Promise<void> {
   if (error) {
     // Nie czyścimy cookie ani nie przekierowujemy z ?deleted=1, jeśli kasowanie
     // nie doszło do skutku — inaczej zakomunikowalibyśmy sukces mimo porażki.
-    throw new Error("Nie udało się usunąć danych. Spróbuj ponownie.");
+    return { error: "Nie udało się usunąć danych. Spróbuj ponownie." };
   }
 
   await clearAttendeeSession(attendee.event_id, attendee.qr_code_token);

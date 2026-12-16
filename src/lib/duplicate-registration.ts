@@ -15,7 +15,7 @@ export const DUPLICATE_REGISTRATION_ERROR_MESSAGE =
 // Limit „Wejdź ponownie” wyczerpany: link poszedł w ostatnich minutach — uczciwie mówimy,
 // że nowego maila teraz nie wyślemy (zamiast obiecywać wysyłkę, której nie było).
 export const DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE =
-  "Ten adres jest już zarejestrowany na to wydarzenie. Teraz nie możemy wysłać kolejnego linku do panelu (zbyt wiele prób) — sprawdź skrzynkę (także spam), a nowy link zamów za kilkanaście minut przez „Wejdź ponownie”.";
+  "Ten adres jest już zarejestrowany na to wydarzenie. Teraz nie możemy wysłać linku do panelu (zbyt wiele prób). Spróbuj za kilkanaście minut przez „Wejdź ponownie”.";
 export const DUPLICATE_PENDING_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie, a zgłoszenie czeka na zatwierdzenie przez organizatora. Link do panelu wyślemy e-mailem po zatwierdzeniu.";
 

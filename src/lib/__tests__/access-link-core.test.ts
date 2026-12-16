@@ -9,7 +9,6 @@ import {
   ACCESS_LINK_ERROR_MESSAGE,
   ACCESS_LINK_RATE_LIMITED_MESSAGE,
   ACCESS_LINK_WINDOW_MINUTES,
-  ACCESS_TOKEN_PATTERN,
   type AccessLinkDeps,
   type AccessLinkEvent,
 } from "../access-link-core";
@@ -267,16 +266,6 @@ describe("requestAccessLinkCore — „Wejdź ponownie”", () => {
     await failing.flush();
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
-  });
-});
-
-describe("ACCESS_TOKEN_PATTERN", () => {
-  it("przepuszcza UUID/hex, odrzuca inne znaki i za długie wartości", () => {
-    expect(ACCESS_TOKEN_PATTERN.test("3f2b9c1e-8d4a-4f6b-9c2d-1a2b3c4d5e6f")).toBe(true);
-    expect(ACCESS_TOKEN_PATTERN.test("abc123")).toBe(true);
-    for (const bad of ["", "a/b", "x?y=1", "<script>", "a b", "x".repeat(129), "tok&reason=invalid"]) {
-      expect(ACCESS_TOKEN_PATTERN.test(bad)).toBe(false);
-    }
   });
 });
 
