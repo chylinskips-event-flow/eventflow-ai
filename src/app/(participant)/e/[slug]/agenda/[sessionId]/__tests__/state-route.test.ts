@@ -8,7 +8,7 @@ const ctx = {
     session: { starts_at: string | null; questions_enabled: boolean };
     liveQa: boolean;
   },
-  fail: null as null | "live" | "votes",
+  fail: null as null | "attendee" | "live" | "votes",
   votes: ["q2"] as string[],
   answer: "b" as string | null,
 };
@@ -22,7 +22,15 @@ const shared = {
   poll: { id: "p1", question: "?", status: "open", created_at: "2026-12-15T09:00:00.000Z", total: 0, results: [] },
 };
 
-vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
+vi.mock("@/lib/attendee-session", async () => {
+  const { TransientDbError } = await import("@/lib/db-errors");
+  return {
+    getCurrentAttendee: async () => {
+      if (ctx.fail === "attendee") throw new TransientDbError("attendee", "57014");
+      return ctx.attendee;
+    },
+  };
+});
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/engagement-live", () => ({
   getSessionLiveCached: async () => {
@@ -106,5 +114,13 @@ describe("GET …/agenda/[sessionId]/state", () => {
       ctx.fail = fail;
       expect((await call()).status).toBe(503);
     }
+  });
+
+  it("błąd bazy przy odczycie uczestnika z cookie: 503, a nie 401 (to nie wylogowanie)", async () => {
+    ctx.fail = "attendee";
+    const res = await call();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "unavailable" });
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 });

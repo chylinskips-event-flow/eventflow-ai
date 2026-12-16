@@ -2,6 +2,7 @@
 // KAŻDĄ funkcję wywoływać dopiero po autoryzacji: getCurrentAttendee() (uczestnik),
 // getOwnEvent() (organizator) albo tokenem rzutnika (getQaProjectorState).
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingDbFunction, TransientDbError } from "@/lib/db-errors";
 import {
   parsePollOptions,
   pollResults,
@@ -62,15 +63,24 @@ export type PollView = {
   created_at: string;
 };
 
-async function pollCounts(pollIds: string[]): Promise<Map<string, Record<string, number>>> {
+/**
+ * strict: błąd (inny niż brak funkcji) rzuca — tylko dla migawki sali, która trafia do wspólnego cache
+ * (zerowe wyniki widziałaby cała sala). Ekrany odświeżające się same (rzutnik, moderator, organizator)
+ * dostają jak dawniej puste wyniki na jeden cykl — rzut wyjątku zatrzymałby ich odświeżanie.
+ */
+async function pollCounts(
+  pollIds: string[],
+  { strict = false }: { strict?: boolean } = {},
+): Promise<Map<string, Record<string, number>>> {
   const map = new Map<string, Record<string, number>>();
   if (pollIds.length === 0) return map;
   const { data, error } = await createAdminClient().rpc("poll_option_counts", {
     p_poll_ids: pollIds,
   });
   if (error) {
-    // Bez wyników ankiety strona nadal działa (np. nieodświeżony schemat PostgREST).
-    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code, message: error.message }));
+    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code }));
+    // Bez funkcji (nieodświeżony schemat PostgREST) strona działa bez wyników.
+    if (strict && !isMissingDbFunction(error)) throw new TransientDbError("poll counts", error.code);
     return map;
   }
   for (const row of (data ?? []) as { poll_id: string; option_id: string; votes: number }[]) {
@@ -137,8 +147,8 @@ export type SessionSharedState = {
 const SESSION_QUESTIONS_LIMIT = 1000;
 
 /**
- * Błąd odczytu pytań rzuca (pusta lista w cache ukryłaby pytania całej sali). Błąd ankiety jak dawniej
- * nie wywraca strony: bez ankiety albo bez wyników — w cache najwyżej na kilka sekund.
+ * Błąd odczytu pytań, ankiety albo wyników rzuca (pusta lista albo brak ankiety w cache ukryłyby je całej
+ * sali); wywołujący pokazuje „spróbuj za chwilę” i ponawia.
  * `asOf` = chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed nią.
  */
 export async function readSessionSharedState(
@@ -168,10 +178,12 @@ export async function readSessionSharedState(
   }
   if (pollRes.error) {
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
+    // Nie „brak ankiety”: inaczej ankieta znika całej sali (wynik idzie do wspólnego cache).
+    throw new TransientDbError("poll", pollRes.error.code);
   }
 
-  const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
-  const counts = pollRow ? await pollCounts([pollRow.id]) : null;
+  const pollRow = pollRes.data as PollRow | null;
+  const counts = pollRow ? await pollCounts([pollRow.id], { strict: true }) : null;
 
   const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
   return {

@@ -557,19 +557,26 @@ export default async function ParticipantEventPage({
   const programVisible = isProgramVisible(event);
   // Zawsze service_role: dostęp jest już ustalony wyżej (published/live albo podgląd właściciela).
   // Publicznych polityk RLS na tych tabelach nie ma — wystawiały kolumny z tokenami.
-  const [sections, sessions, speakers, eventSections, publicTicketTypes, partners, usesTickets, paidTicketsAllowed] =
+  const [sections, sessions, speakers, eventSections, ticketTypesRead, partners, usesTickets, paidTicketsAllowed] =
     await Promise.all([
       getPublicContentSections(event.id),
       // Program i partnerzy ukryci do premiery etapu (event-stages.ts) — bez bloków i liczników.
       programVisible ? getPublicSessions(event.id) : Promise.resolve([]),
       programVisible ? getPublicSpeakers(event.id) : Promise.resolve([]),
       getPublicEventSections(event.id),
-      getPublicTicketTypes(event.id),
+      getPublicTicketTypes(event.id).then(
+        (types) => ({ types, error: null as unknown }),
+        (error: unknown) => ({ types: [] as Awaited<ReturnType<typeof getPublicTicketTypes>>, error }),
+      ),
       isPartnersVisible(event) ? getPublicPartners(event.id) : Promise.resolve([]),
       getPublicUsesTickets(event.id),
       getPublicOrgFlags(event.organization_id).then((f) => f.ticketsPaid),
     ]);
 
+  // Wydarzenie bez biletów nie potrzebuje listy — chwilowy błąd RPC nie może wywrócić strony.
+  // Przy biletach błąd rzuca (ekran „Spróbuj ponownie”), zamiast udawać „brak biletów”.
+  if (ticketTypesRead.error && usesTickets) throw ticketTypesRead.error;
+  const publicTicketTypes = ticketTypesRead.types;
   const hasTickets = publicTicketTypes.length > 0;
   // Wydarzenie z biletami nie ma darmowej rejestracji, także po zamknięciu sprzedaży.
   const registerHref = usesTickets ? "#register" : buildEventInternalPath(slug, "/register", origin);

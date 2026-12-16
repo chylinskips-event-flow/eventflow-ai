@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 // Galeria — widok uczestnika i zgłoszenia (bez bazy: atrapa klienta service_role).
 // Dostęp tylko po check-inie i publikacji, tylko do zdjęć własnego eventu; „To ja” tylko dla
@@ -476,5 +477,56 @@ describe("logi", () => {
     const logged = JSON.stringify(spies.flatMap((s) => s.mock.calls));
     expect(logged).not.toContain("TAJNA-TRESC");
     expect(logged).not.toContain("token=SECRET");
+  });
+});
+
+describe("chwilowy błąd bazy ≠ „galeria niedostępna”", () => {
+  const DB_ERROR = { data: null, error: { code: "57014", message: "timeout" } };
+
+  it("błąd odczytu ustawień → TransientDbError na stronie, kafelek w menu po prostu znika", async () => {
+    seed();
+    db.tables.event_gallery_settings = () => DB_ERROR;
+    const err = await lib.resolveParticipantGallery("next-stop-lodz").catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    // Layout / strona główna: bez wywracania całej strony.
+    expect(await lib.canSeeGallery(eventA as never, attendee() as never)).toBe(false);
+  });
+
+  it("akcje: błąd odczytu → komunikat „spróbuj ponownie”, nie „Galeria jest niedostępna”", async () => {
+    seed();
+    db.tables.event_gallery_settings = () => DB_ERROR;
+    expect(await participant.loadParticipantPhotos("next-stop-lodz", {})).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+    expect(await participant.reportParticipantPhoto("next-stop-lodz", P1, "remove_me", "")).toEqual({
+      ok: false,
+      error: TRANSIENT_MESSAGE,
+    });
+    expect(await participant.getParticipantPhotoView("next-stop-lodz", P1)).toBeNull();
+    expect(await participant.toggleParticipantPhotoTag("next-stop-lodz", P1, true)).toBe(false);
+  });
+
+  it("błąd odczytu zdjęć → TransientDbError zamiast pustej galerii", async () => {
+    seed();
+    db.tables.event_photos = () => DB_ERROR;
+    const err = await lib.listParticipantPhotos(EVENT_A, ATT_A).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    expect(await participant.loadParticipantPhotos("next-stop-lodz", {})).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+  });
+
+  it("błąd odczytu otwartych zgłoszeń → nie pokazujemy zdjęć, które mogły zostać zgłoszone", async () => {
+    seed();
+    db.tables.event_photo_reports = () => DB_ERROR;
+    const err = await lib.listParticipantPhotos(EVENT_A, ATT_A).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+    const urlErr = await lib.getParticipantPhotoUrl(EVENT_A, P1, "view").catch((e) => e);
+    expect(isTransientDbError(urlErr)).toBe(true);
+    expect(db.storage.createSignedUrl).not.toHaveBeenCalled();
+  });
+
+  it("zgłoszenie: błąd odczytu zdjęcia → chwilowy, nie „Zdjęcie nie istnieje.”", async () => {
+    seed();
+    db.tables.event_photos = () => DB_ERROR;
+    const res = await participant.reportParticipantPhoto("next-stop-lodz", P1, "remove_me", "");
+    expect(res).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
+    expect(inserts("event_photo_reports")).toHaveLength(0);
   });
 });

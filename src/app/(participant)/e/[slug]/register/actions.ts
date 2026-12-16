@@ -20,6 +20,7 @@ import {
   isActiveEmailConflict,
 } from "@/lib/duplicate-registration";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
+import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 import {
   EMAIL_MAX,
   NAME_MAX,
@@ -32,11 +33,32 @@ import {
 export type RegisterAttendeeState = {
   status: "idle" | "error" | "already_registered";
   message?: string;
+  /** Chwilowy problem z bazą — ponowienie za chwilę ma sens (dane formularza są poprawne). */
+  retryable?: boolean;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function registerAttendee(
+  eventId: string,
+  slug: string,
+  prevState: RegisterAttendeeState,
+  formData: FormData,
+): Promise<RegisterAttendeeState> {
+  try {
+    return await registerAttendeeUnsafe(eventId, slug, prevState, formData);
+  } catch (error) {
+    // Chwilowa awaria bazy (odczyt wydarzenia, biletów…) to nie „wydarzenie nie istnieje” —
+    // zwracamy komunikat zamiast wyjątku. redirect() i inne błędy lecą dalej bez zmian.
+    if (isTransientDbError(error)) {
+      console.error("[registration] db read failed:", error.code || "unknown");
+      return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+    }
+    throw error;
+  }
+}
+
+async function registerAttendeeUnsafe(
   eventId: string,
   slug: string,
   _prevState: RegisterAttendeeState,
@@ -81,12 +103,13 @@ export async function registerAttendee(
   const trimmedEmail = email.trim();
   const trimmedFirstName = firstName.trim();
 
-  const { data: event } = await supabase
+  const { data: event, error: eventError } = await supabase
     .from("events")
     .select("*")
     .eq("id", eventId)
     .is("deleted_at", null)
     .maybeSingle<Event>();
+  throwIfDbError("register event", eventError);
 
   if (!event) {
     return {

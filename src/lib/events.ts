@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import { getCurrentMembership } from "@/lib/organizations";
 import { hasOrgWideAccess, roleAtLeast, scopeIncludes, type OrgRole } from "@/lib/org-roles";
 
@@ -178,10 +179,8 @@ export const getEventBySlugForRegistration = cache(async function (
     .is("deleted_at", null)
     .maybeSingle();
 
-  if (error) {
-    return null;
-  }
-
+  // Błąd bazy to nie „wydarzenie nie istnieje” (fałszywe 404 w szczycie).
+  throwIfDbError("event by slug", error);
   return data;
 });
 

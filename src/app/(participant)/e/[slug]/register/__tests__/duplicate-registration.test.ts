@@ -16,9 +16,13 @@ const UNIQUE_EMAIL_ERROR = {
 };
 const mail = { confirmation: vi.fn(async () => {}), pending: vi.fn(async () => {}) };
 const cookieSets: string[] = [];
-const requestAccessLinkForEmail = vi.fn<(p: { slug: string; email: unknown }) => Promise<{ status: "sent" }>>(
+type AccessLinkStatus = "sent" | "rate_limited" | "unavailable" | "invalid" | "error";
+const requestAccessLinkForEmail = vi.fn<(p: { slug: string; email: unknown }) => Promise<{ status: AccessLinkStatus }>>(
   async () => ({ status: "sent" }),
 );
+// Chwilowa awaria bazy: odczyt z tej tabeli zwraca błąd (jak przekroczony czas zapytania).
+const failing = { table: null as string | null };
+const DB_TIMEOUT = { code: "57014", message: "canceling statement due to statement timeout" };
 
 function unescapeLike(pattern: string) {
   return pattern.replace(/\\(.)/g, "$1");
@@ -39,7 +43,8 @@ vi.mock("@/lib/supabase/admin", () => ({
         ilike: (col: string, pattern: string) => (
           filters.push((r) => String(r[col]).toLowerCase() === unescapeLike(pattern).toLowerCase()), b
         ),
-        maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+        maybeSingle: async () =>
+          failing.table === table ? { data: null, error: DB_TIMEOUT } : { data: rows()[0] ?? null, error: null },
         single: async () => ({
           data: insertRow ? { qr_code_token: "qr-new", check_in_token: "ci-new" } : null,
           error: insertError,
@@ -55,8 +60,12 @@ vi.mock("@/lib/supabase/admin", () => ({
           db.attendees.push(insertRow);
           return b;
         },
-        then: (resolve: (v: { count: number; data: unknown; error: null }) => unknown) =>
-          resolve({ count: rows().length, data: rows(), error: null }),
+        then: (resolve: (v: { count: number | null; data: unknown; error: unknown }) => unknown) =>
+          resolve(
+            failing.table === table
+              ? { count: null, data: null, error: DB_TIMEOUT }
+              : { count: rows().length, data: rows(), error: null },
+          ),
       };
       return b;
     },
@@ -82,9 +91,13 @@ vi.mock("@/lib/email/attendee-confirmation", () => ({
 vi.mock("@/lib/entitlements", () => ({ ATTENDEE_LIMIT_MESSAGE: "limit", isAttendeeLimitReached: async () => false }));
 
 const { registerAttendee } = await import("../actions");
-const { DUPLICATE_REGISTRATION_MESSAGE, DUPLICATE_PENDING_REGISTRATION_MESSAGE } = await import(
-  "@/lib/duplicate-registration"
-);
+const {
+  DUPLICATE_REGISTRATION_MESSAGE,
+  DUPLICATE_PENDING_REGISTRATION_MESSAGE,
+  DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE,
+  DUPLICATE_REGISTRATION_ERROR_MESSAGE,
+} = await import("@/lib/duplicate-registration");
+const { TRANSIENT_MESSAGE } = await import("@/lib/db-errors");
 
 function form(email: string) {
   const fd = new FormData();
@@ -113,6 +126,7 @@ beforeEach(() => {
   db.ticket_types = [];
   inserted.length = 0;
   race.winner = null;
+  failing.table = null;
   cookieSets.length = 0;
   mail.confirmation.mockClear();
   mail.pending.mockClear();
@@ -179,6 +193,64 @@ describe("rejestracja — duplikaty adresu w jednym wydarzeniu", () => {
     db.attendees = [{ id: "a0", event_id: "ev1", email: "a_b@example.com", status: "approved" }];
     expect((await register("ev1", "expo", "a%b@example.com")).status).toBe("redirect");
     expect(inserted).toHaveLength(1);
+  });
+});
+
+describe("rejestracja — duplikat, gdy link NIE został wysłany", () => {
+  it("limit „Wejdź ponownie” wyczerpany: uczciwy komunikat, bez „Wysłaliśmy”", async () => {
+    requestAccessLinkForEmail.mockResolvedValueOnce({ status: "rate_limited" });
+    const res = await register("ev1", "expo", "ania@example.com");
+    expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE });
+    expect(JSON.stringify(res)).not.toMatch(/Wysłaliśmy/);
+    expect(JSON.stringify(res)).toMatch(/Wejdź ponownie/);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it.each(["unavailable", "invalid", "error"] as const)(
+    "status %s: komunikat o błędzie wysyłki, bez „Wysłaliśmy”",
+    async (status) => {
+      requestAccessLinkForEmail.mockResolvedValueOnce({ status });
+      const res = await register("ev1", "expo", "ania@example.com");
+      expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_ERROR_MESSAGE });
+      expect(JSON.stringify(res)).not.toMatch(/Wysłaliśmy/);
+      expect(inserted).toHaveLength(0);
+    },
+  );
+
+  it("„Wysłaliśmy” tylko przy faktycznie przyjętej prośbie (sent)", async () => {
+    for (const msg of [DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE, DUPLICATE_REGISTRATION_ERROR_MESSAGE]) {
+      expect(msg).not.toMatch(/Wysłaliśmy/);
+    }
+    expect(DUPLICATE_REGISTRATION_MESSAGE).toMatch(/Wysłaliśmy/);
+  });
+});
+
+describe("rejestracja — chwilowa awaria bazy", () => {
+  it("błąd odczytu wydarzenia: komunikat „spróbuj za chwilę”, nie „nie udało się” ani wyjątek", async () => {
+    failing.table = "events";
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await register("ev1", "expo", "jan@example.com");
+    expect(res).toEqual({ status: "error", message: TRANSIENT_MESSAGE, retryable: true });
+    expect(inserted).toHaveLength(0);
+    expect(cookieSets).toHaveLength(0);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("jan@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("błąd sprawdzenia biletów: bez rejestracji z pominięciem płatności, komunikat przejściowy", async () => {
+    failing.table = "ticket_types";
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await register("ev1", "expo", "jan@example.com");
+    expect(res).toEqual({ status: "error", message: TRANSIENT_MESSAGE, retryable: true });
+    expect(inserted).toHaveLength(0);
+    errorLog.mockRestore();
+  });
+
+  it("nieistniejące wydarzenie przy sprawnej bazie: dotychczasowy komunikat (bez zmian)", async () => {
+    expect(await register("brak", "brak", "jan@example.com")).toEqual({
+      status: "error",
+      message: "Nie udało się zarejestrować. Spróbuj ponownie.",
+    });
   });
 });
 

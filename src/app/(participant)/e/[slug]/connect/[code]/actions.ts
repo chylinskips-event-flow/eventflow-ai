@@ -10,10 +10,13 @@ import { buildEventInternalPath } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkNetworkingQuestProgress } from "@/lib/gamification";
 import { planQrConnect, type PairContactRow } from "@/lib/contact-connect";
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 export type ConnectActionState = {
   status: "error";
   message: string;
+  /** Chwilowy problem z bazą — warto spróbować ponownie za chwilę. */
+  retryable?: boolean;
 };
 
 /**
@@ -33,6 +36,21 @@ export type ConnectActionState = {
  * server-side, nigdy attendee_id z klienta.
  */
 export async function connectViaCode(
+  slug: string,
+  code: string,
+): Promise<ConnectActionState> {
+  try {
+    return await connectViaCodeImpl(slug, code);
+  } catch (e) {
+    // Chwilowy błąd bazy (sesja, właściciel kodu) ≠ „Sesja wygasła” / „Nieprawidłowy kod”.
+    // Wszystko inne — w tym redirect() po sukcesie — leci dalej.
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[connect] ${e.message}`);
+    return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+  }
+}
+
+async function connectViaCodeImpl(
   slug: string,
   code: string,
 ): Promise<ConnectActionState> {

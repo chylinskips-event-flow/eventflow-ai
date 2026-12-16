@@ -14,12 +14,24 @@ export function NetworkingToggle({
 }) {
   const [visible, setVisible] = useState(initialVisible);
   const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
 
   function handleChange(checked: boolean) {
-    // Optymistycznie aktualizujemy UI od razu, zapis idzie w tle.
+    // Optymistycznie aktualizujemy UI od razu, zapis idzie w tle. Gdy się nie uda — wracamy i mówimy o tym.
+    const previous = visible;
     setVisible(checked);
+    setError(null);
     startTransition(async () => {
-      await updateNetworkingVisibility(slug, checked);
+      try {
+        const result = await updateNetworkingVisibility(slug, checked);
+        if (!result.ok) {
+          setVisible(previous);
+          setError(result.message);
+        }
+      } catch {
+        setVisible(previous);
+        setError("Brak połączenia. Spróbuj ponownie.");
+      }
     });
   }
 
@@ -42,6 +54,11 @@ export function NetworkingToggle({
         </p>
         {isPending && (
           <p className="text-xs text-muted-foreground">Zapisywanie…</p>
+        )}
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
         )}
       </div>
     </div>

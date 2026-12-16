@@ -165,7 +165,12 @@ export type ModeratorPanelData = {
 export async function getModeratorPanelData(ctx: ModeratorContext): Promise<ModeratorPanelData> {
   const admin = createAdminClient();
   const [allSessions, alerts, notes, partnersRes] = await Promise.all([
-    getEventSessionsForParticipant(ctx.event.id),
+    // Panel odświeża się sam co kilka sekund: chwilowy błąd = pusta lista na jeden cykl, nie ekran błędu
+    // (ten zatrzymałby odświeżanie na scenie).
+    getEventSessionsForParticipant(ctx.event.id).catch((e: unknown) => {
+      console.error("[moderator] sessions read failed", e instanceof Error ? e.message : "unknown");
+      return [];
+    }),
     getEventAlerts(ctx.event.id),
     getModeratorNotes(ctx.event.id),
     admin

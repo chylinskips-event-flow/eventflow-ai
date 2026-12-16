@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 
 export type Partner = {
   id: string;
@@ -54,12 +55,14 @@ export async function getPartnerByTokenAndEventSlug(
   eventSlug: string,
 ): Promise<Partner | null> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("partners")
     .select("*, events!inner(slug)")
     .eq("qr_code_token", token)
     .eq("events.slug", eventSlug)
     .maybeSingle();
+  // Błąd odczytu ≠ brak stoiska: rzucamy, zamiast pokazać „Nie znaleziono stoiska”.
+  throwIfDbError("partner by token", error);
 
   if (!data) return null;
   const { events: _e, ...partner } = data as Partner & { events: { slug: string } };
@@ -111,10 +114,11 @@ export async function getPartnerStats(
 
 /** Partnerzy eventu przez service_role — strony uczestnika / podgląd organizatora (po autoryzacji). */
 export async function getEventPartnersForParticipant(eventId: string): Promise<Partner[]> {
-  const { data } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("partners")
     .select("*")
     .eq("event_id", eventId)
     .order("name", { ascending: true });
+  throwIfDbError("partners", error);
   return (data ?? []) as Partner[];
 }

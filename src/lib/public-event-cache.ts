@@ -21,6 +21,7 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import type { Event } from "@/lib/events";
 import { getEventSessionById, getEventSessionsForParticipant, mapSessionRows, SESSION_SELECT, type Session } from "@/lib/sessions";
 import { getEventSpeakersForParticipant, type Speaker } from "@/lib/speakers";
@@ -77,7 +78,8 @@ async function readEventBySlugFresh(slug: string): Promise<Event | null> {
     .eq("slug", slug)
     .is("deleted_at", null)
     .maybeSingle();
-  if (error) return null;
+  // Baza nie odpowiada → TransientDbError (ekran „Spróbuj ponownie”), nie fałszywe 404.
+  throwIfDbError("event by slug", error);
   return (data as Event | null) ?? null;
 }
 
@@ -99,9 +101,8 @@ async function cachedEventBySlug(slug: string): Promise<Event> {
 
 /**
  * Wydarzenie po adresie do WYŚWIETLENIA strony (layout, strona główna, agenda, sesja, prelegenci,
- * partnerzy, beacon odwiedzin). null = nie ma takiego wydarzenia (albo baza nie odpowiada i świeży odczyt
- * też zawiódł — jak dotąd w getEventBySlugForRegistration). Akcje i rejestracja czytają świeżo
- * (getEventBySlugForRegistration).
+ * partnerzy, beacon odwiedzin). null = nie ma takiego wydarzenia. Gdy baza nie odpowiada (cache i świeży
+ * odczyt zawiodły), rzuca TransientDbError. Akcje i rejestracja czytają świeżo (getEventBySlugForRegistration).
  */
 export const getPublicEventBySlug = cache(async (slug: string): Promise<Event | null> => {
   try {

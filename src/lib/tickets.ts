@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 
 // ---- Types ---------------------------------------------------------------
 
@@ -153,11 +154,13 @@ export async function getTicketTypes(eventId: string): Promise<TicketType[]> {
  * i pulę miejsc.
  */
 export async function eventUsesTickets(eventId: string): Promise<boolean> {
-  const { count } = await createAdminClient()
+  const { count, error } = await createAdminClient()
     .from("ticket_types")
     .select("id", { count: "exact", head: true })
     .eq("event_id", eventId)
     .eq("enabled", true);
+  // Błąd bazy nie może znaczyć „bez biletów” — inaczej darmowa rejestracja omija płatność.
+  throwIfDbError("ticket_types", error);
   return (count ?? 0) > 0;
 }
 
@@ -167,9 +170,11 @@ export const TICKETS_ONLY_MESSAGE =
 /** Enabled types within their sale window — for public display. Includes paid/pending breakdown. */
 export async function getPublicTicketTypes(eventId: string): Promise<TicketType[]> {
   const supabase = createAdminClient();
-  const { data } = await supabase.rpc("get_ticket_types_with_availability", {
+  const { data, error } = await supabase.rpc("get_ticket_types_with_availability", {
     p_event_id: eventId,
   });
+  // Błąd bazy to nie „brak biletów w sprzedaży”.
+  throwIfDbError("ticket availability", error);
   if (!data) return [];
   const now = new Date();
   return (data as TicketType[]).filter(

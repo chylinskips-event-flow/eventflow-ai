@@ -87,7 +87,11 @@ export default async function AttendeesPage({
   ];
 
   // Sekcja "Polecane kontakty" — CZYSTY odczyt cache (zero LLM tutaj).
-  const cachedMatches = await getCachedMatches(event.id, attendee.id);
+  // Dodatek do katalogu: chwilowy błąd ukrywa sekcję, nie całą stronę.
+  const cachedMatches = await getCachedMatches(event.id, attendee.id).catch((e: unknown) => {
+    console.error("[attendees] matches read failed", e instanceof Error ? e.message : "unknown");
+    return [];
+  });
   const recommended: RecommendedMatch[] = cachedMatches.map((match) => ({
     id: match.attendee.id,
     first_name: match.attendee.first_name,
