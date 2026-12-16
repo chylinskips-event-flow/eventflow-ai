@@ -16,6 +16,10 @@ import {
   sleep,
 } from "./lib.mjs";
 
+// Ten sam odstęp ponowień co telefon (src/lib/engagement-live-core.ts: pollRetryDelay).
+const POLL_RETRY_BUDGET_MS = 60_000;
+const pollRetryDelay = (attempt, random) => Math.round(Math.min(1000 * 2 ** Math.max(0, attempt - 1), 8000) * (0.5 + random));
+
 const st = loadState();
 const L = st.live;
 const db = admin();
@@ -122,8 +126,67 @@ const TESTS = {
     return { pass: qq.vote_count === count, details: { vote_count: qq.vote_count, glosyWBazie: count, http: tally(res) } };
   },
 
-  // 200 osób odpowiada w ankiecie, każda 3 razy naraz z różnymi odpowiedziami
+  // 200 osób odpowiada w ankiecie w ciągu 3 s, tak jak robi to telefon (session-engagement.tsx):
+  // jedna próba naraz, wysyłany ostatni wybór, chwilowe błędy ponawiane z losowym odstępem do 60 s.
+  // Co trzecia osoba zmienia zdanie zaraz po pierwszym wyborze. Zaliczony: każda osoba ma w bazie
+  // swój OSTATNI wybór.
   async ankieta() {
+    const id = await actionId("answerPoll", st);
+    const path = `/e/${L.slug}/agenda/${L.sessionId}`;
+    const people = st.attendees.slice(300, 500);
+    const ids = people.map((p) => p.id);
+    await db.from("poll_answers").delete().eq("poll_id", L.pollId).in("attendee_id", ids);
+    const opts = ["a", "b", "c"];
+    const res = [];
+    const people_ = await Promise.all(
+      people.map((a, i) =>
+        spread(async () => {
+          const cookie = attendeeCookie(L.id, a.token);
+          const t0 = Date.now();
+          let seq = Date.now();
+          let desired = opts[i % 3];
+          // zmiana zdania w trakcie pierwszego zapisu (wyśle się po nim — ostatni wybór wygrywa)
+          const change = i % 3 === 0 ? sleep(Math.random() * 1500).then(() => { desired = opts[(i + 1) % 3]; seq = Math.max(Date.now(), seq + 1); }) : null;
+          let attempt = 0;
+          for (;;) {
+            const sent = desired;
+            const r = await statusOf(callAction(path, id, [L.slug, L.sessionId, L.pollId, sent, seq], { cookie }));
+            res.push(r);
+            const ok = r.http === 200 && /"status":"success"/.test(r.body);
+            if (ok && desired === sent && change) await change; // zmiana zdania jeszcze przed nami
+            if (ok && desired === sent) return { id: a.id, want: sent, ok: true, ms: Date.now() - t0, attempts: attempt + 1 };
+            if (ok) continue; // nowszy wybór czeka — od razu
+            // Jak telefon: każda odpowiedź inna niż wynik akcji (HTML 4xx/5xx, zerwane połączenie) to wyjątek → ponowienie.
+            const retryable = r.http !== 200 || /"retryable":true/.test(r.body);
+            if (!retryable || Date.now() - t0 > POLL_RETRY_BUDGET_MS) return { id: a.id, want: desired, ok: false, ms: Date.now() - t0, attempts: attempt + 1 };
+            attempt += 1;
+            await sleep(pollRetryDelay(attempt, Math.random()));
+          }
+        }),
+      ),
+    );
+    const { data: saved } = await db.from("poll_answers").select("attendee_id, selected_option_id").eq("poll_id", L.pollId).in("attendee_id", ids);
+    const byId = new Map((saved ?? []).map((r) => [r.attendee_id, r.selected_option_id]));
+    const correct = people_.filter((p) => byId.get(p.id) === p.want).length;
+    const ms = people_.filter((p) => p.ok).map((p) => p.ms).sort((x, y) => x - y);
+    const q = (p) => (ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * p))] : null);
+    return {
+      pass: correct === people.length,
+      details: {
+        ostatniWyborWBazie: correct,
+        osoby: people.length,
+        zapisanePrzezKlienta: people_.filter((p) => p.ok).length,
+        czasDoZapisu: { p50: q(0.5), p95: q(0.95), max: ms.at(-1) ?? null },
+        zPonowieniami: people_.filter((p) => p.attempts > 1).length,
+        zadan: res.length,
+        http: tally(res),
+      },
+    };
+  },
+
+  // Zalew bez zachowania telefonu: 200 osób, każda 3 odpowiedzi naraz (600 żądań, bez ponawiania).
+  // Telefon tak nie wysyła — test pokazuje zapas serwera. Uruchamiany tylko z nazwy: race.mjs ankietaZalew
+  async ankietaZalew() {
     const id = await actionId("answerPoll", st);
     const path = `/e/${L.slug}/agenda/${L.sessionId}`;
     const people = st.attendees.slice(300, 500);
@@ -149,7 +212,9 @@ function tally(res) {
   return out;
 }
 
-const names = args._.length ? args._ : Object.keys(TESTS);
+// Uruchamiane tylko z nazwy (nie w domyślnym zestawie).
+const ON_DEMAND = new Set(["ankietaZalew"]);
+const names = args._.length ? args._ : Object.keys(TESTS).filter((n) => !ON_DEMAND.has(n));
 const unknown = names.filter((n) => !TESTS[n]);
 if (unknown.length) {
   console.error(`Nieznane testy: ${unknown.join(", ")}. Dostępne: ${Object.keys(TESTS).join(", ")}`);

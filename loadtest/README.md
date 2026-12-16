@@ -86,7 +86,7 @@ Skrypt nie wystartuje, jeśli którykolwiek warunek nie jest spełniony:
 | `strona` | Przeglądanie: strona wydarzenia → agenda → sesja, przerwy 3–8 s |
 | `rejestracja` | N nowych osób wysyła formularz rejestracji w oknie `--window` s |
 | `checkin` | N osób przychodzi w oknie `--window` s, obsługuje je `--stations` stanowisk recepcji |
-| `race.mjs` | Zapisy w tej samej chwili: ostatnie bilety, ten sam e-mail, limit pytań, podwójny skan, licznik głosów, ankieta |
+| `race.mjs` | Zapisy w tej samej chwili: ostatnie bilety, ten sam e-mail, limit pytań, podwójny skan, licznik głosów, ankieta (200 osób jak telefon: ostatni wybór, ponawianie). Zalew 600 żądań naraz tylko z nazwy: `race.mjs ankietaZalew` |
 | `check-actions.mjs` | Same odczyty: czy identyfikatory akcji da się odczytać z działającej aplikacji (lokalnie porównuje z manifestem) |
 | `cleanup.mjs` | Usuwa dane z ostatniego seeda (tylko identyfikatory z pliku stanu, po sprawdzeniu, że to dane testowe) |
 
