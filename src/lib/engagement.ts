@@ -106,25 +106,53 @@ export type ParticipantEngagement = {
   /** Otwarta ankieta sesji (najnowsza). Wyniki widoczne dopiero po oddaniu głosu. */
   poll: (PollView & { myOptionId: string | null }) | null;
   myFeedback: { rating: number; comment: string | null } | null;
+  /** Chwila odczytu części wspólnej (pytania, liczniki, ankieta): ISO, czas serwera. */
+  asOf: string;
 };
 
-export async function getParticipantEngagement(
+type SharedQuestion = {
+  id: string;
+  attendee_id: string;
+  content: string;
+  status: QuestionStatus;
+  vote_count: number;
+  created_at: string;
+  author: string | null;
+  target: string | null;
+};
+
+/**
+ * Część strony sesji wspólna dla wszystkich uczestników (bez danych „moich”), więc może być
+ * w krótkim cache współdzielonym przez całą salę (src/lib/engagement-live.ts).
+ * Zawiera identyfikatory autorów i pytania ukryte — nigdy nie trafia do klienta w tej postaci,
+ * tylko przez buildParticipantEngagement().
+ */
+export type SessionSharedState = {
+  asOf: string;
+  questions: SharedQuestion[];
+  poll: PollView | null;
+};
+
+/** Ile pytań sesji czytamy: najnowsze, więc przy limicie odpadają najstarsze, a nie świeże. */
+const SESSION_QUESTIONS_LIMIT = 1000;
+
+/**
+ * Błąd odczytu pytań rzuca (pusta lista w cache ukryłaby pytania całej sali). Błąd ankiety jak dawniej
+ * nie wywraca strony: bez ankiety albo bez wyników — w cache najwyżej na kilka sekund.
+ * `asOf` = chwila PRZED zapytaniami: migawka zawiera wszystko, co zapisano przed nią.
+ */
+export async function readSessionSharedState(
   sessionId: string,
-  attendeeId: string,
-): Promise<ParticipantEngagement> {
+  asOf: string = new Date().toISOString(),
+): Promise<SessionSharedState> {
   const admin = createAdminClient();
-  const [questionsRes, votesRes, pollRes, feedbackRes] = await Promise.all([
+  const [questionsRes, pollRes] = await Promise.all([
     admin
       .from("questions")
       .select(QUESTION_SELECT)
       .eq("session_id", sessionId)
-      .order("created_at", { ascending: true })
-      .limit(1000),
-    admin
-      .from("question_votes")
-      .select("question_id, questions!inner(session_id)")
-      .eq("attendee_id", attendeeId)
-      .eq("questions.session_id" as never, sessionId),
+      .order("created_at", { ascending: false })
+      .limit(SESSION_QUESTIONS_LIMIT),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
@@ -133,58 +161,122 @@ export async function getParticipantEngagement(
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    admin
-      .from("feedback")
-      .select("rating, comment")
-      .eq("session_id", sessionId)
-      .eq("attendee_id", attendeeId)
-      .maybeSingle(),
   ]);
   if (questionsRes.error) {
-    console.error("[engagement] participant read failed", JSON.stringify({ code: questionsRes.error.code, message: questionsRes.error.message }));
-    throw new Error(`questions read failed: ${questionsRes.error.message}`);
+    console.error("[engagement] participant read failed", JSON.stringify({ code: questionsRes.error.code }));
+    throw new Error(`questions read failed: ${questionsRes.error.code ?? ""}`);
+  }
+  if (pollRes.error) {
+    console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
   }
 
-  const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
-  const voted = new Set((votesRes.data ?? []).map((v) => v.question_id as string));
+  const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
+  const counts = pollRow ? await pollCounts([pollRow.id]) : null;
 
-  const questions = sortQuestions(rows.filter((q) => q.status !== "hidden")).map(
+  const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];
+  return {
+    asOf,
+    questions: rows.map((q) => ({
+      id: q.id,
+      attendee_id: q.attendee_id,
+      content: q.content,
+      status: q.status,
+      vote_count: q.vote_count,
+      created_at: q.created_at,
+      author: publicAuthorName(q.is_anonymous, q.attendees),
+      target: targetName(q),
+    })),
+    poll: pollRow ? toPollView(pollRow, counts?.get(pollRow.id)) : null,
+  };
+}
+
+/** Pytania sesji, na które zagłosował uczestnik. Błąd odczytu rzuca (pusty zbiór zgasiłby jego głosy). */
+export async function readMyQuestionVotes(sessionId: string, attendeeId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient()
+    .from("question_votes")
+    .select("question_id, questions!inner(session_id)")
+    .eq("attendee_id", attendeeId)
+    .eq("questions.session_id" as never, sessionId);
+  if (error) {
+    console.error("[engagement] votes read failed", JSON.stringify({ code: error.code }));
+    throw new Error(`votes read failed: ${error.code ?? ""}`);
+  }
+  return (data ?? []).map((v) => v.question_id as string);
+}
+
+/** Odpowiedź uczestnika w ankiecie (null = jeszcze nie odpowiedział). */
+export async function readMyPollAnswer(pollId: string, attendeeId: string): Promise<string | null> {
+  const { data, error } = await createAdminClient()
+    .from("poll_answers")
+    .select("selected_option_id")
+    .eq("poll_id", pollId)
+    .eq("attendee_id", attendeeId)
+    .maybeSingle();
+  if (error) {
+    console.error("[engagement] poll answer read failed", JSON.stringify({ code: error.code }));
+    throw new Error(`poll answer read failed: ${error.code ?? ""}`);
+  }
+  return (data?.selected_option_id as string | undefined) ?? null;
+}
+
+/** Widok uczestnika: część wspólna + jego głosy, odpowiedź i ocena. Ukryte pytania odpadają tutaj. */
+export function buildParticipantEngagement(
+  shared: SessionSharedState,
+  mine: { votedQuestionIds: string[]; myOptionId: string | null; myFeedback: ParticipantEngagement["myFeedback"] },
+  attendeeId: string,
+): ParticipantEngagement {
+  const voted = new Set(mine.votedQuestionIds);
+  const questions = sortQuestions(shared.questions.filter((q) => q.status !== "hidden")).map(
     (q): ParticipantQuestion => ({
       id: q.id,
       content: q.content,
       status: q.status as ParticipantQuestion["status"],
       vote_count: q.vote_count,
       created_at: q.created_at,
-      author: publicAuthorName(q.is_anonymous, q.attendees),
-      target: targetName(q),
+      author: q.author,
+      target: q.target,
       is_mine: q.attendee_id === attendeeId,
       has_voted: voted.has(q.id),
     }),
   );
-
-  let poll: ParticipantEngagement["poll"] = null;
-  const pollRow = pollRes.data as PollRow | null;
-  if (pollRow) {
-    const [counts, answer] = await Promise.all([
-      pollCounts([pollRow.id]),
-      admin
-        .from("poll_answers")
-        .select("selected_option_id")
-        .eq("poll_id", pollRow.id)
-        .eq("attendee_id", attendeeId)
-        .maybeSingle(),
-    ]);
-    poll = { ...toPollView(pollRow, counts.get(pollRow.id)), myOptionId: answer.data?.selected_option_id ?? null };
-  }
-
   return {
     questions,
-    myQuestionCount: rows.filter((q) => q.attendee_id === attendeeId).length,
-    poll,
-    myFeedback: feedbackRes.data
-      ? { rating: feedbackRes.data.rating, comment: feedbackRes.data.comment }
-      : null,
+    myQuestionCount: shared.questions.filter((q) => q.attendee_id === attendeeId).length,
+    poll: shared.poll ? { ...shared.poll, myOptionId: mine.myOptionId } : null,
+    myFeedback: mine.myFeedback,
+    asOf: shared.asOf,
   };
+}
+
+/** Pełny, świeży odczyt (render strony sesji). Odświeżanie co 10 s idzie przez trasę …/state z cache. */
+export async function getParticipantEngagement(
+  sessionId: string,
+  attendeeId: string,
+): Promise<ParticipantEngagement> {
+  // Render strony: błąd odczytu „moich” danych nie wywraca strony (jak dawniej) — pokazujemy bez nich,
+  // a odświeżenie przez …/state uzupełni je przy najbliższej okazji.
+  const [shared, votedQuestionIds, feedbackRes] = await Promise.all([
+    readSessionSharedState(sessionId),
+    readMyQuestionVotes(sessionId, attendeeId).catch(() => [] as string[]),
+    createAdminClient()
+      .from("feedback")
+      .select("rating, comment")
+      .eq("session_id", sessionId)
+      .eq("attendee_id", attendeeId)
+      .maybeSingle(),
+  ]);
+  const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendeeId).catch(() => null) : null;
+  return buildParticipantEngagement(
+    shared,
+    {
+      votedQuestionIds,
+      myOptionId,
+      myFeedback: feedbackRes.data
+        ? { rating: feedbackRes.data.rating, comment: feedbackRes.data.comment }
+        : null,
+    },
+    attendeeId,
+  );
 }
 
 // ── Organizator ────────────────────────────────────────────────────────────

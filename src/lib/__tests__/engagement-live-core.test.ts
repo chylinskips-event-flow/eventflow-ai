@@ -1,0 +1,184 @@
+import { describe, it, expect } from "vitest";
+import {
+  NO_LOCAL_CHANGES,
+  PENDING_AT,
+  applyLocalChanges,
+  isNewerSnapshot,
+  nextRefreshDelay,
+  optimisticPollResults,
+  pruneLocalChanges,
+  type LiveSnapshot,
+  type LocalChanges,
+} from "@/lib/engagement-live-core";
+
+const T0 = "2026-12-15T10:00:00.000Z";
+const T1 = "2026-12-15T10:00:05.000Z";
+const T2 = "2026-12-15T10:00:10.000Z";
+
+function q(id: string, extra: Partial<LiveSnapshot["questions"][number]> = {}) {
+  return {
+    id,
+    content: `Pytanie ${id}`,
+    status: "pending" as const,
+    vote_count: 0,
+    created_at: T0,
+    author: null,
+    target: null,
+    is_mine: false,
+    has_voted: false,
+    ...extra,
+  };
+}
+
+function snapshot(asOf: string, extra: Partial<LiveSnapshot> = {}): LiveSnapshot {
+  return {
+    asOf,
+    flags: { canAsk: true, canRate: false, questionsEnabled: true },
+    questions: [q("q1", { vote_count: 3 })],
+    myQuestionCount: 0,
+    poll: {
+      id: "p1",
+      question: "Kawa czy herbata?",
+      status: "open",
+      created_at: T0,
+      total: 2,
+      myOptionId: null,
+      results: [
+        { id: "a", label: "Kawa", votes: 1, percent: 50 },
+        { id: "b", label: "Herbata", votes: 1, percent: 50 },
+      ],
+    },
+    ...extra,
+  };
+}
+
+describe("applyLocalChanges — moje kliknięcia widać od razu, cache ich nie cofa", () => {
+  it("bez lokalnych zmian: migawka serwera bez zmian", () => {
+    const s = snapshot(T1);
+    expect(applyLocalChanges(s, NO_LOCAL_CHANGES)).toEqual(s);
+  });
+
+  it("głos zapisany po odczycie migawki: pokazujemy mój głos i licznik", () => {
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, votes: { q1: { voted: true, vote_count: 4, at: T1 } } };
+    const view = applyLocalChanges(snapshot(T0), local);
+    expect(view.questions[0]).toMatchObject({ has_voted: true, vote_count: 4 });
+  });
+
+  it("migawka odczytana po zapisie głosu: wygrywa serwer (uwzględnia też głosy innych)", () => {
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, votes: { q1: { voted: true, vote_count: 4, at: T1 } } };
+    const view = applyLocalChanges(snapshot(T2, { questions: [q("q1", { vote_count: 9, has_voted: true })] }), local);
+    expect(view.questions[0]).toMatchObject({ has_voted: true, vote_count: 9 });
+  });
+
+  it("zapis w toku (PENDING_AT) zawsze przykrywa migawkę", () => {
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, votes: { q1: { voted: true, vote_count: 4, at: PENDING_AT } } };
+    expect(applyLocalChanges(snapshot(T2), local).questions[0]).toMatchObject({ has_voted: true, vote_count: 4 });
+  });
+
+  it("moje nowe pytanie: dopisane, dopóki migawka go nie zawiera; licznik moich pytań rośnie", () => {
+    const mine = q("q-new", { is_mine: true });
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, asked: [{ question: mine, at: T1 }] };
+    const view = applyLocalChanges(snapshot(T0), local);
+    expect(view.questions.map((x) => x.id)).toEqual(["q1", "q-new"]);
+    expect(view.myQuestionCount).toBe(1);
+  });
+
+  it("moje pytanie już w migawce (np. z innego odświeżenia): bez duplikatu", () => {
+    const mine = q("q-new", { is_mine: true });
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, asked: [{ question: mine, at: T1 }] };
+    const view = applyLocalChanges(snapshot(T0, { questions: [q("q1"), mine], myQuestionCount: 1 }), local);
+    expect(view.questions.map((x) => x.id)).toEqual(["q1", "q-new"]);
+    expect(view.myQuestionCount).toBe(1);
+  });
+
+  it("odpowiedź w ankiecie: moja opcja i wyniki z nią, dopóki migawka jest starsza", () => {
+    const local: LocalChanges = {
+      ...NO_LOCAL_CHANGES,
+      poll: { pollId: "p1", myOptionId: "a", ...optimisticPollResults(snapshot(T0).poll!.results, null, "a"), at: T1 },
+    };
+    const view = applyLocalChanges(snapshot(T0), local);
+    expect(view.poll).toMatchObject({ myOptionId: "a", total: 3 });
+    expect(view.poll!.results.map((r) => r.votes)).toEqual([2, 1]);
+  });
+
+  it("lokalna odpowiedź do innej ankiety (organizator otworzył nową) nie przykrywa nowej", () => {
+    const local: LocalChanges = {
+      ...NO_LOCAL_CHANGES,
+      poll: { pollId: "p-stara", myOptionId: "a", results: [], total: 0, at: T1 },
+    };
+    expect(applyLocalChanges(snapshot(T0), local).poll).toMatchObject({ id: "p1", myOptionId: null, total: 2 });
+  });
+
+  it("ankieta zamknięta w migawce: lokalna odpowiedź jej nie przywraca", () => {
+    const local: LocalChanges = {
+      ...NO_LOCAL_CHANGES,
+      poll: { pollId: "p1", myOptionId: "a", results: [], total: 0, at: T1 },
+    };
+    expect(applyLocalChanges(snapshot(T0, { poll: null }), local).poll).toBeNull();
+  });
+});
+
+describe("pruneLocalChanges", () => {
+  it("usuwa zmiany zawarte w migawce, zostawia nowsze i te w toku", () => {
+    const local: LocalChanges = {
+      votes: {
+        stary: { voted: true, vote_count: 1, at: T0 },
+        nowy: { voted: true, vote_count: 1, at: T2 },
+        wToku: { voted: false, vote_count: 0, at: PENDING_AT },
+      },
+      poll: { pollId: "p1", myOptionId: "a", results: [], total: 0, at: T0 },
+      asked: [
+        { question: q("x"), at: T0 },
+        { question: q("y"), at: T2 },
+      ],
+    };
+    const pruned = pruneLocalChanges(T1, local);
+    expect(Object.keys(pruned.votes).sort()).toEqual(["nowy", "wToku"]);
+    expect(pruned.poll).toBeNull();
+    expect(pruned.asked.map((a) => a.question.id)).toEqual(["y"]);
+  });
+});
+
+describe("isNewerSnapshot", () => {
+  it("starsza migawka (np. z cache sprzed renderu strony) nie zastępuje nowszej", () => {
+    expect(isNewerSnapshot(snapshot(T1), snapshot(T0))).toBe(false);
+    expect(isNewerSnapshot(snapshot(T1), snapshot(T1))).toBe(true);
+    expect(isNewerSnapshot(snapshot(T1), snapshot(T2))).toBe(true);
+  });
+});
+
+describe("optimisticPollResults", () => {
+  const results = snapshot(T0).poll!.results;
+
+  it("pierwsza odpowiedź: +1 do wybranej", () => {
+    const r = optimisticPollResults(results, null, "b");
+    expect(r.total).toBe(3);
+    expect(r.results.map((x) => [x.votes, x.percent])).toEqual([[1, 33], [2, 67]]);
+  });
+
+  it("zmiana zdania: głos przechodzi, suma bez zmian", () => {
+    const r = optimisticPollResults(results, "a", "b");
+    expect(r.total).toBe(2);
+    expect(r.results.map((x) => x.votes)).toEqual([0, 2]);
+  });
+
+  it("nieznana opcja i licznik zero: bez ujemnych wartości", () => {
+    const zero = results.map((x) => ({ ...x, votes: 0, percent: 0 }));
+    const r = optimisticPollResults(zero, "a", "zzz");
+    expect(r.results.map((x) => x.votes)).toEqual([0, 0]);
+  });
+});
+
+describe("nextRefreshDelay", () => {
+  it("10 s z rozrzutem ±30%", () => {
+    expect(nextRefreshDelay(0, 0)).toBe(7_000);
+    expect(nextRefreshDelay(0, 0.5)).toBe(10_000);
+    expect(nextRefreshDelay(0, 0.999999)).toBeLessThanOrEqual(13_000);
+  });
+
+  it("po błędach coraz rzadziej, najwyżej 60 s (± rozrzut)", () => {
+    expect(nextRefreshDelay(1, 0.5)).toBe(20_000);
+    expect(nextRefreshDelay(2, 0.5)).toBe(40_000);
+    expect(nextRefreshDelay(10, 0.5)).toBe(60_000);
+  });
+});

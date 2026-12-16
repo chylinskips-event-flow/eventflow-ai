@@ -103,18 +103,18 @@ const TESTS = {
     return { pass: firstTime === 1, details: { stanowiskaZWynikiem_zameldowano: firstTime, oczekiwane: 1, http: tally(res) } };
   },
 
-  // 150 osób głosuje (i część cofa głos) na jedno pytanie naraz: licznik = liczba głosów
+  // 150 osób głosuje na jedno pytanie naraz, co trzecia klika „tak” i „nie” w tej samej chwili: licznik = liczba głosów
   async licznikGlosow() {
     const q = L.questionIds[39];
-    const id = await actionId("toggleQuestionVote", st);
+    const id = await actionId("setQuestionVote", st);
     const path = `/e/${L.slug}/agenda/${L.sessionId}`;
     const voters = st.attendees.slice(100, 250);
     const res = (await Promise.all(
       voters.flatMap((a, i) => {
         const cookie = attendeeCookie(L.id, a.token);
-        const once = () => statusOf(callAction(path, id, [L.slug, L.sessionId, q], { cookie }));
-        // co trzecia osoba klika dwa razy naraz
-        return [spread(() => Promise.all(i % 3 === 0 ? [once(), once()] : [once()]))];
+        const once = (voted) => statusOf(callAction(path, id, [L.slug, L.sessionId, q, voted], { cookie }));
+        // co trzecia osoba: „tak” i „nie” naraz (wynik dowolny, ale licznik musi się zgadzać)
+        return [spread(() => Promise.all(i % 3 === 0 ? [once(true), once(false)] : [once(true)]))];
       }),
     )).flat();
     const { data: qq } = await db.from("questions").select("vote_count").eq("id", q).single();
