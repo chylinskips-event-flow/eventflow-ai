@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOrigin } from "@/lib/request-origin";
 import { sendStageNoticeBatch, stageNoticeBlocker, startStageNotice, type StageNoticeBatchResult } from "@/lib/stage-notice";
 import { getOwnEvent } from "@/lib/events";
@@ -37,6 +38,7 @@ export async function setStageVisibility(
     console.error("[stages] visibility update failed", JSON.stringify({ code: error.code }));
     return { ok: false, message: "Nie udało się zapisać. Spróbuj ponownie." };
   }
+  invalidatePublicEvent(event.id);
   revalidatePath(`/admin/events/${event.id}`, "layout");
   revalidatePath(`/e/${event.slug}`, "layout");
   revalidatePath(`/embed/${event.slug}`, "layout");

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug } from "@/lib/public-event-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { deviceFrom, isBot, pageFromPath, visitorHash, visitSource } from "@/lib/page-visits-core";
 
@@ -34,7 +34,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!kind || !page) return done();
   if (kind === "registration" && page !== "welcome" && page !== "checkout") return done();
 
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   if (!event || (event.status !== "published" && event.status !== "live")) return done();
 
   const ip =

@@ -252,11 +252,13 @@ export function buildParticipantEngagement(
 export async function getParticipantEngagement(
   sessionId: string,
   attendeeId: string,
+  /** Dane wspólne sali z cache (…/state); bez nich czytamy świeżo. */
+  sharedState?: SessionSharedState,
 ): Promise<ParticipantEngagement> {
   // Render strony: błąd odczytu „moich” danych nie wywraca strony (jak dawniej) — pokazujemy bez nich,
   // a odświeżenie przez …/state uzupełni je przy najbliższej okazji.
   const [shared, votedQuestionIds, feedbackRes] = await Promise.all([
-    readSessionSharedState(sessionId),
+    sharedState ?? readSessionSharedState(sessionId),
     readMyQuestionVotes(sessionId, attendeeId).catch(() => [] as string[]),
     createAdminClient()
       .from("feedback")

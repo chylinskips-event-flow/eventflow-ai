@@ -8,6 +8,7 @@ vi.mock("@/lib/events", () => ({
   isCurrentUserEventOwner: async () => false,
   DEFAULT_INTEREST_OPTIONS: [],
 }));
+vi.mock("@/lib/public-event-cache", () => ({ getPublicEventBySlug: async () => null }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "eventro.pl" }) }));
 vi.mock("next/navigation", async (orig) => ({

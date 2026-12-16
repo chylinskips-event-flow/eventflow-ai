@@ -3,6 +3,7 @@
 import { parseBadgeAvatar, requiredFieldsFromForm } from "@/lib/attendee-fields";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOwnEvent, parseLines } from "@/lib/events";
@@ -199,6 +200,7 @@ export async function updateEvent(
     await Promise.all([removeDomain(oldHost), subdomainsAllowed ? addDomain(newHost) : null]);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Zapisano zmiany." };
@@ -234,6 +236,7 @@ export async function publishEvent(eventId: string) {
     await addDomain(`${data[0].slug}.${ROOT_DOMAIN}`);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
@@ -259,6 +262,7 @@ export async function startEvent(eventId: string) {
     );
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
@@ -284,6 +288,7 @@ export async function completeEvent(eventId: string) {
     );
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
@@ -321,6 +326,7 @@ export async function unpublishEvent(eventId: string): Promise<EventDangerState>
     await removeDomain(host);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath("/admin");
@@ -389,6 +395,7 @@ export async function softDeleteEvent(
     await createAdminClient().from("event_custom_domains").delete().eq("event_id", eventId);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath("/admin");
   redirect("/admin");
 }
@@ -494,6 +501,7 @@ export async function uploadEventLogo(
     if (removeError) console.error("[logo] remove previous file failed:", removeError.message);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Logo zapisane." };
@@ -574,6 +582,7 @@ export async function uploadEventBadgeBg(
     if (removeError) console.error("[badge-bg] remove previous file failed:", removeError.message);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Tło identyfikatora zapisane." };
@@ -599,6 +608,7 @@ export async function removeEventBadgeBg(eventId: string): Promise<EventFormStat
     if (removeError) console.error("[badge-bg] remove file failed:", removeError.message);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Tło usunięte. Identyfikatory znów mają pasek w kolorze akcentu." };
@@ -621,6 +631,7 @@ export async function removeEventLogo(eventId: string): Promise<EventFormState> 
     if (removeError) console.error("[logo] remove file failed:", removeError.message);
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}`);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Logo usunięte." };
@@ -636,6 +647,7 @@ export async function setEventBadgeAvatar(eventId: string, value: string): Promi
   const supabase = await createClient();
   const { error } = await supabase.from("events").update({ badge_avatar: mode }).eq("id", eventId);
   if (error) return { status: "error", message: "Nie udało się zapisać. Spróbuj ponownie." };
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/settings`);
   return { status: "success", message: "Zapisano." };
 }

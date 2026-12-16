@@ -1,12 +1,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Handshake } from "lucide-react";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug, getPublicPartners } from "@/lib/public-event-cache";
 import { isPartnersVisible, PARTNERS_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { getEventPartnersForParticipant } from "@/lib/partners";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionHero, SectionHeroMedia } from "@/components/participant/section-hero";
 import { PartnerGrid } from "../partner-grid";
@@ -16,14 +15,14 @@ export default async function PartnersPage({ params }: { params: Promise<{ slug:
   const origin = getOrigin(await headers());
   const eventRoot = buildEventInternalPath(slug, "", origin) || "/";
 
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   if (!event) redirect(eventRoot);
   const isPublic = event.status === "published" || event.status === "live";
   if (!isPublic && !(await getCurrentAttendee(slug))) redirect(eventRoot);
 
   // Partnerzy ukryci do premiery etapu (event-stages.ts).
   const partnersVisible = isPartnersVisible(event);
-  const partners = partnersVisible ? await getEventPartnersForParticipant(event.id) : [];
+  const partners = partnersVisible ? await getPublicPartners(event.id) : [];
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicOrg } from "@/lib/public-event-tags";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { AuditLogError, auditLog, requireSuperAdmin } from "@/lib/platform-admin";
 import { isBillingEnabled } from "@/lib/entitlements";
@@ -41,6 +42,8 @@ async function withAudit(
 }
 
 function revalidateOrg(organizationId: string) {
+  // Plan i uprawnienia (np. płatne bilety, white label) widać też na publicznych stronach wydarzeń.
+  invalidatePublicOrg(organizationId);
   revalidatePath("/admin/platform");
   revalidatePath(`/admin/platform/organizations/${organizationId}`);
 }

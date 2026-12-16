@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { invalidatePublicOrg } from "@/lib/public-event-tags";
 import {
   checkoutIdempotencyKey,
   hasBlockingStripeSubscription,
@@ -311,6 +312,7 @@ export async function syncSubscription(subscriptionId: string): Promise<SyncResu
     { onConflict: "organization_id" },
   );
   if (error) throw new Error(`subscriptions upsert failed: ${error.message}`);
+  invalidatePublicOrg(organizationId);
 
   return { outcome: "updated", organizationId, planKey, status };
 }

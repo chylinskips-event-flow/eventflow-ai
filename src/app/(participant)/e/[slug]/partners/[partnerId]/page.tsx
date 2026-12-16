@@ -2,13 +2,11 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Building2, Download, ExternalLink, FileText, Gift, Globe, MapPin } from "lucide-react";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug, getPublicPartners } from "@/lib/public-event-cache";
 import { isDraftEvent, NEUTRAL_EVENT_METADATA } from "@/lib/event-metadata";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { createAdminClient } from "@/lib/supabase/admin";
-import type { Partner } from "@/lib/partners";
 import { partnerTierLabel } from "@/lib/partner-options";
 import { getPartnerMaterials } from "@/lib/partner-portal";
 import { MATERIAL_TYPES, SOCIAL_KEYS, SOCIAL_LABELS, formatBytes, parseSocialLinks } from "@/lib/partner-portal-core";
@@ -22,16 +20,11 @@ type Props = { params: Promise<{ slug: string; partnerId: string }> };
 
 async function loadPartner(slug: string, partnerId: string) {
   if (!UUID.test(partnerId)) return null;
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   // Partnerzy ukryci do premiery etapu (event-stages.ts) — wizytówka nie istnieje.
   if (!event || !isPartnersVisible(event)) return null;
-  const { data } = await createAdminClient()
-    .from("partners")
-    .select("*")
-    .eq("id", partnerId)
-    .eq("event_id", event.id)
-    .maybeSingle();
-  return data ? { event, partner: data as Partner } : null;
+  const partner = (await getPublicPartners(event.id)).find((p) => p.id === partnerId);
+  return partner ? { event, partner } : null;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

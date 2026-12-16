@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, parseDateTimeLocal } from "@/lib/format";
 
@@ -233,6 +234,7 @@ export async function createSession(
     }
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/sessions`);
   return { status: "success", message: "Sesja dodana." };
 }
@@ -304,6 +306,7 @@ export async function updateSession(
     }
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/sessions`);
   return { status: "success", message: "Zapisano zmiany." };
 }
@@ -327,6 +330,7 @@ export async function deleteSession(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/sessions`);
   return { status: "success", message: "Sesja usunięta." };
 }

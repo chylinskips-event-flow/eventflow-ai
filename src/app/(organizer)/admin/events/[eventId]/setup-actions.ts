@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseExternalSiteUrl } from "@/lib/external-site";
@@ -50,6 +51,7 @@ export async function saveSetupProfile(eventId: string, rawProfile: unknown, raw
     console.error("[setup] save failed", JSON.stringify({ code: error.code, message: error.message }));
     return { ok: false, message: "Nie udało się zapisać. Spróbuj ponownie." };
   }
+  invalidatePublicEvent(event.id);
   revalidatePath(`/admin/events/${event.id}`, "layout");
   return { ok: true };
 }

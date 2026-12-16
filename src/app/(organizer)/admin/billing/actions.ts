@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { invalidatePublicOrg } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnOrganization } from "@/lib/organizations";
@@ -159,6 +160,7 @@ export async function selectTestPlan(formData: FormData): Promise<void> {
     console.error("[billing] plan selection failed:", error.message);
     fail("selection_failed");
   }
+  invalidatePublicOrg(organization.id);
   revalidatePath("/admin", "layout");
   redirect(`${BILLING_PATH}?selected=${encodeURIComponent(planKey)}`);
 }
@@ -176,6 +178,7 @@ export async function clearTestPlan(): Promise<void> {
     console.error("[billing] plan selection clear failed:", error.message);
     fail("selection_failed");
   }
+  invalidatePublicOrg(organization.id);
   revalidatePath("/admin", "layout");
   redirect(`${BILLING_PATH}?selected=pilot`);
 }
@@ -198,6 +201,7 @@ export async function setPlatformBranding(formData: FormData): Promise<void> {
     console.error("[billing] branding update failed:", error.message);
     fail("branding_failed");
   }
+  invalidatePublicOrg(organization.id);
   revalidatePath("/admin", "layout");
   redirect(`${BILLING_PATH}?branding=${hide ? "hidden" : "shown"}#marka`);
 }
