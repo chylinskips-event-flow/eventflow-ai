@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
 import { isStalePendingClaim, validateCustomDomain } from "@/lib/custom-domain-core";
@@ -29,6 +30,7 @@ async function ownEvent(eventId: string) {
 }
 
 function revalidate(eventId: string) {
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/settings`);
 }
 

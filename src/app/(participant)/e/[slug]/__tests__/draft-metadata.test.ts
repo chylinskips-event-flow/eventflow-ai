@@ -20,6 +20,12 @@ vi.mock("@/lib/events", () => ({
   isCurrentUserEventOwner: async () => false,
   DEFAULT_INTEREST_OPTIONS: [],
 }));
+// Strona czyta wydarzenie, opis i domenę ze wspólnego cache publicznych danych.
+vi.mock("@/lib/public-event-cache", () => ({
+  getPublicEventBySlug: async () => ({ ...EVENT, status: ctx.status }),
+  getPublicContentSections: async () => [{ body: "Opis tajnej konferencji" }],
+  getPublicActiveCustomDomain: async () => null,
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const b = {

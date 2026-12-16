@@ -10,7 +10,8 @@ process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("getEventRouteStatus", async () => {
-  const { getEventRouteStatus } = await import("@/lib/supabase/middleware");
+  const { getEventRouteStatus, readEventRouteStatus, __resetEventRouteCacheForTests } = await import("@/lib/supabase/middleware");
+  afterEach(() => __resetEventRouteCacheForTests());
 
   it("woła event_route_status i rozpoznaje przekierowanie", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify("redirect:nowy-adres")));
@@ -31,8 +32,49 @@ describe("getEventRouteStatus", async () => {
   it("niepoprawny cel przekierowania jest ignorowany", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect://evil.example"))));
     expect(await getEventRouteStatus("x")).toEqual({ kind: "ok" });
+    __resetEventRouteCacheForTests();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect:x"))));
     expect(await getEventRouteStatus("x")).toEqual({ kind: "ok" });
+  });
+
+  it("odpowiedź pamiętana 30 s: kolejne żądania tego adresu nie pytają bazy", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const fetchMock = vi.fn(async () => new Response(JSON.stringify("ok")));
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await getEventRouteStatus("pamiec")).toEqual({ kind: "ok" });
+      expect(await getEventRouteStatus("pamiec")).toEqual({ kind: "ok" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 31_000);
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("suspended"))));
+      expect(await getEventRouteStatus("pamiec")).toEqual({ kind: "suspended" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("przekierowanie nie jest pamiętane (szybka zmiana adresu tam i z powrotem nie zapętla)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect:b"))));
+    expect(await getEventRouteStatus("a")).toEqual({ kind: "redirect", slug: "b" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
+    expect(await getEventRouteStatus("a")).toEqual({ kind: "ok" });
+  });
+
+  it("readEventRouteStatus pyta zawsze świeżo (strona po zmianie adresu)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
+    expect(await getEventRouteStatus("stary2")).toEqual({ kind: "ok" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("redirect:nowy2"))));
+    expect(await getEventRouteStatus("stary2")).toEqual({ kind: "ok" });
+    expect(await readEventRouteStatus("stary2")).toEqual({ kind: "redirect", slug: "nowy2" });
+  });
+
+  it("wynik awaryjny (błąd bazy) nie jest pamiętany", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
+    expect(await getEventRouteStatus("awaria")).toEqual({ kind: "ok" });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify("suspended")));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await getEventRouteStatus("awaria")).toEqual({ kind: "suspended" });
+    expect(fetchMock).toHaveBeenCalled();
   });
 
   it("brak funkcji (404) → samo sprawdzenie zawieszenia", async () => {

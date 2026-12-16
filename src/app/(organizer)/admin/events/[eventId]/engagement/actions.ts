@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,6 +24,7 @@ async function organizerContext(eventId: string) {
 }
 
 function revalidate(eventId: string, sessionId: string) {
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/engagement`);
   revalidatePath(`/admin/events/${eventId}/engagement/${sessionId}`);
 }

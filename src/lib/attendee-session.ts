@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Attendee } from "@/lib/attendees";
@@ -144,8 +145,11 @@ async function getAttendeesByTokensAndSlug(tokens: string[], slug: string): Prom
  * i weryfikuje token względem danego eventu (po slug) — zwraca attendee tylko jeśli token
  * istnieje, należy do tego eventu, ORAZ status === 'approved'. Fundament dla innych stron na
  * /e/[slug]/* (np. agenda, "moja agenda" w przyszłych krokach).
+ *
+ * W jednym renderze strony (layout + strona + metadane) zapytanie idzie raz (React cache;
+ * cookie w trakcie renderu się nie zmienia). W akcjach serwera React cache nie działa — tam zawsze świeżo.
  */
-export async function getCurrentAttendee(slug: string): Promise<Attendee | null> {
+export const getCurrentAttendee = cache(async function getCurrentAttendee(slug: string): Promise<Attendee | null> {
   const cookieStore = await cookies();
   const tokens = attendeeCookieTokens(cookieStore);
   if (tokens.length === 0) return null;
@@ -164,7 +168,7 @@ export async function getCurrentAttendee(slug: string): Promise<Attendee | null>
     }
   }
   return session.attendee;
-}
+});
 
 /**
  * Usuwa sesję uczestnika danego wydarzenia: cookie wydarzenia oraz dawne wspólne cookie,

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parsePageStyle, validatePageStyle } from "@/lib/event-page-style";
@@ -22,6 +23,7 @@ export async function updatePageStyle(eventId: string, raw: unknown): Promise<{ 
     return { ok: false, error: "Nie udało się zapisać stylu strony." };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/settings`);
   revalidatePath(`/e/${event.slug}`, "layout");
   return { ok: true };

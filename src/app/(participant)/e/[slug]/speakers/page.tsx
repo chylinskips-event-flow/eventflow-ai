@@ -1,12 +1,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { MicVocal } from "lucide-react";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug, getPublicSpeakers } from "@/lib/public-event-cache";
 import { isProgramVisible, PROGRAM_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { getEventSpeakersForParticipant } from "@/lib/speakers";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SectionHero } from "@/components/participant/section-hero";
@@ -24,12 +23,12 @@ export default async function SpeakersPage({
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) redirect(eventRoot);
 
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   if (!event) redirect(eventRoot);
 
   // Prelegenci należą do programu — ukryci do premiery etapu (event-stages.ts).
   const programVisible = isProgramVisible(event);
-  const speakers = programVisible ? await getEventSpeakersForParticipant(event.id) : [];
+  const speakers = programVisible ? await getPublicSpeakers(event.id) : [];
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4 pb-8">

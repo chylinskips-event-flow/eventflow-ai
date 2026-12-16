@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { stripImageMetadata } from "@/lib/image-sanitize";
@@ -137,6 +138,7 @@ export async function createPartner(
     );
 
     if (result !== "ok") {
+      invalidatePublicEvent(eventId);
       revalidatePath(`/admin/events/${eventId}/partners`);
       const message =
         result === "invalid_type"
@@ -148,6 +150,7 @@ export async function createPartner(
     }
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/partners`);
   return { status: "success", message: "Partner dodany." };
 }
@@ -177,6 +180,7 @@ export async function updatePartner(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/partners`);
   return { status: "success", message: "Zapisano zmiany." };
 }
@@ -226,6 +230,7 @@ export async function uploadPartnerLogo(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/partners`);
   return { status: "success", message: "Logo zapisane." };
 }
@@ -263,6 +268,7 @@ export async function deletePartner(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/partners`);
   return { status: "success", message: "Partner usunięty." };
 }

@@ -1,12 +1,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CalendarDays } from "lucide-react";
-import { getEventBySlugForRegistration } from "@/lib/events";
+import { getPublicEventBySlug, getPublicSessions } from "@/lib/public-event-cache";
 import { isProgramVisible, PROGRAM_SOON_TEXT } from "@/lib/event-stages";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { getEventSessionsForParticipant } from "@/lib/sessions";
 import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
 import { getDateGroupKey } from "@/lib/format";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,13 +40,13 @@ export default async function AgendaPage({
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) redirect(eventRoot);
 
-  const event = await getEventBySlugForRegistration(slug);
+  const event = await getPublicEventBySlug(slug);
   if (!event) redirect(eventRoot);
 
   // Program ukryty do premiery etapu (event-stages.ts) — bez sesji, z komunikatem „wkrótce”.
   const programVisible = isProgramVisible(event);
   const [sessions, agendaSessionIds] = await Promise.all([
-    programVisible ? getEventSessionsForParticipant(event.id) : Promise.resolve([]),
+    programVisible ? getPublicSessions(event.id) : Promise.resolve([]),
     getAttendeeAgendaSessionIds(attendee.id),
   ]);
 

@@ -260,8 +260,16 @@ test.describe("organizator: konfiguracja wydarzenia przez UI", () => {
       await expect(v.getByRole("heading", { level: 1, name: EVENT.editedName })).toBeVisible();
       await expect(v.getByText(SESSION_TITLE)).toHaveCount(0);
 
-      // Premiera etapu „Program” (pulpit; pełny przebieg w 42-stage-premiere) — agenda i prelegent widoczni.
-      await admin().from("events").update({ program_hidden: false }).eq("id", eventId);
+      // Premiera etapu „Program” z pulpitu (pełny przebieg w 42-stage-premiere) — agenda i prelegent widoczni.
+      // Przez akcję, nie bezpośredni zapis w bazie: akcja czyści cache publicznej strony wydarzenia.
+      await page.goto(`/admin/events/${eventId}`);
+      await page.evaluate((id) => window.localStorage.removeItem(`eventro:checklist-hidden:${id}`), eventId);
+      await page.reload();
+      const stage = page.getByRole("region", { name: /Program$/ });
+      if (!(await stage.isVisible())) await page.getByRole("button", { name: "Rozwiń checklistę" }).click();
+      await stage.getByRole("button", { name: "Zamknij etap i pokaż uczestnikom" }).click();
+      await stage.getByRole("button", { name: "Pokaż teraz" }).click();
+      await expect(stage).toContainText("Widoczne dla uczestników");
       await v.goto(`/e/${EVENT.slug}`);
       await expect(v.getByText(SESSION_TITLE).first()).toBeVisible();
       await expect(v.getByText(`${SPEAKER.first} ${SPEAKER.last}`).first()).toBeVisible();

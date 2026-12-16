@@ -2,12 +2,13 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { CalendarDays, Clock, LogIn, MapPin, Tag } from "lucide-react";
-import { getEventBySlugForRegistration, getRegistrationUnavailableReason } from "@/lib/events";
+import { getRegistrationUnavailableReason } from "@/lib/events";
+import { getPublicEventBySlug, getPublicSessionById } from "@/lib/public-event-cache";
+import { getSessionLiveCached } from "@/lib/engagement-live";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { isProgramVisible } from "@/lib/event-stages";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import { getEventSessionById } from "@/lib/sessions";
 import { formatDay, formatTimeRange, getCurrentTimestamp, isSessionOngoing } from "@/lib/format";
 import { hasFeature } from "@/lib/entitlements";
 import { getParticipantEngagement } from "@/lib/engagement";
@@ -34,7 +35,7 @@ export default async function SessionPage({
 
   const [attendee, event] = await Promise.all([
     getCurrentAttendee(slug),
-    getEventBySlugForRegistration(slug),
+    getPublicEventBySlug(slug),
   ]);
   if (!event) redirect(eventRoot);
   if (!UUID.test(sessionId)) notFound();
@@ -46,7 +47,7 @@ export default async function SessionPage({
     // zamiast cichego przekierowania mówimy, co zrobić.
     const isPublic = event.status === "published" || event.status === "live";
     if (!isPublic) redirect(eventRoot);
-    const session = await getEventSessionById(event.id, sessionId);
+    const session = await getPublicSessionById(event.id, sessionId);
     if (!session) notFound();
     const canRegister = getRegistrationUnavailableReason(event) === null;
     const timeRange = formatTimeRange(session.starts_at, session.ends_at, event.timezone);
@@ -96,11 +97,15 @@ export default async function SessionPage({
   }
   if (event.id !== attendee.event_id) redirect(eventRoot);
 
-  const session = await getEventSessionById(event.id, sessionId);
+  const session = await getPublicSessionById(event.id, sessionId);
   if (!session) notFound();
 
   const status = event.status as EventStatus;
-  const liveQa = await hasFeature(event.organization_id, "live_qa");
+  // Plan (live_qa) z cache sali, jak odświeżanie (…/state); przy błędzie — świeży odczyt. Pytania i ankietę
+  // pełny render czyta świeżo (po przeładowaniu uczestnik widzi swoje zmiany).
+  const live = await getSessionLiveCached(slug, session.id).catch(() => null);
+  const access = live?.access?.event.id === event.id ? live.access : null;
+  const liveQa = access ? access.liveQa : await hasFeature(event.organization_id, "live_qa");
   const engagement = liveQa ? await getParticipantEngagement(session.id, attendee.id) : null;
   const now = new Date(getCurrentTimestamp());
   const isOngoing = status === "live" && isSessionOngoing(session, now.getTime());

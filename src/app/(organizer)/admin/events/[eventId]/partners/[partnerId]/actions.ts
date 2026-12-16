@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { getOwnEvent } from "@/lib/events";
 import { featureGate } from "@/lib/entitlements";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +40,7 @@ async function organizerContext(eventId: string, partnerId: string) {
 }
 
 function revalidate(eventId: string, partnerId: string) {
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/partners`);
   revalidatePath(`/admin/events/${eventId}/partners/${partnerId}`);
 }

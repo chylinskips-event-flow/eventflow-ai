@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
@@ -124,6 +125,7 @@ export async function createSpeaker(
     );
 
     if (result !== "ok") {
+      invalidatePublicEvent(eventId);
       revalidatePath(`/admin/events/${eventId}/speakers`);
       const message =
         result === "invalid_type"
@@ -135,6 +137,7 @@ export async function createSpeaker(
     }
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/speakers`);
   return { status: "success", message: "Prelegent dodany." };
 }
@@ -164,6 +167,7 @@ export async function updateSpeaker(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/speakers`);
   return { status: "success", message: "Zapisano zmiany." };
 }
@@ -216,6 +220,7 @@ export async function uploadSpeakerPhoto(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/speakers`);
   return { status: "success", message: "Zdjęcie zapisane." };
 }
@@ -251,6 +256,7 @@ export async function deleteSpeaker(
     };
   }
 
+  invalidatePublicEvent(eventId);
   revalidatePath(`/admin/events/${eventId}/speakers`);
   return { status: "success", message: "Prelegent usunięty." };
 }

@@ -133,15 +133,54 @@ export type EventRouteStatus =
 /** Poprawny slug docelowy z bazy (ta sama reguła co validateSlug: małe litery, cyfry, myślniki). */
 const REDIRECT_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
+const ROUTE_CACHE_TTL_MS = 30_000;
+const ROUTE_CACHE_MAX = 500;
+const routeCache = new Map<string, { value: EventRouteStatus; expires: number }>();
+
+/** Tylko testy: czyści pamięć stanu tras między przypadkami. */
+export function __resetEventRouteCacheForTests(): void {
+  routeCache.clear();
+}
+
+function rememberRoute(slug: string, value: EventRouteStatus): EventRouteStatus {
+  // Ograniczony rozmiar (każdy nieznany adres dodaje wpis): najpierw wygasłe, potem najstarsze.
+  if (routeCache.size >= ROUTE_CACHE_MAX) {
+    const now = Date.now();
+    for (const [k, v] of routeCache) if (v.expires <= now) routeCache.delete(k);
+    while (routeCache.size >= ROUTE_CACHE_MAX) routeCache.delete(routeCache.keys().next().value as string);
+  }
+  routeCache.set(slug, { value, expires: Date.now() + ROUTE_CACHE_TTL_MS });
+  return value;
+}
+
 /**
  * Stan trasy /e/{slug} jednym zapytaniem: zawieszenie albo przekierowanie z dawnego adresu
  * (event_route_status). Gdy funkcji jeszcze nie ma albo baza nie odpowiada, wracamy do samego
  * sprawdzenia zawieszenia — przekierowań wtedy nie ma, a strony działają jak dotąd.
+ *
+ * Wynik „ok” i „zawieszone” pamiętamy 30 s w pamięci instancji middleware (jak getCustomDomainRoute):
+ * middleware działa przy każdym żądaniu /e/… (strony, odświeżanie sesji co 10 s, akcje, beacon), a odpowiedź
+ * jest ta sama dla wszystkich. Zawieszenie działa więc najpóźniej po ok. 30 s. Przekierowań (dawne adresy,
+ * rzadki ruch) nie pamiętamy — szybka zmiana adresu tam i z powrotem nie może zapętlić przekierowań.
+ * Adres zapamiętany jako „ok”, który właśnie przestał istnieć, obsługuje strona: przy braku wydarzenia
+ * pyta świeżo (readEventRouteStatus) i przekierowuje. Wyniku awaryjnego (błąd bazy) nie pamiętamy.
  */
 export async function getEventRouteStatus(slug: string): Promise<EventRouteStatus> {
+  const cached = routeCache.get(slug);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const { status, remember } = await queryEventRouteStatus(slug);
+  return remember && status.kind !== "redirect" ? rememberRoute(slug, status) : status;
+}
+
+/** Ten sam stan trasy bez pamięci — dla stron, gdy wydarzenia o tym adresie nie ma. */
+export async function readEventRouteStatus(slug: string): Promise<EventRouteStatus> {
+  return (await queryEventRouteStatus(slug)).status;
+}
+
+async function queryEventRouteStatus(slug: string): Promise<{ status: EventRouteStatus; remember: boolean }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key || !slug) return { kind: "ok" };
+  if (!url || !key || !slug) return { status: { kind: "ok" }, remember: false };
   try {
     const res = await fetch(`${url}/rest/v1/rpc/event_route_status`, {
       method: "POST",
@@ -153,16 +192,16 @@ export async function getEventRouteStatus(slug: string): Promise<EventRouteStatu
       body: JSON.stringify({ p_slug: slug }),
       cache: "no-store",
     });
-    if (!res.ok) return fallbackStatus(slug);
+    if (!res.ok) return { status: await fallbackStatus(slug), remember: false };
     const value: unknown = await res.json();
-    if (value === "suspended") return { kind: "suspended" };
+    if (value === "suspended") return { status: { kind: "suspended" }, remember: true };
     if (typeof value === "string" && value.startsWith("redirect:")) {
       const target = value.slice("redirect:".length);
-      if (REDIRECT_SLUG.test(target) && target !== slug) return { kind: "redirect", slug: target };
+      if (REDIRECT_SLUG.test(target) && target !== slug) return { status: { kind: "redirect", slug: target }, remember: true };
     }
-    return { kind: "ok" };
+    return { status: { kind: "ok" }, remember: true };
   } catch {
-    return fallbackStatus(slug);
+    return { status: await fallbackStatus(slug), remember: false };
   }
 }
 
