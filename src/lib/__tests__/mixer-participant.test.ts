@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDbMock } from "@/lib/__tests__/helpers/db-mock";
+import { isTransientDbError } from "@/lib/db-errors";
 
 const db = createDbMock();
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.client }));
@@ -132,5 +133,41 @@ describe("getMixerForAttendee / hasActiveMixerForAttendee — dwa miksery", () =
     db.results["mixer_participants:select"] = () => ({ data: [], error: null });
     await expect(hasActiveMixerForAttendee("att-1")).resolves.toBe(false);
     await expect(getMixerForAttendee("slug")).resolves.toBeNull();
+  });
+});
+
+describe("mixer — chwilowy błąd bazy", () => {
+  beforeEach(() => {
+    db.reset();
+    attendee.current = { id: "att-1", event_id: EVENT };
+  });
+
+  it("błąd odczytu wpisów → strona /mixer dostaje TransientDbError (nie redirect „brak mixera”)", async () => {
+    db.results["mixer_participants:select"] = () => ({ data: null, error: { code: "57014" } });
+    const err = await getMixerForAttendee("slug").catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+  });
+
+  it("błąd odczytu mikserów → TransientDbError", async () => {
+    db.results["mixer_participants:select"] = () => ({ data: [{ id: "p", mixer_id: "m" }], error: null });
+    db.results["mixers:select"] = () => ({ data: null, error: { code: "57014" } });
+    const err = await getMixerForAttendee("slug").catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+  });
+
+  it("kafelek w layoucie / na stronie głównej: błąd → po prostu brak kafelka (false), bez wyjątku", async () => {
+    db.results["mixer_participants:select"] = () => ({ data: null, error: { code: "57014" } });
+    await expect(hasActiveMixerForAttendee("att-1")).resolves.toBe(false);
+  });
+
+  it("błąd odczytu planu (przydziały) → TransientDbError zamiast pustego planu", async () => {
+    db.results["mixer_participants:select"] = () => ({ data: [{ id: "p", mixer_id: "m" }], error: null });
+    db.results["mixers:select"] = () => ({
+      data: [{ id: "m", name: "M", event_id: EVENT, status: "running", rounds_count: 1, round_minutes: 10, break_minutes: 0, break_after_round: null, updated_at: "x", created_at: "x" }],
+      error: null,
+    });
+    db.results["mixer_assignments:select"] = () => ({ data: null, error: { code: "57014" } });
+    const err = await getMixerForAttendee("slug").catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
   });
 });

@@ -2,6 +2,7 @@
 // KAŻDĄ funkcję wywoływać dopiero po autoryzacji: getCurrentAttendee() (uczestnik),
 // getOwnEvent() (organizator) albo tokenem rzutnika (getQaProjectorState).
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isMissingDbFunction, TransientDbError } from "@/lib/db-errors";
 import {
   parsePollOptions,
   pollResults,
@@ -69,9 +70,11 @@ async function pollCounts(pollIds: string[]): Promise<Map<string, Record<string,
     p_poll_ids: pollIds,
   });
   if (error) {
-    // Bez wyników ankiety strona nadal działa (np. nieodświeżony schemat PostgREST).
-    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code, message: error.message }));
-    return map;
+    console.error("[engagement] poll_option_counts failed", JSON.stringify({ code: error.code }));
+    // Bez funkcji (nieodświeżony schemat PostgREST) strona działa bez wyników. Inny błąd rzucamy:
+    // zerowe wyniki trafiłyby do wspólnego cache sali.
+    if (isMissingDbFunction(error)) return map;
+    throw new TransientDbError("poll counts", error.code);
   }
   for (const row of (data ?? []) as { poll_id: string; option_id: string; votes: number }[]) {
     const counts = map.get(row.poll_id) ?? {};
@@ -168,9 +171,11 @@ export async function readSessionSharedState(
   }
   if (pollRes.error) {
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
+    // Nie „brak ankiety”: inaczej ankieta znika całej sali (wynik idzie do wspólnego cache).
+    throw new TransientDbError("poll", pollRes.error.code);
   }
 
-  const pollRow = (pollRes.error ? null : pollRes.data) as PollRow | null;
+  const pollRow = pollRes.data as PollRow | null;
   const counts = pollRow ? await pollCounts([pollRow.id]) : null;
 
   const rows = (questionsRes.data ?? []) as unknown as QuestionRow[];

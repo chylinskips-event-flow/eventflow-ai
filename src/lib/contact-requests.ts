@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Attendee } from "@/lib/attendees";
+import { throwIfDbError } from "@/lib/db-errors";
 
 export type ContactRequestStatus = "pending" | "accepted" | "declined";
 
@@ -113,19 +114,22 @@ async function getRowsForAttendee(
  * Zawężenie do eventId jest granicą bezpieczeństwa: kod z innego wydarzenia
  * jest dla tej trasy "nieprawidłowy", a nie oknem na cudzy event. Zwraca tylko
  * zatwierdzonych (approved) — kodu niezatwierdzonego uczestnika nie honorujemy.
+ *
+ * Błąd odczytu rzuca TransientDbError — inaczej uczestnik zobaczyłby „Nieprawidłowy kod”.
  */
 export async function getAttendeeByContactCode(
   code: string,
   eventId: string,
 ): Promise<Attendee | null> {
   const supabase = createAdminClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("attendees")
     .select("*")
     .eq("contact_code", code)
     .eq("event_id", eventId)
     .eq("status", "approved")
     .maybeSingle();
+  throwIfDbError("attendee by contact code", error);
 
   return (data as Attendee | null) ?? null;
 }

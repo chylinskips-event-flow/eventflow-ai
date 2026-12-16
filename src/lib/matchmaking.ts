@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import type { Attendee } from "@/lib/attendees";
 
 const anthropic = new Anthropic(); // czyta ANTHROPIC_API_KEY ze środowiska
@@ -100,24 +101,27 @@ export async function getTopMatches(
 ): Promise<MatchSuggestion[]> {
   const supabase = createAdminClient();
 
-  const { data: self } = await supabase
+  const { data: self, error: selfError } = await supabase
     .from("attendees")
     .select("*")
     .eq("id", attendeeId)
     .eq("event_id", eventId)
     .maybeSingle<Attendee>();
+  // Błąd bazy to nie „brak dopasowań” — inaczej stare dopasowania zostałyby skasowane i zablokowane na 60 min.
+  throwIfDbError("matchmaking self", selfError);
 
   if (!self) {
     return [];
   }
 
-  const { data: others } = await supabase
+  const { data: others, error: othersError } = await supabase
     .from("attendees")
     .select("*")
     .eq("event_id", eventId)
     .eq("status", "approved")
     .eq("networking_visible", true)
     .neq("id", attendeeId);
+  throwIfDbError("matchmaking candidates", othersError);
 
   return (others ?? [])
     .map((candidate) => ({
@@ -147,7 +151,7 @@ export async function getCachedMatches(
 ): Promise<CachedMatch[]> {
   const supabase = createAdminClient();
 
-  const { data: rows } = await supabase
+  const { data: rows, error: rowsError } = await supabase
     .from("match_suggestions")
     .select("suggested_attendee_id, score, reason, first_question")
     .eq("event_id", eventId)
@@ -155,18 +159,20 @@ export async function getCachedMatches(
     .order("score", { ascending: false })
     .limit(3);
 
+  throwIfDbError("match_suggestions", rowsError);
   if (!rows || rows.length === 0) {
     return [];
   }
 
   const ids = rows.map((row) => row.suggested_attendee_id as string);
-  const { data: profiles } = await supabase
+  const { data: profiles, error: profilesError } = await supabase
     .from("attendees")
     .select("*")
     .in("id", ids)
     .eq("event_id", eventId)
     .eq("status", "approved")
     .eq("networking_visible", true);
+  throwIfDbError("match profiles", profilesError);
 
   return joinCachedMatches(
     rows as CachedMatchRow[],

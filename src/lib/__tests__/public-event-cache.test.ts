@@ -118,9 +118,9 @@ describe("getPublicEventBySlug", () => {
     expect(await mod.getPublicEventBySlug("konf")).toBeNull();
   });
 
-  it("błąd bazy nie trafia do cache; świeży odczyt też zawiódł → null", async () => {
+  it("błąd bazy nie trafia do cache; świeży odczyt też zawiódł → TransientDbError (nie fałszywe 404)", async () => {
     db.fail.add("events");
-    expect(await mod.getPublicEventBySlug("konf")).toBeNull();
+    await expect(mod.getPublicEventBySlug("konf")).rejects.toThrow(/event by slug read failed/);
     expect(store.size).toBe(0);
     db.fail.clear();
     expect((await mod.getPublicEventBySlug("konf"))?.id).toBe("e1");

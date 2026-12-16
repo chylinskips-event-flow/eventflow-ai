@@ -11,8 +11,15 @@ import { createHash } from "node:crypto";
 // • link trafia wyłącznie do zatwierdzonego uczestnika TEGO wydarzenia, na adres z rejestracji.
 
 export const ACCESS_LINK_WINDOW_MINUTES = 15;
+// Limit na adres e-mail chroni każdą skrzynkę przed zalewem maili i przed zgadywaniem adresów.
 export const ACCESS_LINK_MAX_PER_EMAIL = 3;
-export const ACCESS_LINK_MAX_PER_IP = 10;
+// Limit na IP jest celowo wysoki: na sali konferencyjnej kilkaset osób (~500) wychodzi do
+// internetu przez jedno Wi-Fi z NAT-em, czyli z jednego adresu IP. Dawne 10 prób na 15 min
+// blokowało całą salę po kilku osobach. Z formularza korzystają tylko osoby bez sesji
+// (zgubione ciasteczko, inny telefon), więc 150 w oknie 15 min wystarcza dla takiej sali,
+// a nadal hamuje masowe odpytywanie z jednego adresu. Każdy adres e-mail i tak ma własny limit
+// (wyżej). Funkcja SQL przyjmuje limit jako parametr (p_max_ip) — bez migracji.
+export const ACCESS_LINK_MAX_PER_IP = 150;
 // Wiersze limitu starsze niż doba są zbędne — usuwane przy kolejnych żądaniach.
 export const ACCESS_LINK_RETENTION_HOURS = 24;
 
@@ -22,6 +29,12 @@ export const ACCESS_LINK_RATE_LIMITED_MESSAGE =
   "Zbyt wiele prób. Spróbuj ponownie za kilkanaście minut.";
 export const ACCESS_LINK_UNAVAILABLE_MESSAGE =
   "Wysyłanie linków dla tego wydarzenia jest teraz niedostępne.";
+/**
+ * Token z linku wejściowego /e/{slug}/a/{token} (UUID/hex). Tylko taki wolno odesłać w ?retry=
+ * na stronę statusu (link „Spróbuj ponownie”) — bez dowolnego tekstu z adresu w linku.
+ */
+export const ACCESS_TOKEN_PATTERN = /^[A-Za-z0-9-]{1,128}$/;
+
 export const ACCESS_LINK_INVALID_EMAIL_MESSAGE = "Podaj poprawny adres e-mail.";
 export const ACCESS_LINK_ERROR_MESSAGE = "Nie udało się wysłać prośby. Spróbuj ponownie za chwilę.";
 
@@ -97,6 +110,16 @@ export function isAccessLinkAvailable(event: Pick<AccessLinkEvent, "status"> | n
   return event !== null && event.status !== "draft";
 }
 
+/** Do logów tylko kod/nazwa błędu — bez treści zapytania (adresy e-mail). */
+function errorCode(error: unknown): string {
+  if (error && typeof error === "object") {
+    const e = error as { code?: unknown; name?: unknown };
+    if (typeof e.code === "string" && e.code) return e.code;
+    if (typeof e.name === "string" && e.name) return e.name;
+  }
+  return "unknown";
+}
+
 export async function requestAccessLinkCore(
   deps: AccessLinkDeps,
   input: { slug: string; email: unknown; ip: string },
@@ -104,8 +127,18 @@ export async function requestAccessLinkCore(
   const email = normalizeEmail(input.email);
   if (!email) return { status: "invalid", message: ACCESS_LINK_INVALID_EMAIL_MESSAGE };
 
-  const event = await deps.findEvent(input.slug);
-  if (!isAccessLinkAvailable(event) || (await deps.isSuspended(input.slug))) {
+  // Błąd odczytu wydarzenia (chwilowa awaria bazy) to nie „wysyłanie niedostępne” —
+  // uczestnik dostaje komunikat „spróbuj za chwilę”, a nie sugestię, że formularz nie działa.
+  let event: AccessLinkEvent | null;
+  let suspended: boolean;
+  try {
+    event = await deps.findEvent(input.slug);
+    suspended = isAccessLinkAvailable(event) ? await deps.isSuspended(input.slug) : false;
+  } catch (error) {
+    console.error("[access-link] event lookup failed:", errorCode(error));
+    return { status: "error", message: ACCESS_LINK_ERROR_MESSAGE };
+  }
+  if (!isAccessLinkAvailable(event) || suspended) {
     return { status: "unavailable", message: ACCESS_LINK_UNAVAILABLE_MESSAGE };
   }
   const ev = event as AccessLinkEvent;
@@ -128,14 +161,14 @@ export async function requestAccessLinkCore(
     }
   } catch (error) {
     // Bez działającego limitu nie wysyłamy (np. brak tabeli przed migracją) — głośno w logach.
-    console.error("[access-link] rate limit storage failed:", error);
+    console.error("[access-link] rate limit storage failed:", errorCode(error));
     return { status: "error", message: ACCESS_LINK_ERROR_MESSAGE };
   }
 
   try {
     await deps.purge(new Date(now - ACCESS_LINK_RETENTION_HOURS * 3_600_000));
   } catch (error) {
-    console.warn("[access-link] purge failed:", error);
+    console.warn("[access-link] purge failed:", errorCode(error));
   }
 
   deps.schedule(async () => {
@@ -143,7 +176,7 @@ export async function requestAccessLinkCore(
       const attendees = await deps.findApprovedAttendees(ev.id, email);
       if (attendees.length > 0) await deps.sendLinks({ attendees, event: ev });
     } catch (error) {
-      console.error("[access-link] lookup/send failed:", error);
+      console.error("[access-link] lookup/send failed:", errorCode(error));
     }
   });
 

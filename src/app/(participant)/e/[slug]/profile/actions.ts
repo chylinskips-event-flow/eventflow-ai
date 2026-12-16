@@ -17,6 +17,21 @@ import { checkProfileQuestProgress } from "@/lib/gamification";
 import { AVATAR_BUCKET, ownedAvatarPath } from "@/lib/avatar-storage";
 import { deleteAttendeeCompletely } from "@/lib/attendee-deletion";
 import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
+
+const SESSION_EXPIRED = "Sesja wygasła. Odśwież stronę.";
+
+/**
+ * Chwilowy błąd bazy (np. getCurrentAttendee pod obciążeniem) → „spróbuj ponownie”,
+ * a NIE „Sesja wygasła”. Każdy inny wyjątek (w tym redirect()) leci dalej.
+ */
+function transientState(e: unknown): { status: "error"; message: string; retryable: true } {
+  if (!isTransientDbError(e)) throw e;
+  console.error(`[profile] ${e.message}`);
+  return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+}
+
+export type NetworkingVisibilityResult = { ok: true } | { ok: false; message: string; retryable?: boolean };
 
 /**
  * Przełącza widoczność uczestnika na liście networkingowej.
@@ -29,26 +44,42 @@ import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
 export async function updateNetworkingVisibility(
   slug: string,
   visible: boolean,
-): Promise<void> {
-  const attendee = await getCurrentAttendee(slug);
+): Promise<NetworkingVisibilityResult> {
+  // Nigdy nie rzuca do klienta — przełącznik woła akcję w tle. Wynik mówi, czy zapis się udał.
+  let attendee;
+  try {
+    attendee = await getCurrentAttendee(slug);
+  } catch (e) {
+    const state = transientState(e);
+    return { ok: false, message: state.message, retryable: true };
+  }
 
   if (!attendee) {
-    return;
+    return { ok: false, message: SESSION_EXPIRED };
   }
 
   const supabase = createAdminClient();
-  await supabase
+  const { error } = await supabase
     .from("attendees")
     .update({ networking_visible: visible })
     .eq("id", attendee.id);
 
+  if (error) {
+    // Bez udawania sukcesu: logujemy sam kod, uczestnik dostaje komunikat.
+    console.error(`[profile] networking visibility update failed: ${error.code ?? ""}`);
+    return { ok: false, message: "Nie udało się zapisać zmiany. Spróbuj ponownie.", retryable: true };
+  }
+
   revalidatePath(`/e/${slug}/attendees`);
   revalidatePath(`/e/${slug}/profile`);
+  return { ok: true };
 }
 
 export type UpdateProfileState = {
   status: "idle" | "success" | "error";
   message?: string;
+  /** Chwilowy problem z bazą — warto spróbować ponownie za chwilę. */
+  retryable?: boolean;
 };
 
 const LOOKING_FOR_MAX = 200;
@@ -64,9 +95,20 @@ export async function updateAttendeeProfile(
   slug: string,
   formData: FormData,
 ): Promise<UpdateProfileState> {
+  try {
+    return await updateAttendeeProfileImpl(slug, formData);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function updateAttendeeProfileImpl(
+  slug: string,
+  formData: FormData,
+): Promise<UpdateProfileState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
-    return { status: "error", message: "Sesja wygasła. Odśwież stronę." };
+    return { status: "error", message: SESSION_EXPIRED };
   }
 
   const lookingForRaw = formData.get("looking_for");
@@ -118,6 +160,8 @@ export type AvatarActionState = {
   status: "idle" | "success" | "error";
   message?: string;
   avatarUrl?: string | null;
+  /** Chwilowy problem z bazą — warto spróbować ponownie za chwilę. */
+  retryable?: boolean;
 };
 
 const MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024; // 2MB
@@ -139,9 +183,20 @@ export async function uploadAttendeeAvatar(
   slug: string,
   formData: FormData,
 ): Promise<AvatarActionState> {
+  try {
+    return await uploadAttendeeAvatarImpl(slug, formData);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function uploadAttendeeAvatarImpl(
+  slug: string,
+  formData: FormData,
+): Promise<AvatarActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
-    return { status: "error", message: "Sesja wygasła. Odśwież stronę." };
+    return { status: "error", message: SESSION_EXPIRED };
   }
 
   const file = formData.get("avatar");
@@ -219,9 +274,19 @@ export async function uploadAttendeeAvatar(
 export async function removeAttendeeAvatar(
   slug: string,
 ): Promise<AvatarActionState> {
+  try {
+    return await removeAttendeeAvatarImpl(slug);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function removeAttendeeAvatarImpl(
+  slug: string,
+): Promise<AvatarActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
-    return { status: "error", message: "Sesja wygasła. Odśwież stronę." };
+    return { status: "error", message: SESSION_EXPIRED };
   }
 
   const supabase = createAdminClient();
@@ -261,7 +326,16 @@ export async function removeAttendeeAvatar(
  */
 export async function deleteMyAttendeeData(slug: string): Promise<void> {
   const origin = getOrigin(await headers());
-  const attendee = await getCurrentAttendee(slug);
+  let attendee;
+  try {
+    attendee = await getCurrentAttendee(slug);
+  } catch (e) {
+    // Chwilowy błąd bazy ≠ brak sesji: nie przekierowujemy, tylko pokazujemy komunikat
+    // (DeleteAccount wyświetla message rzuconego błędu).
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[profile] ${e.message}`);
+    throw new Error(TRANSIENT_MESSAGE);
+  }
   if (!attendee) {
     redirect(buildEventInternalPath(slug, "", origin) || "/");
   }

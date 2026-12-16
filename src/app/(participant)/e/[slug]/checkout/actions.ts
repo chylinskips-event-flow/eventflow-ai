@@ -39,15 +39,47 @@ import {
   isWithinWindow,
   totalAfterDiscount,
 } from "@/lib/checkout-core";
+import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 export type FreeCheckoutState = {
   status: "idle" | "error" | "already_registered";
   message?: string;
+  /** Chwilowy problem z bazą — ponowienie za chwilę ma sens. */
+  retryable?: boolean;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const TRANSIENT_STATE = { status: "error", message: TRANSIENT_MESSAGE, retryable: true } as const;
+
+/**
+ * Chwilowa awaria bazy w trakcie odczytów (wydarzenie, typ biletu, kod rabatowy, limity) nie może
+ * wylecieć do przeglądarki jako wyjątek ani udawać „Wydarzenie nie istnieje” — zamieniamy ją
+ * na komunikat „spróbuj za chwilę”. redirect() i pozostałe błędy przepuszczamy bez zmian.
+ */
+async function withTransientDbErrors<S>(what: string, run: () => Promise<S>): Promise<S | typeof TRANSIENT_STATE> {
+  try {
+    return await run();
+  } catch (error) {
+    if (isTransientDbError(error)) {
+      console.error(`[checkout] ${what}: db read failed:`, error.code || "unknown");
+      return TRANSIENT_STATE;
+    }
+    throw error;
+  }
+}
+
 export async function completeFreeCheckout(
+  eventId: string,
+  slug: string,
+  ticketTypeId: string,
+  prev: FreeCheckoutState,
+  formData: FormData,
+): Promise<FreeCheckoutState> {
+  return withTransientDbErrors("free", () => completeFreeCheckoutUnsafe(eventId, slug, ticketTypeId, prev, formData));
+}
+
+async function completeFreeCheckoutUnsafe(
   eventId: string,
   slug: string,
   ticketTypeId: string,
@@ -72,12 +104,13 @@ export async function completeFreeCheckout(
   const supabase = createAdminClient();
 
   // 1. Verify event + ticket type (server-side, amounts never from client)
-  const { data: event } = await supabase
+  const { data: event, error: eventError } = await supabase
     .from("events")
     .select("*")
     .eq("id", eventId)
     .is("deleted_at", null)
     .maybeSingle<Event>();
+  throwIfDbError("checkout event", eventError);
 
   if (!event)
     return { status: "error", message: "Wydarzenie nie istnieje." };
@@ -100,13 +133,14 @@ export async function completeFreeCheckout(
   if (await isAttendeeLimitReached(event, { includePendingOrders: true }))
     return { status: "error", message: ATTENDEE_LIMIT_MESSAGE };
 
-  const { data: tt } = await supabase
+  const { data: tt, error: ttError } = await supabase
     .from("ticket_types")
     .select("*")
     .eq("id", ticketTypeId)
     .eq("event_id", eventId)
     .eq("enabled", true)
     .maybeSingle();
+  throwIfDbError("checkout ticket type", ttError);
 
   if (!tt)
     return { status: "error", message: "Typ biletu niedostępny." };
@@ -163,11 +197,16 @@ async function issueFreeTicket(params: {
 
   // 2. Atomic quantity reservation (prevents oversell)
   if (tt.quantity_total !== null) {
-    const { data: reserved } = await supabase
+    const { data: reserved, error: reserveError } = await supabase
       .rpc("try_reserve_ticket_quantity", {
         p_ticket_type_id: ticketTypeId,
         p_quantity: 1,
       });
+    // Błąd bazy to nie „brak miejsc”. Bez wyjątku: wywołujący (rabat 100%) musi oddać użycie kodu.
+    if (reserveError) {
+      console.error("[checkout] ticket reservation failed:", reserveError.code ?? "unknown");
+      return TRANSIENT_STATE;
+    }
     if (!reserved)
       return { status: "error", message: "Brak dostępnych miejsc." };
   }
@@ -304,6 +343,8 @@ async function issueFreeTicket(params: {
 export type PaidCheckoutState = {
   status: "idle" | "error" | "already_registered";
   message?: string;
+  /** Chwilowy problem z bazą — ponowienie za chwilę ma sens. */
+  retryable?: boolean;
 };
 
 /**
@@ -318,7 +359,7 @@ async function validateDiscountCode(
 ): Promise<{ discountAmount: number; codeId: string } | string> {
   const supabase = createAdminClient();
 
-  const { data: dc } = await supabase
+  const { data: dc, error: dcError } = await supabase
     .from("discount_codes")
     .select("*")
     .eq("event_id", eventId)
@@ -327,6 +368,8 @@ async function validateDiscountCode(
     .eq("code", code.trim().toUpperCase())
     .eq("enabled", true)
     .maybeSingle();
+  // Błąd bazy to nie „nieprawidłowy kod”.
+  throwIfDbError("discount code", dcError);
 
   if (!dc) return "Nieprawidłowy kod rabatowy.";
   const validity = isWithinWindow(dc.valid_from, dc.valid_until);
@@ -340,12 +383,13 @@ async function validateDiscountCode(
   // tworzeniu zamówienia (create_pending_order_with_discount / try_use_discount_code).
   if (dc.max_uses !== null) {
     const cutoff = new Date(Date.now() - PENDING_ORDER_TTL_MINUTES * 60 * 1000).toISOString();
-    const { count } = await supabase
+    const { count, error: pendingError } = await supabase
       .from("orders")
       .select("id", { count: "exact", head: true })
       .eq("discount_code_id", dc.id)
       .eq("status", "pending")
       .gte("created_at", cutoff);
+    throwIfDbError("discount pending orders", pendingError);
     if (!hasDiscountUsesLeft(dc, count ?? 0)) return "Kod rabatowy wyczerpany.";
   }
 
@@ -353,6 +397,16 @@ async function validateDiscountCode(
 }
 
 export async function startPaidCheckout(
+  eventId: string,
+  slug: string,
+  ticketTypeId: string,
+  prev: PaidCheckoutState,
+  formData: FormData,
+): Promise<PaidCheckoutState> {
+  return withTransientDbErrors("paid", () => startPaidCheckoutUnsafe(eventId, slug, ticketTypeId, prev, formData));
+}
+
+async function startPaidCheckoutUnsafe(
   eventId: string,
   slug: string,
   ticketTypeId: string,
@@ -381,12 +435,13 @@ export async function startPaidCheckout(
   const marketingConsent = formData.get("marketing_consent") === "on";
 
   // 1. Verify event
-  const { data: event } = await supabase
+  const { data: event, error: eventError } = await supabase
     .from("events")
     .select("*")
     .eq("id", eventId)
     .is("deleted_at", null)
     .maybeSingle<Event>();
+  throwIfDbError("checkout event", eventError);
   if (!event) return { status: "error", message: "Wydarzenie nie istnieje." };
   const paidUnavailable = getRegistrationUnavailableReason(event);
   const profile = profileFromForm(formData);
@@ -411,13 +466,14 @@ export async function startPaidCheckout(
     return { status: "error", message: ATTENDEE_LIMIT_MESSAGE };
 
   // 2. Verify ticket type server-side (price never from client)
-  const { data: tt } = await supabase
+  const { data: tt, error: ttError } = await supabase
     .from("ticket_types")
     .select("*")
     .eq("id", ticketTypeId)
     .eq("event_id", eventId)
     .eq("enabled", true)
     .maybeSingle();
+  throwIfDbError("checkout ticket type", ttError);
 
   if (!tt) return { status: "error", message: "Typ biletu niedostępny." };
   if (tt.price === 0) return { status: "error", message: "Użyj formularza dla biletów darmowych." };
@@ -441,7 +497,12 @@ export async function startPaidCheckout(
   // (bramka odrzuca transakcje na 0 zł). Użycie kodu liczone od razu, atomowo z limitem.
   // Duplikat adresu sprawdzony wyżej (przed limitem uczestników).
   if (totalAmount <= 0 && discountCodeId) {
-    const { data: codeUsed } = await supabase.rpc("try_use_discount_code", { p_code_id: discountCodeId });
+    const { data: codeUsed, error: codeUseError } = await supabase.rpc("try_use_discount_code", { p_code_id: discountCodeId });
+    // Błąd bazy to nie „kod wyczerpany”.
+    if (codeUseError) {
+      console.error("[checkout] discount code use failed:", codeUseError.code ?? "unknown");
+      return TRANSIENT_STATE;
+    }
     if (!codeUsed) return { status: "error", message: "Kod rabatowy wyczerpany." };
 
     // issueFreeTicket kończy się przekierowaniem; zwrócony stan oznacza błąd → oddajemy użycie kodu.
@@ -457,7 +518,9 @@ export async function startPaidCheckout(
       profile,
     });
     await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
-    return failed.status === "already_registered" ? failed : { status: "error", message: failed.message };
+    return failed.status === "already_registered"
+      ? failed
+      : { status: "error", message: failed.message, ...(failed.retryable ? { retryable: true } : {}) };
   }
 
   // 5. Payment config (tylko gdy jest co płacić)
@@ -467,10 +530,15 @@ export async function startPaidCheckout(
 
   // 6. Atomic quantity reservation
   if (tt.quantity_total !== null) {
-    const { data: reserved } = await supabase.rpc("try_reserve_ticket_quantity", {
+    const { data: reserved, error: reserveError } = await supabase.rpc("try_reserve_ticket_quantity", {
       p_ticket_type_id: ticketTypeId,
       p_quantity: 1,
     });
+    // Błąd bazy to nie „brak miejsc”.
+    if (reserveError) {
+      console.error("[checkout] ticket reservation failed:", reserveError.code ?? "unknown");
+      return TRANSIENT_STATE;
+    }
     if (!reserved) return { status: "error", message: "Brak dostępnych miejsc." };
   }
 

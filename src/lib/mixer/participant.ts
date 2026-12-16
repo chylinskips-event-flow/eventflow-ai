@@ -6,6 +6,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentAttendee } from "@/lib/attendee-session";
+import { isTransientDbError, throwIfDbError } from "@/lib/db-errors";
 
 export type MixerRoundLiveStatus = "pending" | "active" | "done";
 
@@ -74,18 +75,19 @@ export function pickMixerForAttendee<T extends Pick<MixerCandidate, "id" | "stat
 /**
  * Aktywne wpisy uczestnika we wszystkich mikserach + wybrany mixer
  * (opcjonalnie zawężony do eventu). Nie używa maybeSingle — uczestnik może
- * być w kilku mikserach.
+ * być w kilku mikserach. Błąd odczytu rzuca TransientDbError (≠ „brak mixera”).
  */
 async function findAttendeeMixer(
   supabase: ReturnType<typeof createAdminClient>,
   attendeeId: string,
   eventId?: string,
 ): Promise<{ participantId: string; mixer: MixerCandidate } | null> {
-  const { data: participantRows } = await supabase
+  const { data: participantRows, error: participantError } = await supabase
     .from("mixer_participants")
     .select("id, mixer_id")
     .eq("attendee_id", attendeeId)
     .eq("status", "active");
+  throwIfDbError("mixer participant rows", participantError);
 
   const rows = (participantRows ?? []) as { id: string; mixer_id: string }[];
   if (rows.length === 0) return null;
@@ -96,7 +98,8 @@ async function findAttendeeMixer(
     .in("id", rows.map((r) => r.mixer_id))
     .in("status", [...VISIBLE_MIXER_STATUSES]);
   if (eventId) query = query.eq("event_id", eventId);
-  const { data: mixers } = await query;
+  const { data: mixers, error: mixersError } = await query;
+  throwIfDbError("attendee mixers", mixersError);
 
   const picked = pickMixerForAttendee((mixers ?? []) as MixerCandidate[]);
   if (!picked) return null;
@@ -107,11 +110,19 @@ async function findAttendeeMixer(
 
 /**
  * Szybkie sprawdzenie (bez pełnych danych): czy uczestnik ma aktywny plan mixera.
- * Używane w layout + home page do warunkowego wyświetlania kafelka/linku.
+ * Używane w layout + home page do warunkowego wyświetlania kafelka/linku — dlatego chwilowy
+ * błąd bazy daje tu false (brak kafelka) zamiast wywracać całą stronę. Strona /mixer
+ * (getMixerForAttendee) rzuca i pokazuje ekran „Spróbuj ponownie”.
  */
 export async function hasActiveMixerForAttendee(attendeeId: string): Promise<boolean> {
-  const supabase = createAdminClient();
-  return (await findAttendeeMixer(supabase, attendeeId)) !== null;
+  try {
+    const supabase = createAdminClient();
+    return (await findAttendeeMixer(supabase, attendeeId)) !== null;
+  } catch (e) {
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[mixer] ${e.message}`);
+    return false;
+  }
 }
 
 export async function getMixerForAttendee(
@@ -131,9 +142,9 @@ export async function getMixerForAttendee(
 
   // Pobierz przydziały tego uczestnika, ice-breakery i live state rund równolegle
   const [
-    { data: assignments },
-    { data: icebreakers },
-    { data: liveRoundsData },
+    { data: assignments, error: assignmentsError },
+    { data: icebreakers, error: icebreakersError },
+    { data: liveRoundsData, error: liveRoundsError },
   ] = await Promise.all([
     supabase
       .from("mixer_assignments")
@@ -151,6 +162,11 @@ export async function getMixerForAttendee(
       .eq("mixer_id", mixer_id),
   ]);
 
+  // Bez przydziałów plan byłby pusty, bez rund — „oczekuje” zamiast „trwa”: błąd ≠ pusty wynik.
+  throwIfDbError("mixer assignments", assignmentsError);
+  throwIfDbError("mixer icebreakers", icebreakersError);
+  throwIfDbError("mixer rounds", liveRoundsError);
+
   const icebreakerMap = new Map(
     ((icebreakers ?? []) as { round_number: number; table_number: number; question: string }[]).map(
       (ib) => [`${ib.round_number}:${ib.table_number}`, ib.question],
@@ -164,16 +180,18 @@ export async function getMixerForAttendee(
   );
 
   // Pobierz współuczestników stołu (wszystkich przydziałów) — jedno zapytanie
-  const { data: allAssignments } = await supabase
+  const { data: allAssignments, error: allAssignmentsError } = await supabase
     .from("mixer_assignments")
     .select("round_number, table_number, participant_id")
     .eq("mixer_id", mixer_id);
+  throwIfDbError("mixer table assignments", allAssignmentsError);
 
-  const { data: allParticipants } = await supabase
+  const { data: allParticipants, error: allParticipantsError } = await supabase
     .from("mixer_participants")
     .select("id, display_name, company")
     .eq("mixer_id", mixer_id)
     .eq("status", "active");
+  throwIfDbError("mixer tablemates", allParticipantsError);
 
   const participantInfoMap = new Map(
     ((allParticipants ?? []) as { id: string; display_name: string; company: string | null }[]).map(

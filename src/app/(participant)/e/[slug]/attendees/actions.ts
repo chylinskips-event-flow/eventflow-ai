@@ -9,6 +9,7 @@ import {
   generateMatchReason,
   type CachedMatch,
 } from "@/lib/matchmaking";
+import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 const REFRESH_LIMIT_MS = 60 * 60 * 1000; // 60 minut
 
@@ -26,8 +27,12 @@ const REFRESH_LIMIT_MS = 60 * 60 * 1000; // 60 minut
  *    czyścimy i wstawiamy świeży zestaw (score + reason reużyte lub NULL),
  *    LLM tylko dla brakujących uzasadnień, na końcu stemplujemy
  *    matches_generated_at (działa też przy 0 wynikach → odróżnia STAN 3 od 1).
+ *
+ * Chwilowy błąd bazy rzuca TransientDbError (nie [] — „brak dopasowań” byłby nieprawdą).
+ * Celowo NIE eksportowana: z klienta wołana wyłącznie przez refreshMatches, który
+ * zamienia taki błąd w komunikat.
  */
-export async function generateMatches(slug: string): Promise<CachedMatch[]> {
+async function generateMatches(slug: string): Promise<CachedMatch[]> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
     return [];
@@ -49,11 +54,13 @@ export async function generateMatches(slug: string): Promise<CachedMatch[]> {
     const top = await getTopMatches(event.id, attendee.id, 3);
 
     // Zachowaj dotychczasowe reason + first_question — istniejące pola = zero wywołań LLM.
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("match_suggestions")
       .select("suggested_attendee_id, reason, first_question")
       .eq("event_id", event.id)
       .eq("attendee_id", attendee.id);
+    // Bez tego błąd odczytu skasowałby zapisane uzasadnienia i wygenerował je od nowa (LLM).
+    throwIfDbError("match suggestions", existingError);
 
     type PriorFields = { reason: string | null; first_question: string | null };
     const priorMap = new Map<string, PriorFields>(
@@ -110,9 +117,19 @@ export async function generateMatches(slug: string): Promise<CachedMatch[]> {
 }
 
 /**
- * Cienki wrapper dla komponentu klienckiego: wyzwala generowanie i NIC nie
- * zwraca — dzięki temu pełny Attendee (z emailem) nie przechodzi do przeglądarki.
+ * Cienki wrapper dla komponentu klienckiego: wyzwala generowanie i zwraca WYŁĄCZNIE
+ * ok/komunikat — dzięki temu pełny Attendee (z emailem) nie przechodzi do przeglądarki.
+ * Chwilowy błąd bazy → { ok: false, message: TRANSIENT_MESSAGE } zamiast wyjątku.
  */
-export async function refreshMatches(slug: string): Promise<void> {
-  await generateMatches(slug);
+export async function refreshMatches(
+  slug: string,
+): Promise<{ ok: true } | { ok: false; message: string; retryable: true }> {
+  try {
+    await generateMatches(slug);
+    return { ok: true };
+  } catch (e) {
+    if (!isTransientDbError(e)) throw e;
+    console.error(`[matches] ${e.message}`);
+    return { ok: false, message: TRANSIENT_MESSAGE, retryable: true };
+  }
 }

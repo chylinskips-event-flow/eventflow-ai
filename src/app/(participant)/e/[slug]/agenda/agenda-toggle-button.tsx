@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { toggleAgendaItem } from "./actions";
 import { Button } from "@/components/ui/button";
 
+const NETWORK_ERROR = "Brak połączenia. Spróbuj ponownie.";
+
 export function AgendaToggleButton({
   slug,
   sessionId,
@@ -23,7 +25,15 @@ export function AgendaToggleButton({
     setInAgenda(next); // optimistic — reaguje natychmiast, nie czeka na round-trip
 
     startTransition(async () => {
-      const result = await toggleAgendaItem(slug, sessionId);
+      let result: Awaited<ReturnType<typeof toggleAgendaItem>>;
+      try {
+        result = await toggleAgendaItem(slug, sessionId);
+      } catch {
+        // Zerwane połączenie / błąd serwera: cofamy zmianę zamiast wywalać ekran błędu.
+        setInAgenda(!next);
+        setError(NETWORK_ERROR);
+        return;
+      }
       if (result.status === "error") {
         setInAgenda(!next); // revert przy błędzie
         setError(result.message ?? "Nie udało się zaktualizować agendy.");

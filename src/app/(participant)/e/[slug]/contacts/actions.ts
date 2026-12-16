@@ -4,14 +4,27 @@ import { revalidatePath } from "next/cache";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkNetworkingQuestProgress } from "@/lib/gamification";
+import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 export type ContactActionState = {
   status: "idle" | "success" | "error";
   message?: string;
+  /** Chwilowy problem z bazą — warto spróbować ponownie za chwilę. */
+  retryable?: boolean;
 };
 
 const NOTE_MAX = 500;
 const SESSION_EXPIRED = "Sesja wygasła. Odśwież stronę.";
+
+/**
+ * Chwilowy błąd bazy (getCurrentAttendee albo odczyt w akcji) → komunikat „spróbuj ponownie”,
+ * a nie „Sesja wygasła” / „Nie znaleziono…”. Każdy inny wyjątek leci dalej.
+ */
+function transientState(e: unknown): ContactActionState {
+  if (!isTransientDbError(e)) throw e;
+  console.error(`[contacts] ${e.message}`);
+  return { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
+}
 
 function revalidateContactPaths(slug: string) {
   revalidatePath(`/e/${slug}/contacts`);
@@ -33,6 +46,17 @@ export async function sendContactRequest(
   slug: string,
   recipientId: string,
 ): Promise<ContactActionState> {
+  try {
+    return await sendContactRequestImpl(slug, recipientId);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function sendContactRequestImpl(
+  slug: string,
+  recipientId: string,
+): Promise<ContactActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
     return { status: "error", message: SESSION_EXPIRED };
@@ -46,13 +70,14 @@ export async function sendContactRequest(
 
   // Odbiorca musi być zatwierdzonym uczestnikiem TEGO eventu — bez tego można
   // by wystrzelić prośbę do dowolnego attendee.id z innego wydarzenia.
-  const { data: recipient } = await supabase
+  const { data: recipient, error: recipientError } = await supabase
     .from("attendees")
     .select("id")
     .eq("id", recipientId)
     .eq("event_id", attendee.event_id)
     .eq("status", "approved")
     .maybeSingle();
+  throwIfDbError("contact recipient", recipientError);
 
   if (!recipient) {
     return { status: "error", message: "Nie znaleziono takiego uczestnika." };
@@ -62,7 +87,7 @@ export async function sendContactRequest(
   // to dwa legalne wiersze — bez tego para wpadłaby we wzajemny "pending",
   // każdy czekając na drugiego. Kliknięcie "Poproś o kontakt" w takiej sytuacji
   // jest w istocie akceptacją.
-  const { data: reverse } = await supabase
+  const { data: reverse, error: reverseError } = await supabase
     .from("contact_requests")
     .select("id")
     .eq("event_id", attendee.event_id)
@@ -70,6 +95,8 @@ export async function sendContactRequest(
     .eq("recipient_id", attendee.id)
     .eq("status", "pending")
     .maybeSingle();
+  // Bez tego błąd odczytu wstawiłby drugą prośbę zamiast zaakceptować odwrotną.
+  throwIfDbError("reverse contact request", reverseError);
 
   if (reverse) {
     const { error } = await supabase
@@ -136,6 +163,18 @@ export async function respondToContactRequest(
   requestId: string,
   accept: boolean,
 ): Promise<ContactActionState> {
+  try {
+    return await respondToContactRequestImpl(slug, requestId, accept);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function respondToContactRequestImpl(
+  slug: string,
+  requestId: string,
+  accept: boolean,
+): Promise<ContactActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
     return { status: "error", message: SESSION_EXPIRED };
@@ -198,6 +237,18 @@ export async function updateContactNote(
   requestId: string,
   note: string,
 ): Promise<ContactActionState> {
+  try {
+    return await updateContactNoteImpl(slug, requestId, note);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function updateContactNoteImpl(
+  slug: string,
+  requestId: string,
+  note: string,
+): Promise<ContactActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
     return { status: "error", message: SESSION_EXPIRED };
@@ -212,13 +263,14 @@ export async function updateContactNote(
   }
 
   const supabase = createAdminClient();
-  const { data: row } = await supabase
+  const { data: row, error: rowError } = await supabase
     .from("contact_requests")
     .select("id, requester_id, recipient_id")
     .eq("id", requestId)
     .eq("status", "accepted")
     .or(`requester_id.eq.${attendee.id},recipient_id.eq.${attendee.id}`)
     .maybeSingle();
+  throwIfDbError("contact for note", rowError);
 
   if (!row) {
     return { status: "error", message: "Nie znaleziono tego kontaktu." };
@@ -254,19 +306,32 @@ export async function setContactFollowedUp(
   requestId: string,
   done: boolean,
 ): Promise<ContactActionState> {
+  try {
+    return await setContactFollowedUpImpl(slug, requestId, done);
+  } catch (e) {
+    return transientState(e);
+  }
+}
+
+async function setContactFollowedUpImpl(
+  slug: string,
+  requestId: string,
+  done: boolean,
+): Promise<ContactActionState> {
   const attendee = await getCurrentAttendee(slug);
   if (!attendee) {
     return { status: "error", message: SESSION_EXPIRED };
   }
 
   const supabase = createAdminClient();
-  const { data: row } = await supabase
+  const { data: row, error: rowError } = await supabase
     .from("contact_requests")
     .select("id, requester_id, recipient_id")
     .eq("id", requestId)
     .eq("status", "accepted")
     .or(`requester_id.eq.${attendee.id},recipient_id.eq.${attendee.id}`)
     .maybeSingle();
+  throwIfDbError("contact for follow-up", rowError);
 
   if (!row) {
     return { status: "error", message: "Nie znaleziono tego kontaktu." };

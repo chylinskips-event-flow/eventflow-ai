@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCheckoutDbMock } from "./helpers/checkout-db-mock";
 
 // Kasa biletowa: bilet darmowy przy wydarzeniu z zatwierdzaniem, rabat 100% bez bramki płatności,
@@ -61,6 +61,9 @@ vi.mock("next/navigation", () => ({
 const { completeFreeCheckout, startPaidCheckout } = await import(
   "@/app/(participant)/e/[slug]/checkout/actions"
 );
+const { TRANSIENT_MESSAGE } = await import("@/lib/db-errors");
+const DB_TIMEOUT = { code: "57014", message: "canceling statement due to statement timeout" };
+const TRANSIENT = { status: "error", message: TRANSIENT_MESSAGE, retryable: true };
 
 const baseEvent = {
   id: "ev1",
@@ -341,5 +344,97 @@ describe("bilet płatny przez Przelewy24", () => {
     );
     expect((result as { message: string }).message).toMatch(/nie są skonfigurowane/);
     expect(db.inserts("orders")).toHaveLength(0);
+  });
+});
+
+describe("chwilowa awaria bazy — komunikat „spróbuj za chwilę”, nie „nie istnieje”", () => {
+  let errorLog: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    // W logach tylko kody błędów — bez adresu kupującego.
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("anna@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("bilet darmowy: błąd odczytu wydarzenia", async () => {
+    db.results["events:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("bilet darmowy: wydarzenie naprawdę nie istnieje (baza sprawna) — dotychczasowy komunikat", async () => {
+    db.results["events:select"] = () => ({ data: null, error: null });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual({ status: "error", message: "Wydarzenie nie istnieje." });
+  });
+
+  it("bilet darmowy: błąd odczytu typu biletu to nie „Typ biletu niedostępny”", async () => {
+    db.results["ticket_types:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+  });
+
+  it("bilet darmowy: błąd rezerwacji puli to nie „Brak dostępnych miejsc”", async () => {
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("bilet płatny: błąd odczytu wydarzenia", async () => {
+    db.results["events:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { url, result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+  });
+
+  it("bilet płatny: błąd odczytu kodu rabatowego to nie „Nieprawidłowy kod”", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    db.results["discount_codes:select"] = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "lato" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls).toHaveLength(0);
+  });
+
+  it("rabat 100%: błąd użycia kodu to nie „Kod rabatowy wyczerpany”", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: null, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    db.rpcResults.try_use_discount_code = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("attendees")).toHaveLength(0);
+  });
+
+  it("rabat 100%: błąd rezerwacji puli — użycie kodu oddane, komunikat przejściowy", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: null, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual([
+      "try_use_discount_code",
+      "try_reserve_ticket_quantity",
+      "release_discount_code_use",
+    ]);
+  });
+
+  it("bilet płatny: błąd rezerwacji puli przed płatnością — bez zamówienia", async () => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    db.rpcResults.try_reserve_ticket_quantity = () => ({ data: null, error: DB_TIMEOUT });
+    const { result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
   });
 });

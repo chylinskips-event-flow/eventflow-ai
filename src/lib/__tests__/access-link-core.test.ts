@@ -6,6 +6,10 @@ import {
   ACCESS_LINK_MAX_PER_EMAIL,
   ACCESS_LINK_MAX_PER_IP,
   ACCESS_LINK_SENT_MESSAGE,
+  ACCESS_LINK_ERROR_MESSAGE,
+  ACCESS_LINK_RATE_LIMITED_MESSAGE,
+  ACCESS_LINK_WINDOW_MINUTES,
+  ACCESS_TOKEN_PATTERN,
   type AccessLinkDeps,
   type AccessLinkEvent,
 } from "../access-link-core";
@@ -118,6 +122,25 @@ describe("requestAccessLinkCore — „Wejdź ponownie”", () => {
     expect((await requestAccessLinkCore(t.deps, req("kolejna@example.com"))).status).toBe("rate_limited");
   });
 
+  it("sala za jednym NAT-em: limit IP wystarcza na 150 różnych adresów, 151. odrzucony", async () => {
+    // Konferencja: setki telefonów w jednym Wi-Fi wychodzą z jednego adresu IP.
+    expect(ACCESS_LINK_MAX_PER_IP).toBe(150);
+    expect(ACCESS_LINK_MAX_PER_EMAIL).toBe(3);
+    expect(ACCESS_LINK_WINDOW_MINUTES).toBe(15);
+    const results = [];
+    for (let i = 0; i < ACCESS_LINK_MAX_PER_IP; i++) {
+      results.push(await requestAccessLinkCore(t.deps, req(`uczestnik${i}@example.com`, "203.0.113.7")));
+    }
+    expect(results.every((r) => r.status === "sent")).toBe(true);
+    const limited = await requestAccessLinkCore(t.deps, req("uczestnik-nadmiarowy@example.com", "203.0.113.7"));
+    expect(limited).toEqual({ status: "rate_limited", message: ACCESS_LINK_RATE_LIMITED_MESSAGE });
+    // Anty-enumeracja: odrzucona prośba nigdy nie udaje wysłanej i nic nie planuje.
+    expect(limited.message).not.toMatch(/wysłaliśmy/i);
+    expect(t.tasks).toHaveLength(ACCESS_LINK_MAX_PER_IP);
+    // Inny adres IP (inna sieć) działa dalej.
+    expect((await requestAccessLinkCore(t.deps, req("ktos@example.com", "198.51.100.1"))).status).toBe("sent");
+  });
+
   it("nie przechowuje surowego e-maila ani IP — tylko hashe", async () => {
     await requestAccessLinkCore(t.deps, req(REGISTERED, "9.9.9.9"));
     expect(t.rows[0].emailHash).toBe(hashForRateLimit("email", REGISTERED));
@@ -142,6 +165,39 @@ describe("requestAccessLinkCore — „Wejdź ponownie”", () => {
       expect(d.rows).toHaveLength(0);
       expect(d.tasks).toHaveLength(0);
     }
+  });
+
+  it("błąd bazy przy odczycie wydarzenia: „spróbuj za chwilę” (error), nie „niedostępne”", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const dbError = Object.assign(new Error("[db] event by slug read failed: 57014"), {
+      name: "TransientDbError",
+      code: "57014",
+    });
+    const broken = makeDeps({
+      findEvent: async () => {
+        throw dbError;
+      },
+    });
+    const res = await requestAccessLinkCore(broken.deps, req(REGISTERED));
+    expect(res).toEqual({ status: "error", message: ACCESS_LINK_ERROR_MESSAGE });
+    expect(broken.rows).toHaveLength(0);
+    expect(broken.tasks).toHaveLength(0);
+    // W logach tylko kod błędu — bez adresu e-mail.
+    expect(JSON.stringify(spy.mock.calls)).not.toContain("example.com");
+    expect(JSON.stringify(spy.mock.calls)).toContain("57014");
+    spy.mockRestore();
+  });
+
+  it("błąd sprawdzenia zawieszenia: także status error, bez zapisu", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = makeDeps({
+      isSuspended: async () => {
+        throw new Error("fetch failed");
+      },
+    });
+    expect((await requestAccessLinkCore(broken.deps, req(REGISTERED))).status).toBe("error");
+    expect(broken.rows).toHaveLength(0);
+    spy.mockRestore();
   });
 
   it("po evencie (completed) uczestnik nadal może poprosić o link", async () => {
@@ -211,6 +267,16 @@ describe("requestAccessLinkCore — „Wejdź ponownie”", () => {
     await failing.flush();
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("ACCESS_TOKEN_PATTERN", () => {
+  it("przepuszcza UUID/hex, odrzuca inne znaki i za długie wartości", () => {
+    expect(ACCESS_TOKEN_PATTERN.test("3f2b9c1e-8d4a-4f6b-9c2d-1a2b3c4d5e6f")).toBe(true);
+    expect(ACCESS_TOKEN_PATTERN.test("abc123")).toBe(true);
+    for (const bad of ["", "a/b", "x?y=1", "<script>", "a b", "x".repeat(129), "tok&reason=invalid"]) {
+      expect(ACCESS_TOKEN_PATTERN.test(bad)).toBe(false);
+    }
   });
 });
 

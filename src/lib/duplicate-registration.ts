@@ -12,6 +12,10 @@ export const DUPLICATE_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie. Wysłaliśmy link do Twojego panelu. Sprawdź skrzynkę (także spam).";
 export const DUPLICATE_REGISTRATION_ERROR_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie. Nie udało się teraz wysłać linku. Spróbuj „Wejdź ponownie” za chwilę.";
+// Limit „Wejdź ponownie” wyczerpany: link poszedł w ostatnich minutach — uczciwie mówimy,
+// że nowego maila teraz nie wyślemy (zamiast obiecywać wysyłkę, której nie było).
+export const DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE =
+  "Ten adres jest już zarejestrowany na to wydarzenie. Teraz nie możemy wysłać kolejnego linku do panelu (zbyt wiele prób) — sprawdź skrzynkę (także spam), a nowy link zamów za kilkanaście minut przez „Wejdź ponownie”.";
 export const DUPLICATE_PENDING_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie, a zgłoszenie czeka na zatwierdzenie przez organizatora. Link do panelu wyślemy e-mailem po zatwierdzeniu.";
 
@@ -48,8 +52,10 @@ export async function getActiveRegistrationStatus(
     .in("status", [...ACTIVE_REGISTRATION_STATUSES])
     .ilike("email", escapeLike(normalized));
   if (error) {
-    // Awaria sprawdzenia nie blokuje rejestracji (gorszy byłby brak możliwości zapisu).
-    console.error("[registration] duplicate check failed:", error.message);
+    // Awaria sprawdzenia nie blokuje rejestracji (gorszy byłby brak możliwości zapisu) —
+    // podwójny zapis i tak zatrzyma unikalny indeks attendees_event_email_active_key.
+    // Celowo bez TransientDbError: webhook płatności (hasActiveRegistration) też na tym polega.
+    console.error("[registration] duplicate check failed:", error.code ?? "unknown");
     return null;
   }
   const statuses = (data ?? []).map((r: { status: string }) => r.status);
@@ -80,5 +86,14 @@ export async function handleDuplicateRegistration(params: {
     email: params.email,
     headers: params.headers,
   });
-  return result.status === "error" ? DUPLICATE_REGISTRATION_ERROR_MESSAGE : DUPLICATE_REGISTRATION_MESSAGE;
+  // Każdy status jawnie: „Wysłaliśmy” tylko wtedy, gdy prośba faktycznie przeszła (sent).
+  // Dawniej limit, „niedostępne” czy błędny adres też kończyły się obietnicą maila.
+  switch (result.status) {
+    case "sent":
+      return DUPLICATE_REGISTRATION_MESSAGE;
+    case "rate_limited":
+      return DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE;
+    default:
+      return DUPLICATE_REGISTRATION_ERROR_MESSAGE;
+  }
 }
