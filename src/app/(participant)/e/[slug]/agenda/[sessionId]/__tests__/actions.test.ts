@@ -18,12 +18,21 @@ const ctx = {
   },
   liveQa: true,
   accessError: false,
+  /** Wspólny dostęp z cache sali (answerPoll); undefined = jak świeży odczyt. */
+  cachedAccess: undefined as undefined | null | { event: unknown; session: unknown; liveQa: boolean },
+  freshReads: 0,
 };
 vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => ctx.attendee }));
+const freshAccess = () => (ctx.session ? { event: ctx.event, session: ctx.session, liveQa: ctx.liveQa } : null);
 vi.mock("@/lib/engagement-live", () => ({
   readSessionAccess: async () => {
+    ctx.freshReads++;
     if (ctx.accessError) throw new Error("db down");
-    return ctx.session ? { event: ctx.event, session: ctx.session, liveQa: ctx.liveQa } : null;
+    return freshAccess();
+  },
+  getSessionLiveCached: async () => {
+    if (ctx.accessError) throw new Error("db down");
+    return { asOf: "2026-12-16T10:00:00.000Z", access: ctx.cachedAccess === undefined ? freshAccess() : ctx.cachedAccess, shared: null };
   },
 }));
 
@@ -34,8 +43,14 @@ let questionCount = 0;
 let insertError: null | { code: string; message: string } = null;
 /** Ile wierszy zwraca zapis głosu (0 = głos już był / już go nie było). */
 let changedRows = 1;
+/** Wynik funkcji answer_poll w bazie. */
+let rpcResult: { data: unknown; error: null | { code: string; message?: string } } = { data: "ok", error: null };
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    rpc: async (fn: string, args: unknown) => {
+      ops.push({ table: fn, op: "rpc", payload: args });
+      return rpcResult;
+    },
     from: (table: string) => {
       const write = (op: Op, result: () => unknown) => {
         ops.push(op);
@@ -87,6 +102,9 @@ beforeEach(() => {
   ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
   ctx.liveQa = true;
   ctx.accessError = false;
+  ctx.cachedAccess = undefined;
+  ctx.freshReads = 0;
+  rpcResult = { data: "ok", error: null };
 });
 
 describe("autoryzacja uczestnika", () => {
@@ -239,13 +257,79 @@ describe("głosy na pytania", () => {
 });
 
 describe("ankiety i oceny", () => {
-  it("odpowiedź tylko na otwartą ankietę i istniejącą opcję", async () => {
+  it("odpowiedź w ankiecie: jedno wywołanie answer_poll z uczestnikiem z cookie", async () => {
+    const res = await a.answerPoll("ev", S1, P1, "a", 1765880000123);
+    expect(res).toMatchObject({ status: "success", at: expect.any(String) });
+    expect(ops).toEqual([
+      {
+        table: "answer_poll",
+        op: "rpc",
+        payload: {
+          p_attendee_id: "att1",
+          p_event_id: "ev1",
+          p_session_id: S1,
+          p_poll_id: P1,
+          p_option_id: "a",
+          p_client_seq: 1765880000123,
+        },
+      },
+    ]);
+    // numer kolejny z telefonu: tylko dodatnia liczba całkowita, inaczej bez numeru
+    for (const bad of [undefined, -1, 1.5, Number.NaN]) {
+      ops.length = 0;
+      await a.answerPoll("ev", S1, P1, "a", bad);
+      expect(ops[0]).toMatchObject({ payload: { p_client_seq: null } });
+    }
+    // dostęp z cache sali — bez świeżych odczytów wydarzenia i sesji
+    expect(ctx.freshReads).toBe(0);
+  });
+
+  it("ankieta zamknięta / zła opcja / brak sesji: błąd ostateczny (bez ponawiania)", async () => {
+    rpcResult = { data: "closed", error: null };
+    expect(await a.answerPoll("ev", S1, P1, "a")).toEqual({ status: "error", message: "Ankieta jest już zamknięta." });
+    rpcResult = { data: "invalid_option", error: null };
+    expect(await a.answerPoll("ev", S1, P1, "zzz")).toEqual({ status: "error", message: "Nieprawidłowa odpowiedź." });
+    rpcResult = { data: "not_found", error: null };
+    expect(await a.answerPoll("ev", S1, P1, "a")).toEqual({ status: "error", message: "Sesja nie istnieje." });
+  });
+
+  it("chwilowy błąd bazy przy zapisie: komunikat z flagą do ponowienia", async () => {
+    rpcResult = { data: null, error: { code: "57014", message: "timeout" } };
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error", retryable: true });
+    ctx.accessError = true;
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error", retryable: true });
+  });
+
+  it("bez cookie / uczestnik innego wydarzenia: bez zapisu i bez ponawiania", async () => {
+    ctx.attendee = null;
+    const res = await a.answerPoll("ev", S1, P1, "a");
+    expect(res).toMatchObject({ status: "error" });
+    expect(res.status === "error" && res.retryable).toBeFalsy();
+    ctx.attendee = { id: "att1", event_id: "inny" };
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error" });
+    expect(ops).toHaveLength(0);
+  });
+
+  it("cache sali mówi „nie ma sesji” albo „bez live_qa”: sprawdza świeżo, zanim odmówi", async () => {
+    ctx.cachedAccess = null;
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "success" });
+    expect(ctx.freshReads).toBe(1);
+
+    ctx.cachedAccess = { event: ctx.event, session: ctx.session, liveQa: false };
+    ctx.liveQa = false;
+    expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error" });
+    expect(ctx.freshReads).toBe(2);
+    expect(ops.filter((o) => o.op === "rpc")).toHaveLength(1);
+  });
+
+  it("bez funkcji answer_poll w bazie (migracja niewgrana): dawna ścieżka, nadal tylko otwarta ankieta i istniejąca opcja", async () => {
+    rpcResult = { data: null, error: { code: "PGRST202", message: "not found" } };
     rows.polls = { id: P1, status: "closed", options: [{ id: "a", label: "A" }] };
     expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "error" });
     rows.polls = { id: P1, status: "open", options: [{ id: "a", label: "A" }] };
     expect(await a.answerPoll("ev", S1, P1, "zzz")).toMatchObject({ status: "error" });
     expect(await a.answerPoll("ev", S1, P1, "a")).toMatchObject({ status: "success", at: expect.any(String) });
-    expect(ops).toEqual([
+    expect(ops.filter((o) => o.op !== "rpc")).toEqual([
       {
         table: "poll_answers",
         op: "upsert",
