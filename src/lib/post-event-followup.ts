@@ -53,6 +53,20 @@ export async function runPostEventFollowup(now: number = Date.now()): Promise<Fo
     // Zawieszony event pomijamy bez stempla — po zdjęciu zawieszenia w oknie wyśle się normalnie.
     if (eventSus.data || orgSus.data) continue;
 
+    // Adresatów czytamy PRZED rezerwacją: przy błędzie bazy event zostaje bez stempla
+    // i następne uruchomienie spróbuje ponownie (rezerwacja + niepełna lista = maile, które
+    // nigdy nie wyjdą). Logujemy tylko kod błędu.
+    let recipients: Awaited<ReturnType<typeof getEventFollowupRecipients>>;
+    try {
+      recipients = await getEventFollowupRecipients(event.id);
+    } catch (error) {
+      console.error(
+        `[post-event-followup] odczyt adresatów nie powiódł się (event ${event.id}):`,
+        (error as { code?: string } | null)?.code || "unknown",
+      );
+      continue;
+    }
+
     // Rezerwacja przed wysyłką: warunkowy update wygrywa tylko jedno uruchomienie,
     // więc równoległy lub powtórny cron nie roześle maili drugi raz.
     // Świadomie bez ponawiania po błędach pojedynczych maili: retry całego eventu
@@ -66,7 +80,6 @@ export async function runPostEventFollowup(now: number = Date.now()): Promise<Fo
     if (!claimed || claimed.length === 0) continue;
     processed += 1;
 
-    const recipients = await getEventFollowupRecipients(event.id);
     for (const recipient of recipients) {
       if (!recipient.email || recipient.contacts.length === 0) continue;
       try {

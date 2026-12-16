@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getOwnEvent } from "@/lib/events";
+import { getEventOrderStats } from "@/lib/tickets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatDateTimeRange, pluralizePl } from "@/lib/format";
 import { computeChecklist } from "@/lib/event-checklist";
@@ -90,7 +91,7 @@ export default async function EventDashboardPage({
     { count: attendees },
     { count: pending },
     { count: checkedIn },
-    { data: orderRows },
+    orderStats,
     ticketTypes,
     sessions,
     speakers,
@@ -104,7 +105,8 @@ export default async function EventDashboardPage({
     attendeeCount(),
     attendeeCount("pending"),
     attendeeCount("checked_in"),
-    admin.from("orders").select("status, total_amount").eq("event_id", eventId),
+    // Komplet zamówień (keyset, wąskie kolumny) — pojedynczy select ucina się na 1000 wierszach.
+    getEventOrderStats(eventId),
     countFor("ticket_types"),
     countFor("sessions"),
     countFor("speakers"),
@@ -165,9 +167,7 @@ export default async function EventDashboardPage({
     ...extras,
   });
 
-  const paidOrders = (orderRows ?? []).filter((o) => o.status === "paid" || o.status === "paid_overbooked");
-  const revenue = paidOrders.reduce((sum, o) => sum + (o.total_amount ?? 0), 0);
-  const overbooked = (orderRows ?? []).filter((o) => o.status === "paid_overbooked").length;
+  const { paidOrders, revenue, overbooked } = orderStats;
   const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
   const boothPending = booth.ok ? Object.values(booth.value).filter((s) => s.kind === "pending").length : 0;
 
@@ -327,7 +327,7 @@ export default async function EventDashboardPage({
           attendees: attendees ?? 0,
           pending: pending ?? 0,
           checkedIn: checkedIn ?? 0,
-          paidOrders: paidOrders.length,
+          paidOrders,
           revenue: new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 0 }).format(
             revenue / 100,
           ),

@@ -7,6 +7,7 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAllById } from "@/lib/paginate";
 import { getCachedMatches } from "@/lib/matchmaking";
 import { getContactStatesForEvent } from "@/lib/contact-requests";
 import type { Attendee } from "@/lib/attendees";
@@ -18,6 +19,17 @@ import {
 } from "./recommended-contacts";
 
 const REFRESH_LIMIT_MIN = 60;
+
+const collator = new Intl.Collator("pl");
+
+/** Nazwisko, imię (polska kolejność liter), na koniec id — stabilnie przy tych samych nazwiskach. */
+function compareByName(a: AttendeeListItem, b: AttendeeListItem): number {
+  return (
+    collator.compare(a.last_name ?? "", b.last_name ?? "") ||
+    collator.compare(a.first_name ?? "", b.first_name ?? "") ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
 
 function normalizeStr(value: string | null): string {
   return (value ?? "").trim().toLowerCase();
@@ -67,20 +79,24 @@ export default async function AttendeesPage({
   // ukryła). Tożsamość pytającego ustalona już przez getCurrentAttendee z
   // cookie — tutaj tylko czytamy zatwierdzonych i widocznych networkingowo,
   // plus zawsze samego siebie (nawet z networking_visible=false).
+  // Komplet stronami po id (PostgREST tnie każdy odczyt do 1000 wierszy — duży event
+  // tracił połowę alfabetu i czasem samego pytającego). Błąd bazy rzuca — nie „brak uczestników”.
   const supabase = createAdminClient();
-  const { data } = await supabase
-    .from("attendees")
-    .select(
-      "id, first_name, last_name, company, job_title, industry, interests, looking_for, avatar_url, networking_visible, points",
-    )
-    .eq("event_id", event.id)
-    .eq("status", "approved")
-    .or(`networking_visible.eq.true,id.eq.${attendee.id}`)
-    .order("last_name", { ascending: true });
+  const rows = await selectAllById<AttendeeListItem>("attendee directory", (after, size) => {
+    let q = supabase
+      .from("attendees")
+      .select(
+        "id, first_name, last_name, company, job_title, industry, interests, looking_for, avatar_url, networking_visible, points",
+      )
+      .eq("event_id", event.id)
+      .eq("status", "approved")
+      .or(`networking_visible.eq.true,id.eq.${attendee.id}`);
+    if (after != null) q = q.gt("id", after);
+    return q.order("id").limit(size);
+  });
+  rows.sort(compareByName);
 
-  const rows = (data ?? []) as AttendeeListItem[];
-
-  // Self pierwszy, reszta alfabetycznie po last_name (zapytanie już sortuje).
+  // Self pierwszy, reszta alfabetycznie po nazwisku i imieniu (polskie porządkowanie).
   const attendees = [
     ...rows.filter((row) => row.id === attendee.id),
     ...rows.filter((row) => row.id !== attendee.id),

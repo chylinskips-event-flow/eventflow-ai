@@ -1,6 +1,8 @@
 "use server";
 
 import {
+  EMAIL_MAX,
+  NAME_MAX,
   missingFieldMessage,
   missingRequiredFields,
   nonEmptyProfile,
@@ -40,6 +42,10 @@ import {
   totalAfterDiscount,
 } from "@/lib/checkout-core";
 import { isTransientDbError, throwIfDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
+import {
+  checkRegistrationRateLimit,
+  REGISTRATION_RATE_LIMITED_MESSAGE,
+} from "@/lib/registration-rate-limit";
 
 export type FreeCheckoutState = {
   status: "idle" | "error" | "already_registered";
@@ -51,6 +57,15 @@ export type FreeCheckoutState = {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const TRANSIENT_STATE = { status: "error", message: TRANSIENT_MESSAGE, retryable: true } as const;
+
+const RATE_LIMITED_STATE = { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true } as const;
+
+const TOO_LONG_MESSAGE = "Imię, nazwisko albo e-mail są za długie.";
+
+/** Te same limity długości co w rejestracji — baza nie ma CHECK, a dane trafiają do attendees i orders. */
+function fieldsTooLong(firstName: string, lastName: string, email: string): boolean {
+  return firstName.trim().length > NAME_MAX || lastName.trim().length > NAME_MAX || email.trim().length > EMAIL_MAX;
+}
 
 /**
  * Chwilowa awaria bazy w trakcie odczytów (wydarzenie, typ biletu, kod rabatowy, limity) nie może
@@ -98,6 +113,8 @@ async function completeFreeCheckoutUnsafe(
     return { status: "error", message: "Podaj nazwisko." };
   if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()))
     return { status: "error", message: "Podaj poprawny adres email." };
+  if (fieldsTooLong(firstName, lastName, email))
+    return { status: "error", message: TOO_LONG_MESSAGE };
   if (!gdprConsent)
     return { status: "error", message: "Zgoda na przetwarzanie danych jest wymagana." };
 
@@ -119,6 +136,10 @@ async function completeFreeCheckoutUnsafe(
   const profile = profileFromForm(formData);
   const missingFree = missingFieldMessage(missingRequiredFields(parseRequiredFields(event.required_attendee_fields), profile));
   if (missingFree) return { status: "error", message: missingFree };
+
+  // Limit prób (e-mail i IP) przed duplikatem, rezerwacją puli, zapisami i mailem.
+  if (!(await checkRegistrationRateLimit({ eventId: event.id, email: email.trim(), headers: await headers() })))
+    return RATE_LIMITED_STATE;
 
   // Bilet darmowy = rejestracja bez płatności: ten sam adres już zarejestrowany w tym
   // wydarzeniu → bez nowego rekordu i bez rezerwacji puli, link do panelu (jak „Wejdź ponownie”).
@@ -425,6 +446,8 @@ async function startPaidCheckoutUnsafe(
     return { status: "error", message: "Podaj nazwisko." };
   if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()))
     return { status: "error", message: "Podaj poprawny adres email." };
+  if (fieldsTooLong(firstName, lastName, email))
+    return { status: "error", message: TOO_LONG_MESSAGE };
   if (!gdprConsent)
     return { status: "error", message: "Zgoda na przetwarzanie danych jest wymagana." };
 
@@ -450,6 +473,11 @@ async function startPaidCheckoutUnsafe(
   if (missingPaid) return { status: "error", message: missingPaid };
   if (!(await hasFeature(event.organization_id, "tickets_paid")))
     return { status: "error", message: "Sprzedaż biletów płatnych jest niedostępna dla tego wydarzenia." };
+
+  // Limit prób (e-mail i IP) przed duplikatem, kodem rabatowym (także 100% → bilet bez płatności),
+  // rezerwacją puli, zamówieniem i P24. Jedno wywołanie na żądanie.
+  if (!(await checkRegistrationRateLimit({ eventId: event.id, email: trimmedEmail, headers: await headers() })))
+    return RATE_LIMITED_STATE;
 
   // Ten sam adres już zarejestrowany w tym wydarzeniu → bez rezerwacji puli i bez zamówienia,
   // link do panelu (jak „Wejdź ponownie”). Baza dopuszcza jednego aktywnego uczestnika na adres,

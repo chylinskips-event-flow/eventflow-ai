@@ -55,7 +55,7 @@ export function EngagementManager({
   return (
     <TabbedSections
       tabs={engagementTabs({
-        visibleQuestions: engagement.questions.filter((q) => q.status !== "hidden").length,
+        visibleQuestions: engagement.questionCounts.total - engagement.questionCounts.hidden,
       })}
       initialTab={initialTab}
       defaultTab={ENGAGEMENT_DEFAULT_TAB}
@@ -63,7 +63,9 @@ export function EngagementManager({
       ariaLabel="Sekcje Q&A i ankiet"
       panels={{
         ankiety: <PollsSection eventId={eventId} sessionId={sessionId} polls={engagement.polls} />,
-        pytania: <QuestionsSection eventId={eventId} questions={engagement.questions} />,
+        pytania: (
+          <QuestionsSection eventId={eventId} questions={engagement.questions} counts={engagement.questionCounts} />
+        ),
         oceny: <RatingsSection engagement={engagement} />,
       }}
     />
@@ -256,13 +258,15 @@ function PollItem({ eventId, poll }: { eventId: string; poll: PollView }) {
 function QuestionsSection({
   eventId,
   questions,
+  counts,
 }: {
   eventId: string;
   questions: OrganizerEngagement["questions"];
+  counts: OrganizerEngagement["questionCounts"];
 }) {
-  const visible = questions.filter((q) => q.status !== "hidden").length;
-  const selected = questions.filter((q) => q.status === "selected").length;
-  const answered = questions.filter((q) => q.status === "answered").length;
+  // Liczniki z dokładnych zliczeń w bazie — lista przy bardzo dużej sesji bywa przycięta.
+  const visible = counts.total - counts.hidden;
+  const { selected, answered } = counts;
   return (
     <div className="flex flex-col gap-4">
       <SectionIntro>
@@ -280,6 +284,8 @@ function QuestionsSection({
           <p className="text-xs text-muted-foreground">
             {visible} widocznych · {selected > 0 ? `${selected} omawiane · ` : ""}
             {answered} odpowiedzianych
+            {counts.total > questions.length &&
+              ` · pokazano ${questions.length} z ${counts.total} (najnowsze, omawiane i najpopularniejsze)`}
           </p>
           <ul className="flex flex-col gap-2">
             {questions.map((q) => (

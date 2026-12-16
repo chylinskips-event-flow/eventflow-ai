@@ -6,7 +6,9 @@ import {
   getTicketTypes,
   getDiscountCodes,
   getEventOrdersWithItems,
+  getEventOrderStats,
   formatPrice,
+  type EventOrderStats,
   type OrderWithItems,
   type TicketType,
   availableQuantity,
@@ -58,10 +60,13 @@ export default async function TicketsPage({
 
   const paidTicketsGate = await featureGate(event.organization_id, "tickets_paid");
 
-  const [ticketTypes, discountCodes, orders] = await Promise.all([
+  const now = getCurrentTimestamp();
+  // Lista: najnowsze ORDERS_LIST_LIMIT zamówień; kafelki: komplet zamówień (keyset), więc nie zaniżają się od 501.
+  const [ticketTypes, discountCodes, orders, orderStats] = await Promise.all([
     getTicketTypes(eventId),
     getDiscountCodes(eventId),
-    getEventOrdersWithItems(eventId),
+    getEventOrdersWithItems(eventId, ORDERS_LIST_LIMIT),
+    getEventOrderStats(eventId, { withItems: true, now }),
   ]);
 
   const totalPaid = ticketTypes.reduce((sum, tt) => sum + (tt.paid_quantity ?? tt.quantity_sold), 0);
@@ -261,7 +266,14 @@ export default async function TicketsPage({
   );
 
   // ---- Orders ----
-  const ordersPanel = buildOrdersPanel(orders, ticketNames, new Map(discountCodes.map((dc) => [dc.id, dc.code])), event.timezone);
+  const ordersPanel = buildOrdersPanel(
+    orders,
+    orderStats,
+    ticketNames,
+    new Map(discountCodes.map((dc) => [dc.id, dc.code])),
+    event.timezone,
+    now,
+  );
 
   return (
     <PageShell
@@ -286,13 +298,17 @@ export default async function TicketsPage({
   );
 }
 
+/** Ile zamówień pokazuje lista (najnowsze); liczby w kafelkach liczone są z kompletu. */
+const ORDERS_LIST_LIMIT = 500;
+
 function buildOrdersPanel(
   orders: OrderWithItems[],
+  stats: EventOrderStats,
   ticketNames: Map<string, string>,
   codeNames: Map<string, string>,
   timeZone: string | null,
+  now: number,
 ) {
-  const now = getCurrentTimestamp();
   const fmt = new Intl.DateTimeFormat("pl-PL", {
     timeZone: timeZone || DEFAULT_TIMEZONE,
     day: "numeric",
@@ -314,13 +330,10 @@ function buildOrdersPanel(
     reference: o.p24_session_id ?? o.id,
   }));
 
-  const paid = orders.filter((o) => o.status === "paid" || o.status === "paid_overbooked");
-  const revenue = paid.reduce((sum, o) => sum + o.total_amount, 0);
-  const paidTickets = paid.reduce((sum, o) => sum + o.order_items.reduce((n, i) => n + i.quantity, 0), 0);
-  const held = views.filter((v) => v.status === "pending").length;
-  const expired = views.filter((v) => v.status === "expired").length;
-  const overbooked = orders.filter((o) => o.status === "paid_overbooked").length;
-  const refunded = orders.filter((o) => o.status === "refunded").length;
+  const { revenue, paidOrders, paidTickets, held, expired, overbooked, refunded } = stats;
+  // Zamówienia mogą przybyć między odczytami listy i statystyk — nie pokazujemy „500 z 499”.
+  const totalOrders = Math.max(stats.total, orders.length);
+  const truncated = orders.length >= ORDERS_LIST_LIMIT && totalOrders > orders.length;
 
   return (
     <section className="flex flex-col gap-4" aria-label="Zamówienia">
@@ -329,12 +342,17 @@ function buildOrdersPanel(
         <StatTile
           icon={CheckCircle2}
           label="Opłacone"
-          value={paid.length}
+          value={paidOrders}
           hint={`${paidTickets} ${pluralizePl(paidTickets, ["bilet", "bilety", "biletów"])}`}
         />
         <StatTile icon={Clock} label="W toku" value={held} hint={`porzucone: ${expired}`} />
         <StatTile icon={AlertTriangle} label="Do wyjaśnienia" value={overbooked} hint={`zwroty: ${refunded}`} />
       </div>
+      {truncated && (
+        <p className="text-xs text-muted-foreground">
+          Pokazano {orders.length} najnowszych z {totalOrders} zamówień. Liczby powyżej obejmują wszystkie zamówienia.
+        </p>
+      )}
       <OrdersPanel orders={views} />
     </section>
   );

@@ -6,6 +6,7 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import { computeLevel, LEVEL_LABELS } from "@/lib/gamification";
 import type { GamificationLevel } from "@/lib/gamification";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,6 +20,47 @@ const LEVEL_BADGE: Record<GamificationLevel, string> = {
   networker:  "bg-aqua text-[#171A2B]",
   ambassador: "bg-amber-400 text-[#171A2B]",
 };
+
+const TOP_LIMIT = 10;
+
+type RankingRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  company: string | null;
+  avatar_url: string | null;
+  points: number;
+  created_at: string;
+};
+
+/**
+ * Ilu zatwierdzonych uczestników jest w rankingu przed (points, created_at): więcej punktów albo
+ * tyle samo i wcześniejsza rejestracja (porządek jak w Top 10). Dwa zliczenia count head — bez wierszy.
+ * hiddenOnly: tylko ukryci w networkingu (do miejsca globalnego wierszy Top 10).
+ */
+async function countAhead(
+  supabase: ReturnType<typeof createAdminClient>,
+  eventId: string,
+  points: number,
+  createdAt: string,
+  hiddenOnly: boolean,
+): Promise<number> {
+  const base = () => {
+    const q = supabase
+      .from("attendees")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("status", "approved");
+    return hiddenOnly ? q.eq("networking_visible", false) : q;
+  };
+  const [more, sameEarlier] = await Promise.all([
+    base().gt("points", points),
+    base().eq("points", points).lt("created_at", createdAt),
+  ]);
+  throwIfDbError("ranking position", more.error);
+  throwIfDbError("ranking position", sameEarlier.error);
+  return (more.count ?? 0) + (sameEarlier.count ?? 0);
+}
 
 function RankBadge({ rank }: { rank: number }) {
   if (rank === 1)
@@ -46,32 +88,38 @@ export default async function RankingPage({
   if (!event.gamification_enabled) redirect(eventRoot);
 
   const supabase = createAdminClient();
-
-  const { data: allRows } = await supabase
-    .from("attendees")
-    .select("id, first_name, last_name, company, avatar_url, points, networking_visible")
-    .eq("event_id", event.id)
-    .eq("status", "approved")
-    .order("points", { ascending: false })
-    .order("created_at", { ascending: true });
-
-  const rows = (allRows ?? []) as {
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-    company: string | null;
-    avatar_url: string | null;
-    points: number;
-    networking_visible: boolean;
-  }[];
-
-  const globalRankMap = new Map<string, number>();
-  rows.forEach((r, i) => globalRankMap.set(r.id, i + 1));
-
-  const top10 = rows.filter((r) => r.networking_visible).slice(0, 10);
-
-  const myRank = globalRankMap.get(attendee.id) ?? null;
   const myPoints = attendee.points ?? 0;
+
+  // Miejsce liczymy wśród WSZYSTKICH zatwierdzonych (także ukrytych w networkingu), a Top 10
+  // pokazuje tylko widocznych — z ich miejscem globalnym. Bez czytania całej listy: PostgREST
+  // i tak tnie odczyt do 1000 wierszy (dalsi uczestnicy widzieli „—”).
+  const [topRes, myRank] = await Promise.all([
+    supabase
+      .from("attendees")
+      .select("id, first_name, last_name, company, avatar_url, points, created_at")
+      .eq("event_id", event.id)
+      .eq("status", "approved")
+      .eq("networking_visible", true)
+      .order("points", { ascending: false })
+      .order("created_at", { ascending: true })
+      .limit(TOP_LIMIT),
+    // getCurrentAttendee zwraca tylko zatwierdzonego, więc należy do rankingu.
+    countAhead(supabase, event.id, myPoints, attendee.created_at, false).then((n) => n + 1),
+  ]);
+  throwIfDbError("ranking top", topRes.error);
+  const top10 = (topRes.data ?? []) as RankingRow[];
+
+  // Miejsce globalne wierszy Top 10 = pozycja wśród widocznych + ukryci przed nim. Zwykle
+  // przed dziesiątym nie ma nikogo ukrytego (jedno sprawdzenie); inaczej liczymy dla każdego wiersza.
+  const globalRankMap = new Map<string, number>();
+  const last = top10[top10.length - 1];
+  const hiddenBeforeLast = last ? await countAhead(supabase, event.id, last.points, last.created_at, true) : 0;
+  const hiddenAhead =
+    hiddenBeforeLast === 0
+      ? top10.map(() => 0)
+      : await Promise.all(top10.map((r) => countAhead(supabase, event.id, r.points, r.created_at, true)));
+  top10.forEach((r, i) => globalRankMap.set(r.id, i + 1 + hiddenAhead[i]));
+
   const myLevel = computeLevel(myPoints);
 
   const inTop10 = top10.some((r) => r.id === attendee.id);
