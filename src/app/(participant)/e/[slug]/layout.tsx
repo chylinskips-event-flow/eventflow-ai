@@ -9,6 +9,7 @@ import { shouldSendToExternalSite } from "@/lib/external-site";
 import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getOrigin } from "@/lib/request-origin";
+import { redirectIfEventRenamed } from "@/lib/event-renamed";
 import { buildEventBasePath } from "@/lib/event-url";
 import { LegalFooter } from "@/components/legal-footer";
 import { BottomNav } from "./bottom-nav";
@@ -45,6 +46,7 @@ export default async function ParticipantEventLayout({
   ]);
 
   const origin = getOrigin(requestHeaders);
+  if (!event) await redirectIfEventRenamed(slug, requestHeaders, origin);
   const basePath = buildEventBasePath(slug, origin);
   // Na subdomenie wydarzenia ścieżki względne trafiają do /e/{slug}/…, więc linki prawne
   // prowadzą na adres główny.

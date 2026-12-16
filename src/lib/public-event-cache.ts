@@ -15,11 +15,14 @@
 //   pustej listy sesji ani fałszywego „nie ma wydarzenia”. Wołający wraca wtedy do zwykłego odczytu.
 // - „Nie ma wydarzenia o tym adresie” nie trafia do cache (nowe wydarzenie albo zmiana adresu działa od razu).
 // - Akcje (zapisy) i strony rejestracji/zakupu czytają dalej świeżo — cache służy tylko do wyświetlania.
+// - Zmiany spoza aplikacji (SQL Editor, skrypty) widać po TTL; cache działa jak stale-while-revalidate, więc
+//   pierwsza wizyta po dłuższej przerwie dostaje jeszcze stary wpis, a odświeża go w tle. Aplikacja usuwa
+//   wydarzenia „miękko” (nowy adres przy usunięciu), więc adres → id zawsze wskazuje właściwy wiersz.
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Event } from "@/lib/events";
-import { getEventSessionsForParticipant, mapSessionRows, SESSION_SELECT, type Session } from "@/lib/sessions";
+import { getEventSessionById, getEventSessionsForParticipant, mapSessionRows, SESSION_SELECT, type Session } from "@/lib/sessions";
 import { getEventSpeakersForParticipant, type Speaker } from "@/lib/speakers";
 import { getEventPartnersForParticipant, type Partner } from "@/lib/partners";
 import { getEventSections, type EventSection } from "@/lib/event-sections";
@@ -174,9 +177,13 @@ async function readActiveCustomDomain(eventId: string): Promise<string | null> {
 export const getPublicSessions = perEvent("sessions", readSessions, getEventSessionsForParticipant,
 );
 
-/** Jedna sesja wydarzenia z listy w cache (jak getEventSessionById). */
+/**
+ * Jedna sesja wydarzenia z listy w cache (jak getEventSessionById). Sesji nie ma na liście (np. dodana przed
+ * chwilą poza aplikacją, a link z kodu QR już krąży) — sprawdzamy świeżo, zamiast od razu dawać 404.
+ */
 export async function getPublicSessionById(eventId: string, sessionId: string): Promise<Session | null> {
-  return (await getPublicSessions(eventId)).find((s) => s.id === sessionId) ?? null;
+  const cached = (await getPublicSessions(eventId)).find((s) => s.id === sessionId);
+  return cached ?? getEventSessionById(eventId, sessionId);
 }
 
 export const getPublicSpeakers = perEvent<Speaker[]>(

@@ -58,6 +58,7 @@ vi.mock("@/lib/sessions", () => ({
   SESSION_SELECT: "*",
   mapSessionRows: (d: unknown) => d ?? [],
   getEventSessionsForParticipant: vi.fn(async () => [{ id: "fallback" }]),
+  getEventSessionById: vi.fn(async (_e: string, id: string) => (id === "nowa" ? { id: "nowa" } : null)),
 }));
 vi.mock("@/lib/speakers", () => ({ getEventSpeakersForParticipant: vi.fn(async () => []) }));
 vi.mock("@/lib/partners", () => ({ getEventPartnersForParticipant: vi.fn(async () => []) }));
@@ -176,6 +177,8 @@ describe("dane wydarzenia po id", () => {
   it("getPublicSessionById szuka w liście z cache", async () => {
     expect((await mod.getPublicSessionById("e1", "s1"))?.id).toBe("s1");
     expect(await mod.getPublicSessionById("e1", "inna")).toBeNull();
+    // spoza listy w cache (dodana przed chwilą) — świeży odczyt
+    expect((await mod.getPublicSessionById("e1", "nowa"))?.id).toBe("nowa");
   });
 });
 
