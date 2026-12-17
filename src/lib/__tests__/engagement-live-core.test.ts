@@ -218,8 +218,9 @@ describe("refreshBase — co 10 s tylko w czasie sesji albo przy otwartej ankiec
     expect(LIVE_IDLE_REFRESH_MS).toBe(60_000);
   });
 
-  it("wydarzenie opublikowane (jeszcze nie live) — 60 s, nawet w godzinach sesji", () => {
-    expect(refreshBase(START + MIN, w({ eventLive: false }))).toBe(LIVE_IDLE_REFRESH_MS);
+  it("wydarzenie opublikowane (bez przełączenia na live) — w godzinach sesji też 10 s, poza nimi 60 s", () => {
+    expect(refreshBase(START + MIN, w({ eventLive: false }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(END + 21 * MIN, w({ eventLive: false }))).toBe(LIVE_IDLE_REFRESH_MS);
   });
 
   it("otwarta ankieta — 10 s niezależnie od czasu i statusu", () => {
@@ -249,10 +250,11 @@ describe("snapshotRefreshWindow — rytm z najnowszej migawki, a nie z renderu s
   });
 
   it("karta otwarta przed „live”: po przełączeniu wydarzenia migawka przestawia rytm na 10 s", () => {
+    const noTimes = { ...rendered, startsAt: null, endsAt: null };
     const before = snapshot(T0, { poll: null });
-    expect(refreshBase(START + 60_000, snapshotRefreshWindow(before, rendered))).toBe(LIVE_IDLE_REFRESH_MS);
-    const after = snapshot(T1, { poll: null, window: { ...rendered, eventLive: true } });
-    expect(refreshBase(START + 60_000, snapshotRefreshWindow(after, rendered))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(before, noTimes))).toBe(LIVE_IDLE_REFRESH_MS);
+    const after = snapshot(T1, { poll: null, window: { ...noTimes, eventLive: true } });
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(after, noTimes))).toBe(LIVE_REFRESH_MS);
   });
 
   it("przesunięta sesja: godziny z migawki; otwarta ankieta z migawki", () => {

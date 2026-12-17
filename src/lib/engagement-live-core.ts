@@ -148,16 +148,16 @@ export function snapshotRefreshWindow(snapshot: LiveSnapshot, fallback: SessionW
 
 /**
  * Podstawowy odstęp odświeżania (przed rozrzutem i backoffem z nextRefreshDelay): co ok. 10 s, gdy trwa
- * otwarta ankieta albo wydarzenie jest „live”, a teraz mieści się w [start − 10 min, koniec + 20 min];
- * w innym razie co ok. 60 s. Sesja bez godzin w trwającym wydarzeniu — jak dawniej, co 10 s.
+ * otwarta ankieta albo teraz mieści się w [start − 10 min, koniec + 20 min] — niezależnie od tego, czy
+ * organizator przełączył wydarzenie na „live” (wielu zostawia „opublikowane”); w innym razie co ok. 60 s.
+ * Sesja bez godzin: co 10 s w wydarzeniu „live” (jak dawniej), w opublikowanym co 60 s.
  * `now` w ms (zegar telefonu — przy rozjechanym zegarze najwyżej wcześniej albo później przejdzie na 10 s).
  */
 export function refreshBase(now: number, w: RefreshWindow): number {
   if (w.pollOpen) return LIVE_REFRESH_MS;
-  if (!w.eventLive) return LIVE_IDLE_REFRESH_MS;
   const start = w.startsAt ? Date.parse(w.startsAt) : Number.NaN;
   const end = w.endsAt ? Date.parse(w.endsAt) : Number.NaN;
-  if (Number.isNaN(start) || Number.isNaN(end)) return LIVE_REFRESH_MS;
+  if (Number.isNaN(start) || Number.isNaN(end)) return w.eventLive ? LIVE_REFRESH_MS : LIVE_IDLE_REFRESH_MS;
   return now >= start - ACTIVE_BEFORE_START_MS && now <= end + ACTIVE_AFTER_END_MS
     ? LIVE_REFRESH_MS
     : LIVE_IDLE_REFRESH_MS;
