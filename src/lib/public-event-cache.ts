@@ -10,7 +10,10 @@
 //
 // Zasady:
 // - Czytamy surowe wiersze; wszystko zależne od czasu (okna sprzedaży, „trwa teraz”) liczy strona po odczycie.
-// - Dostępność biletów (zmienia się z każdym zamówieniem) i dane uczestnika NIE są tutaj — zawsze świeże.
+// - Dane uczestnika NIE są tutaj — zawsze świeże. Dostępność biletów (zmienia się z każdym zamówieniem)
+//   ma osobny, krótki TTL (PUBLIC_TICKET_AVAILABILITY_TTL_S) i zakupy go NIE czyszczą (przy setkach zakupów
+//   naraz byłaby to lawina odświeżeń). Strona może więc pokazać wolne miejsce do kilkunastu sekund
+//   po wyprzedaniu — kasa i tak sprawdza pulę atomowo (try_reserve_ticket_quantity), a strona kasy czyta świeżo.
 // - Błąd odczytu rzucamy: unstable_cache nie zapamiętuje wyjątków, więc chwilowa awaria bazy nie utrwali
 //   pustej listy sesji ani fałszywego „nie ma wydarzenia”. Wołający wraca wtedy do zwykłego odczytu.
 // - „Nie ma wydarzenia o tym adresie” nie trafia do cache (nowe wydarzenie albo zmiana adresu działa od razu).
@@ -34,7 +37,12 @@ import { getEventSpeakersForParticipant, type Speaker } from "@/lib/speakers";
 import { getEventPartnersForParticipant, type Partner } from "@/lib/partners";
 import { getEventSections, type EventSection } from "@/lib/event-sections";
 import { getEventContentSectionsForPreview, type EventContentSection } from "@/lib/event-content";
-import { eventUsesTickets } from "@/lib/tickets";
+import {
+  eventUsesTickets,
+  filterTicketTypesOnSale,
+  readEnabledTicketTypes,
+  type TicketType,
+} from "@/lib/tickets";
 import { getActiveCustomDomain } from "@/lib/custom-domain";
 import { getEntitlements, readEntitlementsStrict } from "@/lib/entitlements";
 import { eventTag, orgTag } from "@/lib/public-event-tags";
@@ -44,6 +52,9 @@ import { hasActiveMixerForAttendee, VISIBLE_MIXER_STATUSES } from "@/lib/mixer/p
 
 /** Jak długo goście dzielą jeden odczyt, jeśli nikt nie wyczyścił cache edycją. */
 export const PUBLIC_EVENT_TTL_S = 60;
+
+/** Dostępność biletów na stronie wydarzenia: jeden odczyt na tyle sekund (zakupy nie czyszczą cache). */
+export const PUBLIC_TICKET_AVAILABILITY_TTL_S = 10;
 
 // ── Adres → id w pamięci instancji ─────────────────────────────────────────
 //
@@ -180,12 +191,14 @@ function perEvent<T>(
   fallback: (eventId: string) => Promise<T>,
   /** Podbić przy zmianie kształtu wartości — stare wpisy w Data Cache nie zostaną odczytane. */
   version = 1,
+  /** Czas życia wpisu w sekundach (domyślnie PUBLIC_EVENT_TTL_S). */
+  revalidate = PUBLIC_EVENT_TTL_S,
 ) {
   return cache(async (eventId: string): Promise<T> => {
     try {
       return await unstable_cache(() => strict(eventId), [`public-${name}-v${version}`, eventId], {
         tags: [eventTag(eventId)],
-        revalidate: PUBLIC_EVENT_TTL_S,
+        revalidate,
       })();
     } catch {
       return fallback(eventId);
@@ -279,6 +292,28 @@ export const getPublicUsesTickets = perEvent("uses-tickets", readUsesTickets, ev
 
 export const getPublicActiveCustomDomain = perEvent("custom-domain", readActiveCustomDomain, getActiveCustomDomain,
 );
+
+// ── Dostępność biletów ─────────────────────────────────────────────────────
+//
+// Włączone typy biletów z effective_sold (get_public_ticket_availability; przed migracją — stare RPC).
+// W cache surowe wiersze; okno sprzedaży liczymy po odczycie (zależy od czasu). Ścisły odczyt rzuca przy
+// błędzie (wyjątek nie trafia do cache), wtedy świeży odczyt — a jego błąd idzie do strony (TransientDbError).
+// Edycje organizatora czyszczą tag wydarzenia (invalidatePublicEvent w akcjach biletów).
+const getPublicTicketTypeRows = perEvent<TicketType[]>(
+  "ticket-availability",
+  (id) => readEnabledTicketTypes(id),
+  (id) => readEnabledTicketTypes(id),
+  1,
+  PUBLIC_TICKET_AVAILABILITY_TTL_S,
+);
+
+/**
+ * Typy biletów w sprzedaży do WYŚWIETLENIA strony wydarzenia (wspólny odczyt na
+ * PUBLIC_TICKET_AVAILABILITY_TTL_S). Kasa i akcje czytają świeżo (getPublicTicketTypes z lib/tickets).
+ */
+export async function getPublicTicketTypesCached(eventId: string, now: Date = new Date()): Promise<TicketType[]> {
+  return filterTicketTypesOnSale(await getPublicTicketTypeRows(eventId), now);
+}
 
 // ── Liczniki i flagi panelu uczestnika ─────────────────────────────────────
 //

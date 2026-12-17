@@ -659,13 +659,36 @@ async function startPaidCheckoutUnsafe(
   }
 
   // 7. Create order item (price snapshot)
-  await supabase.from("order_items").insert({
+  const { error: itemError } = await supabase.from("order_items").insert({
     order_id: order.id,
     ticket_type_id: ticketTypeId,
     quantity: 1,
     unit_price: tt.price,
     line_total: totalAmount,
   });
+  if (itemError) {
+    // Zamówienie bez pozycji trzymałoby miejsce na zawsze: przy wygasaniu miejsca wracają do puli
+    // według pozycji. Oznaczamy je jako nieudane i dopiero wtedy oddajemy rezerwację. Gdy nie uda się
+    // nawet zmiana statusu, miejsce zostaje zajęte (bezpieczniej niż nadsprzedaż) — nocna kontrola
+    // puli (reconcile_ticket_pools) je odda. Tylko kody błędów w logu.
+    console.error("[checkout] order item write failed:", itemError.code ?? "unknown");
+    const { data: marked, error: markError } = await supabase
+      .from("orders")
+      .update({ status: "failed" })
+      .eq("id", order.id)
+      .eq("status", "pending")
+      .select("id");
+    if (markError) {
+      console.error("[checkout] failed order mark failed:", markError.code ?? "unknown");
+    } else if (tt.quantity_total !== null && Array.isArray(marked) && marked.length > 0) {
+      const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
+        p_ticket_type_id: ticketTypeId,
+        p_quantity: 1,
+      });
+      if (unreserveError) console.error("[checkout] seat release failed:", unreserveError.code ?? "unknown");
+    }
+    return TRANSIENT_STATE;
+  }
 
   // Licznik użyć kodu rośnie dopiero po potwierdzeniu płatności (confirm_paid_order w webhooku).
 

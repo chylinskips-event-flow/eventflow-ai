@@ -37,6 +37,7 @@ import {
   getPublicRewardCount,
   getPublicSessions,
   getPublicSpeakers,
+  getPublicTicketTypesCached,
   getPublicUsesTickets,
 } from "@/lib/public-event-cache";
 import { isTransientDbError } from "@/lib/db-errors";
@@ -54,11 +55,11 @@ import { isDefaultSectionStyle, parseSectionStyle, sectionAnchor } from "@/lib/e
 import { SectionHeading } from "@/components/participant/section-heading";
 import { HeroBackdrop } from "@/components/participant/hero-backdrop";
 import {
-  getPublicTicketTypes,
   formatPrice,
   isTicketTypeSoldOut,
   isTicketTypeSellable,
   availableQuantity,
+  type TicketType,
 } from "@/lib/tickets";
 import { computeLevel, computeNextLevelThreshold, LEVEL_LABELS } from "@/lib/gamification";
 import { formatDate, formatDateTimeRange, formatLastSeats, pluralizePl } from "@/lib/format";
@@ -573,9 +574,10 @@ export default async function ParticipantEventPage({
       programVisible ? getPublicSessions(event.id) : Promise.resolve([]),
       programVisible ? getPublicSpeakers(event.id) : Promise.resolve([]),
       getPublicEventSections(event.id),
-      getPublicTicketTypes(event.id).then(
+      // Dostępność z krótkiego cache (wspólny odczyt na kilka sekund); kasa sprawdza pulę świeżo.
+      getPublicTicketTypesCached(event.id).then(
         (types) => ({ types, error: null as unknown }),
-        (error: unknown) => ({ types: [] as Awaited<ReturnType<typeof getPublicTicketTypes>>, error }),
+        (error: unknown) => ({ types: [] as TicketType[], error }),
       ),
       isPartnersVisible(event) ? getPublicPartners(event.id) : Promise.resolve([]),
       getPublicUsesTickets(event.id),

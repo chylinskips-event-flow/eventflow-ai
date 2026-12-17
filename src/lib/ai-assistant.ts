@@ -5,6 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaFallbackParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { Event } from "@/lib/events";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readTicketTypesWithAvailability, reportedSold } from "@/lib/tickets";
 import { computeChecklist } from "@/lib/event-checklist";
 import { getPlanExtras } from "@/lib/event-plan-data";
 import { createRateLimiter } from "@/lib/api-core";
@@ -53,11 +54,8 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
       .eq("event_id", event.id)
       .order("starts_at", { ascending: true, nullsFirst: false }),
     admin.from("speakers").select("first_name, last_name, company").eq("event_id", event.id).order("last_name"),
-    admin
-      .from("ticket_types")
-      .select("name, price, currency, quantity_total, quantity_sold, enabled, sales_end")
-      .eq("event_id", event.id)
-      .order("position"),
+    // Sprzedane jak w kasie (bez wygasłych rezerwacji); kolejność jak na stronie.
+    readTicketTypesWithAvailability(event.id),
     admin.from("partners").select("name, tier").eq("event_id", event.id).order("name"),
     attendees(),
     attendees("approved"),
@@ -131,7 +129,7 @@ export async function loadEventSnapshot(event: Event, publicUrl: string): Promis
       price: t.price,
       currency: t.currency,
       total: t.quantity_total,
-      sold: t.quantity_sold,
+      sold: reportedSold(t),
       enabled: t.enabled,
       salesEnd: t.sales_end,
     })),

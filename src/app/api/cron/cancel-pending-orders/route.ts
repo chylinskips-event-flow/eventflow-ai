@@ -1,9 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  expireStalePendingOrders,
+  reconcileActiveTicketPools,
+  type ExpireResult,
+  type ReconcileResult,
+} from "@/lib/ticket-pool";
 import { purgeClosedInquiries } from "@/lib/sales-inquiry-retention";
 import { purgeOldUsageCounters } from "@/lib/usage-limits";
 import { purgeOldRateLimitHits } from "@/lib/registration-rate-limit";
 import { purgeOldAccessLinkRequests } from "@/lib/access-link";
+import { purgeOldPageVisits } from "@/lib/page-visits";
 import { processOutbox, purgeOldEmailOutbox, type OutboxRunResult } from "@/lib/email/outbox";
 
 export const runtime = "nodejs";
@@ -15,14 +21,14 @@ export const maxDuration = 300;
 // Correctness does NOT depend on this cron — try_reserve_ticket_quantity subtracts
 // expired pending lazily on every reservation attempt, and unreserve_ticket_quantity
 // is called immediately on explicit P24 failures via the webhook.
-// This daily sweep just keeps the orders table tidy and quantity_sold accurate.
+// Porzucone zamówienia anuluje atomowo expire_pending_orders (status i zwolnienie miejsc w jednej
+// transakcji, partiami), a reconcile_ticket_pools koryguje dryf licznika quantity_sold w wydarzeniach,
+// które się jeszcze nie skończyły (lib/ticket-pool.ts; bez migracji — dotychczasowa pętla).
 // Przy okazji: usuwa zapytania z /kontakt zamknięte ponad 12 miesięcy temu (osobny cron
 // nie jest potrzebny — limit zadań cyklicznych w Vercel). Czyści też liczniki limitu prób
 // rejestracji starsze niż doba (rate_limit_hits) i wiersze limitu „Wejdź ponownie”
-// (attendee_access_link_requests). Dosyła zaległe maile z kolejki (email_outbox)
+// (attendee_access_link_requests) oraz statystyki strony starsze niż 100 dni (event_page_visits). Dosyła zaległe maile z kolejki (email_outbox)
 // i usuwa stare wpisy kolejki.
-const TTL_MINUTES = 20;
-
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   const authorized =
@@ -33,21 +39,29 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supabase = createAdminClient();
-  const cutoff = new Date(Date.now() - TTL_MINUTES * 60 * 1000).toISOString();
-
-  // Find expired pending orders (p24_session_id starts with "p24_" = paid flow)
-  const { data: orders } = await supabase
-    .from("orders")
-    .select("id")
-    .eq("status", "pending")
-    .lt("created_at", cutoff)
-    .like("p24_session_id", "p24_%");
+  // Pula biletów: najpierw porzucone zamówienia, potem kontrola licznika (widzi już anulowane).
+  // Błąd tu nie może zatrzymać pozostałego sprzątania.
+  let expired: ExpireResult;
+  try {
+    expired = await expireStalePendingOrders();
+  } catch (err) {
+    console.error("cancel-pending-orders: expire failed:", err instanceof Error ? err.name : "unknown");
+    expired = { cancelled: 0, releasedItems: 0, mode: "rpc", error: "expire_failed" };
+  }
+  let reconciled: ReconcileResult;
+  try {
+    reconciled = await reconcileActiveTicketPools();
+  } catch (err) {
+    console.error("cancel-pending-orders: reconcile failed:", err instanceof Error ? err.name : "unknown");
+    reconciled = { events: 0, drifted: 0, fixed: 0, held: 0, error: "reconcile_failed" };
+  }
 
   const inquiriesDeleted = await purgeClosedInquiries();
   await purgeOldUsageCounters();
   await purgeOldRateLimitHits();
   await purgeOldAccessLinkRequests();
+  // Statystyki strony: panel czyta najwyżej 90 dni, usuwamy wpisy starsze niż VISIT_RETENTION_DAYS (100).
+  await purgeOldPageVisits();
 
   // Kolejka maili: błąd tu nie może zatrzymać sprzątania zamówień.
   let emailOutbox: OutboxRunResult | { error: string };
@@ -64,41 +78,15 @@ export async function GET(request: NextRequest) {
     console.error("cancel-pending-orders: email outbox purge failed:", err instanceof Error ? err.name : "unknown");
   }
 
-  if (!orders || orders.length === 0) {
-    return NextResponse.json({ cancelled: 0, inquiriesDeleted, emailOutbox });
-  }
-
-  let cancelled = 0;
-  const released: string[] = [];
-
-  for (const order of orders) {
-    // Atomic guard: only cancel if still pending (concurrent webhook may have paid it)
-    const { data: updated } = await supabase
-      .from("orders")
-      .update({ status: "cancelled" })
-      .eq("id", order.id)
-      .eq("status", "pending")
-      .select("id")
-      .maybeSingle();
-
-    if (!updated) continue; // already fulfilled or cancelled elsewhere
-    cancelled++;
-
-    // Release reserved quantity for each item
-    const { data: items } = await supabase
-      .from("order_items")
-      .select("ticket_type_id, quantity")
-      .eq("order_id", order.id);
-
-    for (const item of items ?? []) {
-      await supabase.rpc("unreserve_ticket_quantity", {
-        p_ticket_type_id: item.ticket_type_id,
-        p_quantity: item.quantity,
-      });
-      released.push(item.ticket_type_id);
-    }
-  }
-
-  console.log(`cancel-pending-orders: cancelled=${cancelled}, released=${released.length} items`);
-  return NextResponse.json({ cancelled, releasedItems: released.length, inquiriesDeleted, emailOutbox });
+  console.log(
+    `cancel-pending-orders: cancelled=${expired.cancelled}, released=${expired.releasedItems}, ` +
+      `pool_drift=${reconciled.drifted}, pool_fixed=${reconciled.fixed}`,
+  );
+  return NextResponse.json({
+    cancelled: expired.cancelled,
+    releasedItems: expired.releasedItems,
+    ticketPools: { expire: expired, reconcile: reconciled },
+    inquiriesDeleted,
+    emailOutbox,
+  });
 }
