@@ -9,6 +9,7 @@ const ctx = {
     liveQa: boolean;
   },
   fail: null as null | "attendee" | "live" | "votes",
+  mineCalls: [] as unknown[][],
   votes: ["q2"] as string[],
   answer: "b" as string | null,
 };
@@ -42,11 +43,12 @@ vi.mock("@/lib/engagement-live", () => ({
 }));
 vi.mock("@/lib/engagement", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/engagement")>()),
-  readMyQuestionVotes: async () => {
+  readMySessionState: async (...args: unknown[]) => {
+    ctx.mineCalls.push(args);
     if (ctx.fail === "votes") throw new Error("db");
-    return ctx.votes;
+    const pollId = args[2];
+    return { votedQuestionIds: ctx.votes, myOptionId: pollId ? ctx.answer : null, myFeedback: { rating: 5, comment: "x" } };
   },
-  readMyPollAnswer: async () => ctx.answer,
 }));
 
 const { GET } = await import("../state/route");
@@ -70,6 +72,7 @@ beforeEach(() => {
   ctx.attendee = { id: "att1", event_id: "ev1" };
   ctx.access = access();
   ctx.fail = null;
+  ctx.mineCalls = [];
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -160,9 +163,17 @@ describe("GET …/agenda/[sessionId]/state", () => {
     expect((await moved.json()).window).toEqual({ eventLive: false, startsAt: "2020-01-01T12:00:00Z", endsAt: null });
   });
 
-  it("bez cookie uczestnika: 401", async () => {
+  it("„moje” dane jednym odczytem: uczestnik z cookie, ankieta ze wspólnego stanu, bez oceny", async () => {
+    await call();
+    expect(ctx.mineCalls).toEqual([[SID, "att1", "p1", { withFeedback: false }]]);
+  });
+
+  it("bez cookie uczestnika: 401 (także gdy wspólny cache akurat zawiódł) i bez odczytu „moich” danych", async () => {
     ctx.attendee = null;
     expect((await call()).status).toBe(401);
+    ctx.fail = "live";
+    expect((await call()).status).toBe(401);
+    expect(ctx.mineCalls).toEqual([]);
   });
 
   it("uczestnik innego wydarzenia, brak sesji albo plan bez Q&A: 404", async () => {

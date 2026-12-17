@@ -17,7 +17,7 @@ const RESERVED = new Set([
   "_domainkey", "resend",
 ]);
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0];
   const { pathname } = request.nextUrl;
   // Ścieżkę strony wydarzenia ustawia tylko middleware (poniżej) — nigdy nie bierzemy jej od klienta.

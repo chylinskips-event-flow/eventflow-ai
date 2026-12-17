@@ -3,10 +3,9 @@ import { fraunces } from "@/lib/event-fonts";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { headers } from "next/headers";
 import { getCurrentAttendee } from "@/lib/attendee-session";
-import { getPublicEventBySlug, getPublicOrgFlags } from "@/lib/public-event-cache";
+import { attendeeHasVisibleMixer, getPublicEventBySlug, getPublicOrgFlags } from "@/lib/public-event-cache";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { shouldSendToExternalSite } from "@/lib/external-site";
-import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import { getOrigin } from "@/lib/request-origin";
 import { redirectIfEventRenamed } from "@/lib/event-renamed";
@@ -39,8 +38,13 @@ export default async function ParticipantEventLayout({
   children: React.ReactNode;
 }) {
   const { slug } = await params;
+  const attendeePromise = getCurrentAttendee(slug);
+  // Mixer startuje, gdy tylko znany jest uczestnik (bez czekania na wiersz wydarzenia).
+  const hasMixerPromise = attendeePromise.then((a) => (a ? attendeeHasVisibleMixer(a.event_id, a.id) : false));
+  // Obsłużone niżej (await) — tu tylko, żeby odrzucenie przy wcześniejszym błędzie nie było „nieobsłużone”.
+  hasMixerPromise.catch(() => {});
   const [attendee, event, requestHeaders] = await Promise.all([
-    getCurrentAttendee(slug),
+    attendeePromise,
     getPublicEventBySlug(slug),
     headers(),
   ]);
@@ -74,10 +78,7 @@ export default async function ParticipantEventLayout({
   }
 
   // Równolegle; obie funkcje są w cache() — strona główna w tym samym żądaniu nie pyta bazy drugi raz.
-  const [hasMixer, hasGallery] = await Promise.all([
-    hasActiveMixerForAttendee(attendee.id),
-    canSeeGallery(event, attendee),
-  ]);
+  const [hasMixer, hasGallery] = await Promise.all([hasMixerPromise, canSeeGallery(event, attendee)]);
 
   return (
     <div style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>

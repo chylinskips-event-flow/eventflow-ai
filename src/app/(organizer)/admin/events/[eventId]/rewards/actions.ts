@@ -8,6 +8,7 @@ import { validateImageFile, ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-valid
 import type { CheckInResult } from "@/lib/reception";
 import { featureGate } from "@/lib/entitlements";
 import { changeRewardStock } from "@/lib/reward-stock";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 
 export type RewardFormState = {
   status: "idle" | "success" | "error";
@@ -58,6 +59,8 @@ export async function createReward(
   if (error) return { status: "error", message: "Nie udało się dodać nagrody." };
 
   revalidate(eventId);
+  // Liczba nagród (kafelek „Nagrody” w panelu uczestnika) jest we wspólnym cache wydarzenia.
+  invalidatePublicEvent(eventId);
   return { status: "success" };
 }
 
@@ -121,6 +124,7 @@ export async function deleteReward(
   if (error) return { status: "error", message: "Nie udało się usunąć nagrody." };
 
   revalidate(eventId);
+  invalidatePublicEvent(eventId);
   return { status: "success" };
 }
 

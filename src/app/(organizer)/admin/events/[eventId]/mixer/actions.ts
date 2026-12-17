@@ -9,6 +9,7 @@ import { assignIcebreakers, nextUnusedQuestion } from "@/lib/mixer/icebreakers";
 import type { MixerRow } from "@/lib/mixer/getters";
 import { featureGate } from "@/lib/entitlements";
 import { fetchAllByKey } from "@/lib/paginate";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 
 export type MixerFormState = {
   status: "idle" | "success" | "error";
@@ -24,6 +25,14 @@ function revalidate(eventId: string) {
 function revalidateMixer(eventId: string, mixerId: string) {
   revalidatePath(`/admin/events/${eventId}/mixer`);
   revalidatePath(`/admin/events/${eventId}/mixer/${mixerId}`);
+}
+
+/**
+ * Po zmianie statusu mixera: flaga „wydarzenie ma mixer widoczny dla uczestnika” (getPublicEventFlags)
+ * jest we wspólnym cache wydarzenia — bez czyszczenia kafelek „Mój mixer” pojawiłby się dopiero po TTL.
+ */
+function mixerStatusChanged(eventId: string) {
+  invalidatePublicEvent(eventId);
 }
 
 const MIXER_NOT_FOUND: MixerFormState = { status: "error", message: "Mixer nie znaleziony." };
@@ -393,6 +402,7 @@ async function runGenerate(
     })
     .eq("id", mixerId)
     .eq("event_id", eventId);
+  mixerStatusChanged(eventId);
 
   // 8. Reset + populate mixer_rounds (wszystkie pending)
   await supabase.from("mixer_rounds").delete().eq("mixer_id", mixerId);
@@ -629,6 +639,7 @@ export async function lockMixer(
     .update({ status: "locked", updated_at: new Date().toISOString() })
     .eq("id", mixerId)
     .eq("event_id", eventId);
+  mixerStatusChanged(eventId);
 
   revalidateMixer(eventId, mixerId);
   return { status: "success" };
@@ -662,6 +673,7 @@ export async function unlockMixer(
     .update({ status: "generated", updated_at: new Date().toISOString() })
     .eq("id", mixerId)
     .eq("event_id", eventId);
+  mixerStatusChanged(eventId);
 
   revalidateMixer(eventId, mixerId);
   return { status: "success" };
@@ -743,6 +755,7 @@ export async function startMixer(
     .update({ status: "running", updated_at: now })
     .eq("id", mixerId)
     .eq("event_id", eventId);
+  mixerStatusChanged(eventId);
 
   revalidateMixer(eventId, mixerId);
   return { status: "success", message: "Mixer uruchomiony. Runda 1 aktywna." };
@@ -802,6 +815,7 @@ export async function nextRound(
       .update({ status: "finished", updated_at: now })
       .eq("id", mixerId)
       .eq("event_id", eventId);
+    mixerStatusChanged(eventId);
   }
 
   revalidateMixer(eventId, mixerId);
@@ -836,6 +850,7 @@ export async function resetLive(
     .update({ status: "generated", updated_at: now })
     .eq("id", mixerId)
     .eq("event_id", eventId);
+  mixerStatusChanged(eventId);
 
   revalidateMixer(eventId, mixerId);
   return { status: "success", message: "Mixer zresetowany do stanu gotowości." };
