@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import type { CheckInResult } from "@/lib/reception";
+import { getOwnEventAccessLevel } from "@/lib/staff-presence";
 import {
   checkInById,
   checkInByQr,
   createAccessLevel,
   deleteAccessLevel,
-  getEventAccessLevel,
   grantAccess,
   renameAccessLevel,
   revokeAccess,
@@ -18,14 +18,15 @@ import {
   type AccessActionResult,
 } from "@/lib/access-levels";
 
+/** Wejście wydarzenia organizatora — ta sama weryfikacja co w trasie /api/staff-presence. */
 async function verifyLevel(eventId: string, levelId: string) {
-  const event = await getOwnEvent(eventId);
-  if (!event) throw new Error("Brak dostępu");
-  const level = await getEventAccessLevel(eventId, levelId);
-  if (!level) throw new Error("Brak wejścia");
+  const level = await getOwnEventAccessLevel(eventId, levelId);
+  if (!level) throw new Error("Brak dostępu");
   return level;
 }
 
+// Tylko dla zmian ustawień, wejść, linku i uprawnień. Skan, wpuszczenie z listy i cofnięcie nie
+// odświeżają stron: odpowiedź niosłaby całą listę — panel aktualizuje wiersz z wyniku akcji.
 function refresh(eventId: string, levelId?: string) {
   revalidatePath(`/admin/events/${eventId}/access`);
   if (levelId) {
@@ -105,9 +106,7 @@ export async function organizerCheckInByQr(
   checkInToken: string,
 ): Promise<CheckInResult> {
   const level = await verifyLevel(eventId, levelId);
-  const result = await checkInByQr(level, checkInToken, "organizer");
-  refresh(eventId, levelId);
-  return result;
+  return checkInByQr(level, checkInToken, "organizer");
 }
 
 export async function organizerCheckInById(
@@ -116,13 +115,10 @@ export async function organizerCheckInById(
   attendeeId: string,
 ): Promise<CheckInResult> {
   const level = await verifyLevel(eventId, levelId);
-  const result = await checkInById(level, attendeeId, "organizer");
-  refresh(eventId, levelId);
-  return result;
+  return checkInById(level, attendeeId, "organizer");
 }
 
 export async function organizerUndoCheckIn(eventId: string, levelId: string, attendeeId: string): Promise<void> {
   const level = await verifyLevel(eventId, levelId);
   await undoCheckIn(level, attendeeId);
-  refresh(eventId, levelId);
 }

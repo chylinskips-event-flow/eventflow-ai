@@ -37,6 +37,9 @@ export type GrantCandidate = {
 
 export type AccessActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
+/** Synchronizacja panelu wejścia — ten sam kształt co przy posiłkach (wspólny MealPanel). */
+export type { PresenceResult } from "@/lib/meals-shared";
+
 /**
  * Pole „limit miejsc” z formularza: puste = bez limitu.
  * Zwraca liczbę, null (bez limitu) albo komunikat błędu.

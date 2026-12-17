@@ -1,16 +1,25 @@
 import { ClipboardCheck } from "lucide-react";
+import { headers } from "next/headers";
+import { getOrigin } from "@/lib/request-origin";
+import { buildEventBasePath } from "@/lib/event-url";
+import { eventStaffPresenceUrl } from "@/lib/staff-presence-shared";
 import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getEventByReceptionToken, getReceptionList } from "@/lib/reception";
 import { hasFeature } from "@/lib/entitlements";
 import { ReceptionPanel } from "@/components/reception-panel";
-import { staffBadgeLabel, staffCheckInByQr, staffCheckInById, staffUndoCheckIn } from "./actions";
+import {
+  staffBadgeLabel,
+  staffCheckInByQr,
+  staffCheckInById,
+  staffUndoCheckIn,
+} from "./actions";
 
 export default async function StaffReceptionPage({
   params,
 }: {
   params: Promise<{ slug: string; token: string }>;
 }) {
-  const { token } = await params;
+  const { slug, token } = await params;
 
   const event = await getEventByReceptionToken(token);
   if (!event) {
@@ -36,6 +45,8 @@ export default async function StaffReceptionPage({
           checkInByQrAction={checkInByQr}
           checkInByIdAction={checkInById}
           undoCheckInAction={undoCheckIn}
+          presenceRequest={{ scope: "reception", token }}
+          presenceUrl={eventStaffPresenceUrl(buildEventBasePath(slug, getOrigin(await headers())))}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-0"
         />

@@ -3,9 +3,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { purgeClosedInquiries } from "@/lib/sales-inquiry-retention";
 import { purgeOldUsageCounters } from "@/lib/usage-limits";
 import { purgeOldRateLimitHits } from "@/lib/registration-rate-limit";
+import { processOutbox, purgeOldEmailOutbox, type OutboxRunResult } from "@/lib/email/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Dosyłanie zaległych maili z kolejki (do 50, każdy z limitem czasu i ponowieniami) może potrwać.
+export const maxDuration = 300;
 
 // DB hygiene: marks stale pending orders as cancelled.
 // Correctness does NOT depend on this cron — try_reserve_ticket_quantity subtracts
@@ -14,7 +17,8 @@ export const dynamic = "force-dynamic";
 // This daily sweep just keeps the orders table tidy and quantity_sold accurate.
 // Przy okazji: usuwa zapytania z /kontakt zamknięte ponad 12 miesięcy temu (osobny cron
 // nie jest potrzebny — limit zadań cyklicznych w Vercel). Czyści też liczniki limitu prób
-// rejestracji starsze niż doba (rate_limit_hits).
+// rejestracji starsze niż doba (rate_limit_hits). Dosyła zaległe maile z kolejki (email_outbox)
+// i usuwa stare wpisy kolejki.
 const TTL_MINUTES = 20;
 
 export async function GET(request: NextRequest) {
@@ -42,8 +46,23 @@ export async function GET(request: NextRequest) {
   await purgeOldUsageCounters();
   await purgeOldRateLimitHits();
 
+  // Kolejka maili: błąd tu nie może zatrzymać sprzątania zamówień.
+  let emailOutbox: OutboxRunResult | { error: string };
+  try {
+    // Budżet + najdłuższa wysyłka jednego wiersza (45 s) + sprzątanie przed i po — poniżej maxDuration (300 s).
+    emailOutbox = await processOutbox({ limit: 50, budgetMs: 180_000 });
+  } catch (err) {
+    console.error("cancel-pending-orders: email outbox failed:", err instanceof Error ? err.name : "unknown");
+    emailOutbox = { error: "outbox_failed" };
+  }
+  try {
+    await purgeOldEmailOutbox();
+  } catch (err) {
+    console.error("cancel-pending-orders: email outbox purge failed:", err instanceof Error ? err.name : "unknown");
+  }
+
   if (!orders || orders.length === 0) {
-    return NextResponse.json({ cancelled: 0, inquiriesDeleted });
+    return NextResponse.json({ cancelled: 0, inquiriesDeleted, emailOutbox });
   }
 
   let cancelled = 0;
@@ -78,5 +97,5 @@ export async function GET(request: NextRequest) {
   }
 
   console.log(`cancel-pending-orders: cancelled=${cancelled}, released=${released.length} items`);
-  return NextResponse.json({ cancelled, releasedItems: released.length, inquiriesDeleted });
+  return NextResponse.json({ cancelled, releasedItems: released.length, inquiriesDeleted, emailOutbox });
 }

@@ -1,4 +1,8 @@
 import { UtensilsCrossed } from "lucide-react";
+import { headers } from "next/headers";
+import { getOrigin } from "@/lib/request-origin";
+import { buildEventBasePath } from "@/lib/event-url";
+import { eventStaffPresenceUrl } from "@/lib/staff-presence-shared";
 import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getMealAttendees, getMealByToken } from "@/lib/meals";
 import { MealPanel } from "@/components/meal-panel";
@@ -9,7 +13,7 @@ export default async function StaffMealPage({
 }: {
   params: Promise<{ slug: string; token: string }>;
 }) {
-  const { token } = await params;
+  const { slug, token } = await params;
 
   const found = await getMealByToken(token);
   if (!found) {
@@ -29,6 +33,8 @@ export default async function StaffMealPage({
           redeemByQrAction={staffRedeemByQr.bind(null, token)}
           redeemByIdAction={staffRedeemById.bind(null, token)}
           undoAction={staffUndoRedemption.bind(null, token)}
+          presenceRequest={{ scope: "meal", token }}
+          presenceUrl={eventStaffPresenceUrl(buildEventBasePath(slug, getOrigin(await headers())))}
           stickyTopClass="top-0"
         />
       </div>

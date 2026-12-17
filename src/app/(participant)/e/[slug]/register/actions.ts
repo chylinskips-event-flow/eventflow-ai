@@ -5,10 +5,7 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
-import {
-  sendAttendeeConfirmationEmail,
-  sendAttendeePendingApprovalEmail,
-} from "@/lib/email/attendee-confirmation";
+import { queueAttendeeEmail } from "@/lib/email/outbox";
 import {
   setAttendeeSessionCookie,
 } from "@/lib/attendee-session";
@@ -166,7 +163,7 @@ async function registerAttendeeUnsafe(
       marketing_consent: marketingConsent === "on",
       status: event.requires_approval ? "pending" : "approved",
     })
-    .select("qr_code_token, check_in_token")
+    .select("id, qr_code_token, check_in_token")
     .single();
 
   // Równoległa rejestracja tego samego adresu wygrała wyścig (unikalny indeks w bazie):
@@ -191,26 +188,17 @@ async function registerAttendeeUnsafe(
   const headersList = await headers();
   const origin = getOrigin(headersList);
 
-  try {
-    if (event.requires_approval) {
-      await sendAttendeePendingApprovalEmail({
-        to: trimmedEmail,
-        firstName: trimmedFirstName,
-        event,
-      });
-    } else {
-      await sendAttendeeConfirmationEmail({
-        to: trimmedEmail,
-        firstName: trimmedFirstName,
-        event,
-        qrCodeToken: attendee.qr_code_token,
-        checkInToken: attendee.check_in_token,
-        origin,
-      });
-    }
-  } catch (emailError) {
-    console.error("Failed to send attendee registration email:", emailError);
-  }
+  // Mail idzie przez kolejkę po odpowiedzi — rejestracja nie czeka na Resend.
+  // queueAttendeeEmail nigdy nie rzuca (błąd zapisu → wysyłka po odpowiedzi bez kolejki).
+  await queueAttendeeEmail({
+    kind: event.requires_approval ? "attendee_pending" : "attendee_confirmation",
+    eventId: event.id,
+    attendeeId: attendee.id,
+    to: trimmedEmail,
+    firstName: trimmedFirstName,
+    templateType: "registration_confirmed",
+    origin,
+  });
 
   const cookieStore = await cookies();
   setAttendeeSessionCookie(cookieStore, event.id, attendee.qr_code_token);

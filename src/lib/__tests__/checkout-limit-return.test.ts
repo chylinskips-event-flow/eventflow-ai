@@ -22,8 +22,9 @@ vi.mock("@/lib/entitlements", () => ({
     return limit.reached;
   },
 }));
-vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: async () => void sent.confirmation++,
+// Mail z biletem idzie przez kolejkę (wysyłka po odpowiedzi) — liczymy zakolejkowane.
+vi.mock("@/lib/email/outbox", () => ({
+  queueAttendeeEmail: async () => void sent.confirmation++,
 }));
 vi.mock("@/lib/booth-requests", () => ({ getOrganizerEmail: async () => "org@example.com" }));
 vi.mock("@/lib/email/order-overbooked", () => ({
