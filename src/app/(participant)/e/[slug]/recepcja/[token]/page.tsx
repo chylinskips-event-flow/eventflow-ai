@@ -7,7 +7,6 @@ import {
   staffBadgeLabel,
   staffCheckInByQr,
   staffCheckInById,
-  staffReceptionPresence,
   staffUndoCheckIn,
 } from "./actions";
 
@@ -32,7 +31,6 @@ export default async function StaffReceptionPage({
   const checkInById = staffCheckInById.bind(null, token);
   const undoCheckIn = staffUndoCheckIn.bind(null, token);
   const badgeLabel = staffBadgeLabel.bind(null, token);
-  const presence = staffReceptionPresence.bind(null, token);
 
   return (
     <main>
@@ -43,7 +41,7 @@ export default async function StaffReceptionPage({
           checkInByQrAction={checkInByQr}
           checkInByIdAction={checkInById}
           undoCheckInAction={undoCheckIn}
-          presenceAction={presence}
+          presenceRequest={{ scope: "reception", token }}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-0"
         />

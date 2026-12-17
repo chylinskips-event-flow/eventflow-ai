@@ -128,10 +128,14 @@ export async function sendAppEmail(
     } as CreateEmailRequestOptions;
     const { error, headers } = await resend.emails.send(payload, requestOptions);
     if (!error) return;
-    const retryable = isRetryableResendError(error.name, error.statusCode);
-    const sendError = new EmailSendError(error.name, error.statusCode, retryable);
+    // SDK nie gwarantuje pól błędu: brak statusu traktujemy jak błąd sieci (przejściowy), brak nazwy → "unknown".
+    const raw = error as { name?: unknown; statusCode?: unknown };
+    const statusCode = typeof raw.statusCode === "number" ? raw.statusCode : null;
+    const name = typeof raw.name === "string" && raw.name ? raw.name : "unknown";
+    const retryable = isRetryableResendError(name, statusCode);
+    const sendError = new EmailSendError(name, statusCode, retryable);
     if (!retryable || attempt >= retries) throw sendError;
-    console.warn(`[email] send retry ${attempt + 1}/${retries}: ${sendError.code} (${error.statusCode ?? "network"})`);
+    console.warn(`[email] send retry ${attempt + 1}/${retries}: ${sendError.code} (${statusCode ?? "network"})`);
     await sleep(retryDelayMs(attempt, headers));
   }
 }

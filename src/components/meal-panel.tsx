@@ -5,9 +5,11 @@ import { AlertCircle, Check, QrCode, Search, Undo2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QrScanner } from "@/components/qr-scanner";
-import type { MealAttendee, PresenceResult } from "@/lib/meals-shared";
+import type { MealAttendee } from "@/lib/meals-shared";
 import type { CheckInResult } from "@/lib/reception";
 import { isLinkInactive, RECEPTION_LINK_INACTIVE_TITLE } from "@/lib/reception-feedback";
+import { checkInTimestamp, removeRow, staleRowMessage } from "@/lib/reception-rows";
+import { fetchPresence, type PresenceRequest } from "@/lib/staff-presence-shared";
 
 type Filter = "all" | "redeemed" | "waiting";
 
@@ -53,8 +55,11 @@ interface MealPanelProps {
   redeemByQrAction: (checkInToken: string) => Promise<CheckInResult>;
   redeemByIdAction: (attendeeId: string) => Promise<CheckInResult>;
   undoAction: (attendeeId: string) => Promise<void>;
-  /** Stan wydań / wejść z bazy (synchronizacja między stanowiskami); brak = bez synchronizacji. */
-  presenceAction?: () => Promise<PresenceResult>;
+  /**
+   * Stan wydań / wejść z trasy /api/staff-presence (synchronizacja między stanowiskami);
+   * brak = bez synchronizacji.
+   */
+  presenceRequest?: PresenceRequest;
   labels?: Partial<PanelLabels>;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka */
   stickyTopClass: string;
@@ -77,7 +82,7 @@ export function MealPanel({
   redeemByQrAction,
   redeemByIdAction,
   undoAction,
-  presenceAction,
+  presenceRequest,
   labels: labelOverrides,
   stickyTopClass,
   stickyBgClass = "bg-background",
@@ -108,6 +113,8 @@ export function MealPanel({
   }
   // Kiedy wiersz zmienił się lokalnie: synchronizacja rozpoczęta wcześniej go nie nadpisze.
   const lastLocalEdit = useRef(new Map<string, number>());
+  // Ile akcji obsługi (skan, wydanie, cofnięcie) właśnie trwa — wtedy nie zaczynamy synchronizacji.
+  const actionsInFlight = useRef(0);
 
   function setRedeemedAt(id: string, redeemedAt: string | null, name?: string) {
     markLocalEdit(lastLocalEdit.current, id);
@@ -130,31 +137,54 @@ export function MealPanel({
       setLinkInactive(true);
       return;
     }
-    if (!result.ok || !result.attendeeId) return;
-    setRedeemedAt(result.attendeeId, result.checkedInAt || new Date().toISOString(), result.name);
+    // „Już odebrano” bez godziny z serwera zostawia wiersz bez zmian.
+    const at = checkInTimestamp(result, new Date().toISOString());
+    if (at === null || !result.ok || !result.attendeeId) return;
+    setRedeemedAt(result.attendeeId, at, result.name);
+  }
+
+  // Wydanie z listy: lista nie odświeża się po akcjach, więc osoba spoza zatwierdzonych albo bez
+  // uprawnienia znika z listy z komunikatem (zamiast przycisku, który nic nie robi).
+  function applyListResult(attendeeId: string, result: CheckInResult) {
+    const stale = staleRowMessage(result);
+    if (!stale) {
+      applyResult(result.ok ? { ...result, attendeeId: result.attendeeId ?? attendeeId } : result);
+      return;
+    }
+    markLocalEdit(lastLocalEdit.current, attendeeId);
+    setRows((prev) => removeRow(prev, attendeeId));
+    setError(stale);
   }
 
   async function handleScan(checkInToken: string): Promise<CheckInResult> {
-    const result = await redeemByQrAction(checkInToken);
-    applyResult(result);
-    return result;
+    actionsInFlight.current += 1;
+    try {
+      const result = await redeemByQrAction(checkInToken);
+      applyResult(result);
+      return result;
+    } finally {
+      actionsInFlight.current -= 1;
+    }
   }
 
   // Synchronizacja między stanowiskami: lekki stan (kto i o której) co SYNC_MS przy widocznej karcie
-  // i od razu po powrocie na kartę. Błąd pomijamy po cichu — następna próba za chwilę.
+  // i od razu po powrocie na kartę. Zwykłe żądanie (nie akcja serwera), więc nie blokuje skanu;
+  // gdy akcja obsługi właśnie trwa, cykl pomijamy. Błąd pomijamy po cichu — następna próba za chwilę.
+  // Zależność po treści żądania — nowy obiekt propa przy każdym renderze serwera nie restartuje cyklu.
+  const presenceKey = presenceRequest ? JSON.stringify(presenceRequest) : null;
   useEffect(() => {
-    if (!presenceAction || linkInactive) return;
-    const load = presenceAction;
-    let cancelled = false;
+    if (!presenceKey || linkInactive) return;
+    const request = JSON.parse(presenceKey) as PresenceRequest;
+    const controller = new AbortController();
     let inFlight = false;
 
     async function sync() {
-      if (inFlight || document.visibilityState !== "visible") return;
+      if (inFlight || actionsInFlight.current > 0 || document.visibilityState !== "visible") return;
       inFlight = true;
       const startedAt = Date.now();
       try {
-        const result = await load();
-        if (cancelled) return;
+        const result = await fetchPresence(request, controller.signal);
+        if (controller.signal.aborted || !result) return;
         if (isLinkInactive(result)) {
           setLinkInactive(true);
           return;
@@ -187,11 +217,11 @@ export function MealPanel({
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [presenceAction, linkInactive]);
+  }, [presenceKey, linkInactive]);
 
   const redeemed = rows.filter((a) => a.redeemed_at !== null).length;
 
@@ -211,11 +241,14 @@ export function MealPanel({
   function run(attendeeId: string, action: () => Promise<void>) {
     setBusyId(attendeeId);
     setError(null);
+    actionsInFlight.current += 1;
     startTransition(async () => {
       try {
         await action();
       } catch {
         setError(ACTION_ERROR);
+      } finally {
+        actionsInFlight.current -= 1;
       }
       setBusyId(null);
     });
@@ -377,7 +410,7 @@ export function MealPanel({
               ) : (
                 <Button
                   size="sm"
-                  onClick={() => run(a.id, async () => applyResult(await redeemByIdAction(a.id)))}
+                  onClick={() => run(a.id, async () => applyListResult(a.id, await redeemByIdAction(a.id)))}
                   disabled={isBusy || linkInactive}
                   className="shrink-0 rounded-full bg-emerald-700 px-4 text-white hover:bg-emerald-800"
                 >

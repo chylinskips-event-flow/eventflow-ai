@@ -96,6 +96,7 @@ const row = (patch: Record<string, unknown> = {}) => ({
   payload: { to: "anna@example.com", firstName: "Anna", origin: "https://eventro.pl", templateType: "registration_confirmed" },
   status: "sending",
   attempts: 1,
+  claim_id: "c1",
   ...patch,
 });
 const updates = () => db.calls.filter((c) => c.table === "email_outbox" && c.op === "update");
@@ -146,13 +147,16 @@ describe("queueAttendeeEmail", () => {
         payload: { to: "anna@example.com", firstName: "Anna", origin: "https://eventro.pl", templateType: "registration_confirmed" },
       },
     });
+    // id nadaje aplikacja (UUID) — ten sam trafia do claim.
+    const insertedId = (insert.payload as { id: string }).id;
+    expect(insertedId).toMatch(/^[0-9a-f-]{36}$/);
     expect(mail.confirmation).not.toHaveBeenCalled();
     expect(tasks).toHaveLength(1);
 
     await runTasks();
-    expect(db.rpcCalls[0]).toEqual({ fn: "claim_email_outbox", args: { p_id: "ob1", p_limit: 1 } });
+    expect(db.rpcCalls[0]).toEqual({ fn: "claim_email_outbox", args: { p_id: insertedId, p_limit: 1 } });
     // Przy okazji drenaż zaległych.
-    expect(db.rpcCalls[1]).toEqual({ fn: "claim_email_outbox", args: { p_id: null, p_limit: 5 } });
+    expect(db.rpcCalls[1]).toEqual({ fn: "claim_email_outbox", args: { p_id: null, p_limit: 1 } });
     expect(mail.confirmation).toHaveBeenCalledTimes(1);
     expect(mail.confirmation.mock.calls[0][0]).toMatchObject({
       to: "anna@example.com",
@@ -175,6 +179,32 @@ describe("queueAttendeeEmail", () => {
     expect(mail.confirmation).toHaveBeenCalledTimes(1);
     expect(mail.confirmation.mock.calls[0][0]).toMatchObject({ to: "anna@example.com", qrCodeToken: "qr1" });
     expect(logs.join("\n")).toContain("PGRST205");
+  });
+
+  it("błąd zapisu (mógł się jednak udać): zapasowa wysyłka z kluczem outbox/<id> wstawianego wiersza", async () => {
+    // Np. limit czasu po stronie klienta, gdy INSERT już się zatwierdził — późniejsza wysyłka z kolejki
+    // ma ten sam klucz idempotencji, więc Resend nie zdubluje maila.
+    db.insertResult = { data: null, error: { code: "57014" } };
+    await queueAttendeeEmail(JOB);
+    const [insert] = db.calls.filter((c) => c.op === "insert");
+    const insertedId = (insert.payload as { id: string }).id;
+    expect(insertedId).toMatch(/^[0-9a-f-]{36}$/);
+    await runTasks();
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(mail.confirmation).toHaveBeenCalledTimes(1);
+    expect(mail.confirmation.mock.calls[0][0]).toMatchObject({ idempotencyKey: `outbox/${insertedId}` });
+
+    // Wiersz jednak istnieje: wysyłka z kolejki używa tego samego klucza.
+    db.claimQueue.push({ data: [row({ id: insertedId })], error: null });
+    await processOutbox({ id: insertedId });
+    expect(mail.confirmation.mock.calls[1][0]).toMatchObject({ idempotencyKey: `outbox/${insertedId}` });
+  });
+
+  it("każde zgłoszenie dostaje nowe id", async () => {
+    await queueAttendeeEmail(JOB);
+    await queueAttendeeEmail(JOB);
+    const ids = db.calls.filter((c) => c.op === "insert").map((c) => (c.payload as { id: string }).id);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it("nigdy nie rzuca: wyjątek klienta bazy i błąd wysyłki w zapasowej ścieżce", async () => {
@@ -223,7 +253,15 @@ describe("processOutbox", () => {
     expect(u.filters).toEqual([
       ["eq", "id", "ob1"],
       ["eq", "status", "sending"],
+      ["eq", "claim_id", "c1"],
     ]);
+  });
+
+  it("wiersz bez tokenu zajęcia: bez zapisu wyniku (nie nadpisze przebiegu, który go przejął)", async () => {
+    db.claimQueue.push({ data: [row({ claim_id: null })], error: null });
+    await processOutbox({ id: "ob1" });
+    expect(updates()).toHaveLength(0);
+    expect(logs.join("\n")).toContain("no_claim_id");
   });
 
   it("błąd przejściowy: wraca do kolejki z odstępem i kodem błędu", async () => {
@@ -285,10 +323,8 @@ describe("processOutbox", () => {
   });
 
   it("oczekiwanie i odrzucenie: właściwe szablony z kluczem idempotencji", async () => {
-    db.claimQueue.push({
-      data: [row({ id: "p1", kind: "attendee_pending" }), row({ id: "r1", kind: "attendee_rejected" })],
-      error: null,
-    });
+    db.claimQueue.push({ data: [row({ id: "p1", kind: "attendee_pending" })], error: null });
+    db.claimQueue.push({ data: [row({ id: "r1", kind: "attendee_rejected" })], error: null });
     db.attendee = { ...APPROVED, status: "pending" };
     mail.rejected.mockImplementation(async () => {});
     // Drugi wiersz (odrzucenie) wymaga statusu rejected — podmiana po pierwszej wysyłce.
@@ -300,24 +336,35 @@ describe("processOutbox", () => {
     expect(mail.rejected.mock.calls[0][0]).toMatchObject({ to: "anna@example.com", idempotencyKey: "outbox/r1" });
   });
 
-  it("limit dzieli zajmowanie na porcje i kończy, gdy kolejka pusta", async () => {
-    db.claimQueue.push({ data: Array.from({ length: 10 }, (_, i) => row({ id: `x${i}` })), error: null });
-    db.claimQueue.push({ data: [row({ id: "y" })], error: null });
-    expect(await processOutbox({ limit: 50 })).toEqual({ sent: 11, failed: 0, retried: 0 });
-    expect(db.rpcCalls.map((c) => c.args.p_limit)).toEqual([10, 10]);
+  it("zajmuje po jednym wierszu tuż przed wysyłką i kończy, gdy kolejka pusta", async () => {
+    const order: string[] = [];
+    for (const id of ["x0", "x1", "x2"]) db.claimQueue.push({ data: [row({ id })], error: null });
+    mail.confirmation.mockImplementation(async () => void order.push(`send after ${db.rpcCalls.length} claims`));
+    expect(await processOutbox({ limit: 50 })).toEqual({ sent: 3, failed: 0, retried: 0 });
+    expect(db.rpcCalls.map((c) => c.args.p_limit)).toEqual([1, 1, 1, 1]);
+    expect(order).toEqual(["send after 1 claims", "send after 2 claims", "send after 3 claims"]);
   });
 
-  it("po budżecie czasu: zajęte wiersze wracają do kolejki bez liczenia próby", async () => {
+  it("limit: nie zajmuje więcej wierszy niż limit", async () => {
+    for (const id of ["x0", "x1", "x2"]) db.claimQueue.push({ data: [row({ id })], error: null });
+    expect(await processOutbox({ limit: 2 })).toEqual({ sent: 2, failed: 0, retried: 0 });
+    expect(db.rpcCalls).toHaveLength(2);
+  });
+
+  it("po budżecie czasu: kolejne wiersze nie są już zajmowane", async () => {
     db.claimQueue.push({ data: [row({ attempts: 3 })], error: null });
     expect(await processOutbox({ limit: 5, budgetMs: -1 })).toEqual({ sent: 0, failed: 0, retried: 0 });
     expect(db.rpcCalls).toHaveLength(0);
-    db.claimQueue = [{ data: [row({ attempts: 3 })], error: null }];
+    db.claimQueue = [
+      { data: [row({ id: "x0" })], error: null },
+      { data: [row({ id: "x1" })], error: null },
+    ];
     const realNow = Date.now;
     let t = realNow();
     vi.spyOn(Date, "now").mockImplementation(() => (t += 30_000));
-    await processOutbox({ limit: 5, budgetMs: 45_000 });
-    expect(updates()[0].payload).toMatchObject({ status: "pending", attempts: 2, locked_until: null });
-    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(await processOutbox({ limit: 5, budgetMs: 45_000 })).toEqual({ sent: 1, failed: 0, retried: 0 });
+    expect(db.rpcCalls).toHaveLength(1);
+    expect(updates()).toHaveLength(1);
   });
 });
 

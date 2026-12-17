@@ -5,7 +5,6 @@ import { getEventMeal, getMealAttendees } from "@/lib/meals";
 import { MealPanel } from "@/components/meal-panel";
 import { PageShell } from "@/components/page-shell";
 import {
-  organizerMealPresence,
   organizerRedeemById,
   organizerRedeemByQr,
   organizerUndoRedemption,
@@ -35,7 +34,7 @@ export default async function MealPage({
           redeemByQrAction={organizerRedeemByQr.bind(null, eventId, mealId)}
           redeemByIdAction={organizerRedeemById.bind(null, eventId, mealId)}
           undoAction={organizerUndoRedemption.bind(null, eventId, mealId)}
-          presenceAction={organizerMealPresence.bind(null, eventId, mealId)}
+          presenceRequest={{ scope: "meal", eventId, mealId }}
           stickyTopClass="top-14"
           stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
         />

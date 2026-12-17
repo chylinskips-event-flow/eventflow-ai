@@ -79,6 +79,15 @@ const access = await import("@/lib/access-levels");
 const shared = await import("@/lib/access-levels-shared");
 const organizer = await import("@/app/(organizer)/admin/events/[eventId]/access/actions");
 const staff = await import("@/app/(participant)/e/[slug]/wejscie/[token]/actions");
+const { POST: presencePost } = await import("@/app/api/staff-presence/route");
+
+/** Stan obecności z trasy /api/staff-presence (panel odpytuje ją zamiast akcji serwera). */
+async function presence(body: Row) {
+  const res = await presencePost(
+    new Request("https://eventro.pl/api/staff-presence", { method: "POST", body: JSON.stringify(body) }),
+  );
+  return { status: res.status, body: await res.json() };
+}
 
 const banquet = { id: "lvl-1", event_id: "event-a", name: "Bankiet", capacity: 2, access_token: "tok" };
 const person = (id: string, over: Row = {}) => ({
@@ -193,8 +202,8 @@ describe("bez przeładowania strony", () => {
     await organizer.organizerUndoCheckIn("event-a", "lvl-1", "a1");
     await organizer.organizerCheckInByQr("event-a", "lvl-1", "qr-a1");
     await organizer.organizerCheckInById("event-a", "lvl-1", "a2");
-    await staff.staffAccessPresence("tok");
-    await organizer.organizerAccessPresence("event-a", "lvl-1");
+    await presence({ scope: "access", token: "tok" });
+    await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -204,22 +213,28 @@ describe("bez przeładowania strony", () => {
     expect(revalidatePath).toHaveBeenCalled();
   });
 
-  it("stan wejść: tylko osoby, które weszły, na tym wejściu; wyłączony link = link_inactive", async () => {
+  it("stan wejść (trasa): tylko osoby, które weszły, na tym wejściu; wyłączony link = link_inactive", async () => {
     db.tables.attendee_access.push(
       { id: "g2", access_level_id: "lvl-1", attendee_id: "a2", checked_in_at: "2026-12-10T19:02:00.000Z" },
       { id: "g3", access_level_id: "lvl-2", attendee_id: "a1", checked_in_at: "2026-12-10T19:05:00.000Z" },
     );
-    expect(await staff.staffAccessPresence("tok")).toEqual({
-      ok: true,
-      present: [["a2", "2026-12-10T19:02:00.000Z"]],
+    expect(await presence({ scope: "access", token: "tok" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a2", "2026-12-10T19:02:00.000Z"]] },
     });
-    expect(await organizer.organizerAccessPresence("event-a", "lvl-1")).toEqual({
-      ok: true,
-      present: [["a2", "2026-12-10T19:02:00.000Z"]],
+    expect(await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a2", "2026-12-10T19:02:00.000Z"]] },
     });
-    expect(await staff.staffAccessPresence("zly-token")).toEqual({ ok: false, error: "link_inactive" });
+    expect(await presence({ scope: "access", token: "zly-token" })).toEqual({
+      status: 200,
+      body: { ok: false, error: "link_inactive" },
+    });
     own.event = null;
-    await expect(organizer.organizerAccessPresence("event-a", "lvl-1")).rejects.toThrow();
+    expect(await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" })).toEqual({
+      status: 403,
+      body: { ok: false, error: "forbidden" },
+    });
   });
 });
 

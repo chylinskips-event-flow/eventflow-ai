@@ -19,6 +19,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Budżet poniżej maxDuration: pojedyncza wysyłka ma limit czasu i ponowienia (send.ts).
-  return NextResponse.json(await processOutbox({ limit: 50, budgetMs: 25_000 }));
+  // Budżet + najdłuższa wysyłka jednego wiersza (OUTBOX_MAX_ROW_MS = 45 s) poniżej maxDuration (60 s).
+  return NextResponse.json(await processOutbox({ limit: 50, budgetMs: 10_000 }));
 }

@@ -5,6 +5,9 @@
 -- (wysyłka po odpowiedzi bez zapisu w kolejce).
 -- RLS bez polityk: tylko service_role (akcje serwera).
 -- payload: {to, firstName, templateType?, origin}; last_error: tylko kod błędu (bez adresów i treści).
+-- id nadaje aplikacja (klucz idempotencji Resend outbox/<id> także w zapasowej wysyłce bez kolejki).
+-- claim_id: token zajęcia, nowy przy każdym claim; wiersz kończy tylko przebieg z tym tokenem,
+-- więc przebieg, któremu wygasła blokada, nie nadpisze wyniku przebiegu, który wiersz przejął.
 
 CREATE TABLE IF NOT EXISTS public.email_outbox (
   id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -18,10 +21,12 @@ CREATE TABLE IF NOT EXISTS public.email_outbox (
   attempts         int         NOT NULL DEFAULT 0,
   next_attempt_at  timestamptz NOT NULL DEFAULT now(),
   locked_until     timestamptz,
+  claim_id         uuid,
   last_error       text,
   created_at       timestamptz NOT NULL DEFAULT now(),
   sent_at          timestamptz
 );
+ALTER TABLE public.email_outbox ADD COLUMN IF NOT EXISTS claim_id uuid;
 CREATE INDEX IF NOT EXISTS email_outbox_due_idx
   ON public.email_outbox (next_attempt_at) WHERE status IN ('pending', 'sending');
 CREATE INDEX IF NOT EXISTS email_outbox_created_idx ON public.email_outbox (created_at);
@@ -33,7 +38,8 @@ GRANT ALL ON TABLE public.email_outbox TO service_role;
 -- Zajmuje do p_limit (1..50) wierszy gotowych do wysyłki: oczekujące, których termin minął,
 -- oraz zawieszone w 'sending' (proces padł w trakcie — blokada wygasła). Opcjonalnie tylko p_id.
 -- FOR UPDATE SKIP LOCKED: równoległe przebiegi (after() i cron) nie wezmą tego samego wiersza.
--- Zajęte wiersze dostają status 'sending', blokadę na 2 minuty i attempts + 1; funkcja je zwraca.
+-- Zajęte wiersze dostają status 'sending', blokadę na 5 minut (z zapasem ponad najdłuższą wysyłkę
+-- jednego maila), nowy claim_id i attempts + 1; funkcja je zwraca. Aplikacja zajmuje po jednym wierszu.
 CREATE OR REPLACE FUNCTION public.claim_email_outbox(
   p_id    uuid DEFAULT NULL,
   p_limit int  DEFAULT 5
@@ -59,7 +65,8 @@ BEGIN
   )
   UPDATE public.email_outbox AS t
      SET status       = 'sending',
-         locked_until = now() + interval '2 minutes',
+         locked_until = now() + interval '5 minutes',
+         claim_id     = gen_random_uuid(),
          attempts     = t.attempts + 1
     FROM due
    WHERE t.id = due.id

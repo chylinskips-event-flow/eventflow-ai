@@ -3,14 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import type { CheckInResult } from "@/lib/reception";
-import type { PresenceResult } from "@/lib/access-levels-shared";
+import { getOwnEventAccessLevel } from "@/lib/staff-presence";
 import {
   checkInById,
   checkInByQr,
   createAccessLevel,
   deleteAccessLevel,
-  getAccessPresence,
-  getEventAccessLevel,
   grantAccess,
   renameAccessLevel,
   revokeAccess,
@@ -20,11 +18,10 @@ import {
   type AccessActionResult,
 } from "@/lib/access-levels";
 
+/** Wejście wydarzenia organizatora — ta sama weryfikacja co w trasie /api/staff-presence. */
 async function verifyLevel(eventId: string, levelId: string) {
-  const event = await getOwnEvent(eventId);
-  if (!event) throw new Error("Brak dostępu");
-  const level = await getEventAccessLevel(eventId, levelId);
-  if (!level) throw new Error("Brak wejścia");
+  const level = await getOwnEventAccessLevel(eventId, levelId);
+  if (!level) throw new Error("Brak dostępu");
   return level;
 }
 
@@ -124,10 +121,4 @@ export async function organizerCheckInById(
 export async function organizerUndoCheckIn(eventId: string, levelId: string, attendeeId: string): Promise<void> {
   const level = await verifyLevel(eventId, levelId);
   await undoCheckIn(level, attendeeId);
-}
-
-/** Kto już wszedł (synchronizacja panelu skanowania z innymi stanowiskami). */
-export async function organizerAccessPresence(eventId: string, levelId: string): Promise<PresenceResult> {
-  const level = await verifyLevel(eventId, levelId);
-  return { ok: true, present: await getAccessPresence(level) };
 }

@@ -3,12 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import type { CheckInResult } from "@/lib/reception";
-import type { PresenceResult } from "@/lib/meals-shared";
+import { getOwnEventMeal } from "@/lib/staff-presence";
 import {
   createMeal,
   deleteMeal,
-  getEventMeal,
-  getMealPresence,
   redeemById,
   redeemByQr,
   setMealToken,
@@ -16,11 +14,10 @@ import {
   type MealActionResult,
 } from "@/lib/meals";
 
+/** Posiłek wydarzenia organizatora — ta sama weryfikacja co w trasie /api/staff-presence. */
 async function verifyMeal(eventId: string, mealId: string) {
-  const event = await getOwnEvent(eventId);
-  if (!event) throw new Error("Brak dostępu");
-  const meal = await getEventMeal(eventId, mealId);
-  if (!meal) throw new Error("Brak posiłku");
+  const meal = await getOwnEventMeal(eventId, mealId);
+  if (!meal) throw new Error("Brak dostępu");
   return meal;
 }
 
@@ -83,10 +80,4 @@ export async function organizerUndoRedemption(
 ): Promise<void> {
   const meal = await verifyMeal(eventId, mealId);
   await undoRedemption(meal, attendeeId);
-}
-
-/** Kto już odebrał posiłek (synchronizacja panelu z innymi stanowiskami). */
-export async function organizerMealPresence(eventId: string, mealId: string): Promise<PresenceResult> {
-  const meal = await verifyMeal(eventId, mealId);
-  return { ok: true, present: await getMealPresence(meal) };
 }

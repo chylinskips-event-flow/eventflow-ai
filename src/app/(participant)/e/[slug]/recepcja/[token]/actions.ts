@@ -7,13 +7,11 @@ import type { BadgeLabelResult } from "@/lib/badge-label-core";
 import type { LinkInactiveResult, UndoCheckInResult } from "@/lib/reception-feedback";
 import {
   getEventByReceptionToken,
-  getReceptionPresence,
   checkInByQr,
   checkInById,
   undoCheckIn,
   getBadgeLabel,
   type CheckInResult,
-  type ReceptionPresenceResult,
 } from "@/lib/reception";
 
 // Link wyłączony w trakcie zmiany (lub wydarzenie usunięte / zawieszone): zwracamy wynik
@@ -22,7 +20,7 @@ const LINK_INACTIVE: LinkInactiveResult = { ok: false, error: "link_inactive" };
 
 // Skan, meldowanie i cofnięcie NIE odświeżają strony (bez revalidatePath): odpowiedź niosłaby
 // całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan innych stanowisk
-// dociąga lekką akcją staffReceptionPresence.
+// dociąga trasą /api/staff-presence (nie akcją: akcje serwera idą po kolei i blokowałyby skan).
 
 export async function staffBadgeLabel(
   receptionToken: string,
@@ -61,13 +59,4 @@ export async function staffUndoCheckIn(
   if (!event) return LINK_INACTIVE;
   await undoCheckIn(event.id, attendeeId);
   return { ok: true };
-}
-
-/** Kto jest obecny (id i godzina) — synchronizacja panelu z innymi stanowiskami co kilkanaście sekund. */
-export async function staffReceptionPresence(
-  receptionToken: string,
-): Promise<ReceptionPresenceResult> {
-  const event = await getEventByReceptionToken(receptionToken);
-  if (!event) return LINK_INACTIVE;
-  return { ok: true, present: await getReceptionPresence(event.id) };
 }

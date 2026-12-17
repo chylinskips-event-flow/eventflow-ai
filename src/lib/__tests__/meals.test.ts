@@ -70,6 +70,15 @@ vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidat
 const meals = await import("@/lib/meals");
 const organizer = await import("@/app/(organizer)/admin/events/[eventId]/meals/actions");
 const staff = await import("@/app/(participant)/e/[slug]/posilek/[token]/actions");
+const { POST: presencePost } = await import("@/app/api/staff-presence/route");
+
+/** Stan obecności z trasy /api/staff-presence (panel odpytuje ją zamiast akcji serwera). */
+async function presence(body: Row) {
+  const res = await presencePost(
+    new Request("https://eventro.pl/api/staff-presence", { method: "POST", body: JSON.stringify(body) }),
+  );
+  return { status: res.status, body: await res.json() };
+}
 
 const lunch = { id: "meal-1", event_id: "event-a", name: "Lunch", access_token: "tok" };
 const dinner = { id: "meal-2", event_id: "event-a", name: "Kolacja", access_token: "tok-2" };
@@ -169,8 +178,8 @@ describe("bez przeładowania strony", () => {
     await organizer.organizerRedeemByQr("event-a", "meal-1", "qr-a1");
     await organizer.organizerRedeemById("event-a", "meal-2", "a1");
     await organizer.organizerUndoRedemption("event-a", "meal-1", "a1");
-    await staff.staffMealPresence("tok");
-    await organizer.organizerMealPresence("event-a", "meal-1");
+    await presence({ scope: "meal", token: "tok" });
+    await presence({ scope: "meal", eventId: "event-a", mealId: "meal-1" });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
@@ -179,20 +188,29 @@ describe("bez przeładowania strony", () => {
     expect(revalidatePath).toHaveBeenCalled();
   });
 
-  it("stan wydań: pary [uczestnik, godzina] tylko tego posiłku; wyłączony link = link_inactive", async () => {
+  it("stan wydań (trasa): pary [uczestnik, godzina] tylko tego posiłku; wyłączony link = link_inactive", async () => {
     await staff.staffRedeemByQr("tok", "qr-a1");
     db.tables.meal_redemptions.push({ id: "r-x", meal_id: "meal-2", attendee_id: "a1", redeemed_at: "2026-11-12T18:00:00.000Z" });
-    expect(await staff.staffMealPresence("tok")).toEqual({
-      ok: true,
-      present: [["a1", "2026-11-12T11:30:00.000Z"]],
+    expect(await presence({ scope: "meal", token: "tok" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a1", "2026-11-12T11:30:00.000Z"]] },
     });
-    expect(await organizer.organizerMealPresence("event-a", "meal-2")).toEqual({
-      ok: true,
-      present: [["a1", "2026-11-12T18:00:00.000Z"]],
+    expect(await presence({ scope: "meal", eventId: "event-a", mealId: "meal-2" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a1", "2026-11-12T18:00:00.000Z"]] },
     });
-    expect(await staff.staffMealPresence("zly")).toEqual({ ok: false, error: "link_inactive" });
+    expect(await presence({ scope: "meal", token: "zly" })).toEqual({
+      status: 200,
+      body: { ok: false, error: "link_inactive" },
+    });
+    // Posiłek innego wydarzenia przez organizatora tego wydarzenia — brak dostępu.
+    db.tables.event_meals.push({ id: "meal-b", event_id: "event-b", name: "Obcy", access_token: null });
+    expect((await presence({ scope: "meal", eventId: "event-a", mealId: "meal-b" })).status).toBe(403);
     own.event = null;
-    await expect(organizer.organizerMealPresence("event-a", "meal-1")).rejects.toThrow();
+    expect(await presence({ scope: "meal", eventId: "event-a", mealId: "meal-1" })).toEqual({
+      status: 403,
+      body: { ok: false, error: "forbidden" },
+    });
   });
 });
 

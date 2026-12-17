@@ -11,16 +11,14 @@ import {
   checkInById,
   undoCheckIn,
   getBadgeLabel,
-  getReceptionPresence,
   generateReceptionToken,
   revokeReceptionToken,
   type CheckInResult,
-  type ReceptionPresenceResult,
 } from "@/lib/reception";
 
 // Skan, meldowanie i cofnięcie NIE odświeżają strony (bez revalidatePath): odpowiedź niosłaby
 // całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan innych stanowisk
-// dociąga lekką akcją organizerReceptionPresence. Akcje linku (token) odświeżają — slot linku
+// dociąga trasą /api/staff-presence (nie akcją: akcje serwera idą po kolei i blokowałyby skan). Akcje linku (token) odświeżają — slot linku
 // renderuje serwer.
 
 /** Check-in i identyfikatory — także rola recepcji w zespole organizacji. */
@@ -70,14 +68,6 @@ export async function organizerUndoCheckIn(
 ): Promise<void> {
   await verifyReception(eventId);
   await undoCheckIn(eventId, attendeeId);
-}
-
-/** Kto jest obecny (id i godzina) — synchronizacja panelu z innymi stanowiskami co kilkanaście sekund. */
-export async function organizerReceptionPresence(
-  eventId: string,
-): Promise<ReceptionPresenceResult> {
-  await verifyReception(eventId);
-  return { ok: true, present: await getReceptionPresence(eventId) };
 }
 
 export async function organizerGenerateReceptionToken(

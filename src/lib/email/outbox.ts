@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Event } from "@/lib/events";
@@ -48,6 +49,8 @@ type OutboxRow = {
   attendee_id: string | null;
   payload: OutboxPayload | null;
   attempts: number;
+  /** Token zajęcia z claim_email_outbox — wiersz kończy tylko przebieg z tym tokenem. */
+  claim_id: string | null;
 };
 
 export type OutboxRunResult = { sent: number; failed: number; retried: number };
@@ -56,10 +59,17 @@ export type OutboxRunResult = { sent: number; failed: number; retried: number };
 export const OUTBOX_MAX_ATTEMPTS = 6;
 /** Odstęp przed kolejną próbą po n-tej nieudanej: 1 min, 5 min, 15 min, 1 h, 3 h. */
 const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
-/** Rozmiar jednej porcji zajmowanej przez claim_email_outbox. */
-const CLAIM_CHUNK = 10;
-/** Górna granica czasu jednego przebiegu — kolejne porcje nie są już zajmowane. */
-const DEFAULT_BUDGET_MS = 45_000;
+/**
+ * Najdłuższa wysyłka jednego wiersza: 3 żądania do Resend po 10 s, 2 odstępy do 5 s i odczyty z bazy.
+ * Blokada w claim_email_outbox (5 min) musi być od niej dłuższa, a budżet + ta wartość —
+ * krótszy od maxDuration trasy wywołującej processOutbox.
+ */
+export const OUTBOX_MAX_ROW_MS = 45_000;
+/**
+ * Domyślny budżet przebiegu (np. w after()): po nim nie zajmujemy kolejnych wierszy.
+ * Rozpoczęty wiersz może trwać jeszcze do OUTBOX_MAX_ROW_MS.
+ */
+const DEFAULT_BUDGET_MS = 10_000;
 const SENT_RETENTION_DAYS = 7;
 const FAILED_RETENTION_DAYS = 30;
 
@@ -183,6 +193,9 @@ async function deliver(
  * albo przy błędzie zapisu: wysyłka po odpowiedzi bez zapisu (z ponowieniami z send.ts).
  */
 export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
+  // id nadajemy sami: błąd zwrócony klientowi nie wyklucza, że zapis się udał — wtedy zapasowa
+  // wysyłka i późniejsza z kolejki mają ten sam klucz idempotencji (outbox/<id>), Resend nie zdubluje maila.
+  const id = randomUUID();
   try {
     const payload = {
       to: job.to,
@@ -190,13 +203,10 @@ export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
       origin: job.origin,
       ...(job.templateType ? { templateType: job.templateType } : {}),
     };
-    const { data, error } = await createAdminClient()
+    const { error } = await createAdminClient()
       .from(TABLE)
-      .insert({ kind: job.kind, event_id: job.eventId, attendee_id: job.attendeeId, payload })
-      .select("id")
-      .single();
-    const id = (data as { id?: string } | null)?.id;
-    if (!error && id) {
+      .insert({ id, kind: job.kind, event_id: job.eventId, attendee_id: job.attendeeId, payload });
+    if (!error) {
       scheduleAfter("process", async () => {
         await processOutbox({ id });
         // Przy okazji: zaległe (po błędach przejściowych) — bez osobnego częstego crona.
@@ -210,15 +220,25 @@ export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
     console.error(`[outbox] insert threw (${errorCode(error)}) — direct send`);
   }
   scheduleAfter("direct send", async () => {
-    const outcome = await deliver(job);
+    const outcome = await deliver(job, `outbox/${id}`);
     if (outcome.status === "cancelled") console.warn(`[outbox] direct send skipped: ${outcome.reason}`);
   });
 }
 
 // ── Przetwarzanie kolejki ─────────────────────────────────────────────────────────────────
 
-async function finishRow(id: string, patch: Record<string, unknown>): Promise<void> {
-  const { error } = await createAdminClient().from(TABLE).update(patch).eq("id", id).eq("status", "sending");
+/** Zakończenie wiersza tylko przez przebieg, który go zajął (claim_id) — przejęty wiersz zostaje nietknięty. */
+async function finishRow(row: OutboxRow, patch: Record<string, unknown>): Promise<void> {
+  if (!row.claim_id) {
+    console.error("[outbox] row update skipped (no_claim_id)");
+    return;
+  }
+  const { error } = await createAdminClient()
+    .from(TABLE)
+    .update(patch)
+    .eq("id", row.id)
+    .eq("status", "sending")
+    .eq("claim_id", row.claim_id);
   if (error) console.error(`[outbox] row update failed (${errorCode(error)})`);
 }
 
@@ -241,7 +261,7 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
   const origin = typeof payload.origin === "string" ? payload.origin : "";
   if (!to || (row.kind === "attendee_confirmation" && !origin)) {
     result.failed++;
-    await finishRow(row.id, { status: "failed", locked_until: null, last_error: "invalid_payload" });
+    await finishRow(row, { status: "failed", locked_until: null, last_error: "invalid_payload" });
     return;
   }
   const templateType =
@@ -263,11 +283,11 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
       `outbox/${row.id}`,
     );
     if (outcome.status === "cancelled") {
-      await finishRow(row.id, { status: "cancelled", locked_until: null, last_error: outcome.reason });
+      await finishRow(row, { status: "cancelled", locked_until: null, last_error: outcome.reason });
       return;
     }
     result.sent++;
-    await finishRow(row.id, {
+    await finishRow(row, {
       status: "sent",
       sent_at: new Date().toISOString(),
       locked_until: null,
@@ -279,7 +299,7 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
     if (transient && row.attempts < OUTBOX_MAX_ATTEMPTS) {
       result.retried++;
       console.warn(`[outbox] send failed, retry later (${code}, attempt ${row.attempts})`);
-      await finishRow(row.id, {
+      await finishRow(row, {
         status: "pending",
         next_attempt_at: new Date(Date.now() + outboxBackoffMs(row.attempts)).toISOString(),
         locked_until: null,
@@ -289,14 +309,16 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
     }
     result.failed++;
     console.error(`[outbox] send failed permanently (${code}, attempt ${row.attempts})`);
-    await finishRow(row.id, { status: "failed", locked_until: null, last_error: code });
+    await finishRow(row, { status: "failed", locked_until: null, last_error: code });
   }
 }
 
 /**
- * Wysyła maile z kolejki: jeden wskazany (id) albo do `limit` zaległych. Zajmuje wiersze
- * porcjami (claim_email_outbox, SKIP LOCKED — równoległe przebiegi się nie dublują) i kończy,
- * gdy kolejka jest pusta, osiągnięto limit albo minął budżet czasu. Brak funkcji SQL → zera.
+ * Wysyła maile z kolejki: jeden wskazany (id) albo do `limit` zaległych. Zajmuje po jednym wierszu
+ * tuż przed wysyłką (claim_email_outbox, SKIP LOCKED — równoległe przebiegi się nie dublują;
+ * blokada 5 min > OUTBOX_MAX_ROW_MS) i kończy, gdy kolejka jest pusta, osiągnięto limit albo minął
+ * budżet czasu (nowe wiersze nie są już zajmowane; rozpoczęty trwa do OUTBOX_MAX_ROW_MS).
+ * Brak funkcji SQL → zera.
  */
 export async function processOutbox(
   opts: { id?: string; limit?: number; budgetMs?: number } = {},
@@ -306,15 +328,14 @@ export async function processOutbox(
   const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
   let remaining = limit;
   while (remaining > 0 && Date.now() < deadline) {
-    const chunk = Math.min(remaining, CLAIM_CHUNK);
-    const { rows, stop } = await claim(opts.id, chunk);
-    for (const row of rows) {
-      // Po budżecie czasu: oddaj zajęte, nieruszone wiersze (bez liczenia próby) — weźmie je kolejny przebieg.
-      if (Date.now() >= deadline) await finishRow(row.id, { status: "pending", locked_until: null, attempts: row.attempts - 1 });
-      else await processRow(row, result);
-    }
-    remaining -= rows.length;
-    if (stop || rows.length < chunk || opts.id) break;
+    // Jeden wiersz na claim, tuż przed wysyłką — żaden zajęty wiersz nie czeka w kolejce przebiegu,
+    // więc jego blokada nie wygaśnie przed wysyłką (inny przebieg go nie przejmie).
+    const { rows, stop } = await claim(opts.id, 1);
+    const [row] = rows;
+    if (stop || !row) break;
+    await processRow(row, result);
+    remaining--;
+    if (opts.id) break;
   }
   return result;
 }

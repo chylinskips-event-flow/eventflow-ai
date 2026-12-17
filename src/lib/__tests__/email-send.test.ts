@@ -136,6 +136,28 @@ describe("sendAppEmail", () => {
     expect(err.message).not.toContain("@");
   });
 
+  it("błąd bez statusu (pole brakujące / nie liczba): jak błąd sieci — przejściowy, z ponowieniem", async () => {
+    const noStatus = { data: null, error: { name: "application_error", message: "x" }, headers: null } as unknown as SendResult;
+    const stringStatus = {
+      data: null,
+      error: { name: "application_error", statusCode: "500", message: "x" },
+      headers: null,
+    } as unknown as SendResult;
+    sendMock.mockResolvedValueOnce(noStatus).mockResolvedValueOnce(stringStatus);
+    const err = await sendAppEmail(MAIL, { retries: 1 }).catch((e) => e);
+    expect(sendMock).toHaveBeenCalledTimes(2);
+    expect(err).toBeInstanceOf(EmailSendError);
+    expect(err).toMatchObject({ code: "application_error", statusCode: null, retryable: true });
+    expect(err.message).toBe("Resend error: application_error (network)");
+  });
+
+  it("błąd bez nazwy: kod \"unknown\"", async () => {
+    const noName = { data: null, error: { statusCode: 422, message: "x" }, headers: {} } as unknown as SendResult;
+    sendMock.mockResolvedValue(noName);
+    await expect(sendAppEmail(MAIL)).rejects.toMatchObject({ code: "unknown", statusCode: 422, retryable: false });
+    expect(sendMock).toHaveBeenCalledTimes(1);
+  });
+
   it("concurrent_idempotent_requests: ponowienie", async () => {
     sendMock.mockResolvedValueOnce(fail("concurrent_idempotent_requests", 409)).mockResolvedValueOnce(ok);
     await sendAppEmail(MAIL);

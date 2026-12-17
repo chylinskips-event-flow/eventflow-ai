@@ -7,13 +7,17 @@ import { Input } from "@/components/ui/input";
 import { QrScanner } from "@/components/qr-scanner";
 import { BadgeLabelDialog } from "@/components/badge-label-dialog";
 import type { BadgeLabelResult } from "@/lib/badge-label-core";
-import type { ReceptionAttendee, CheckInResult, ReceptionPresenceResult } from "@/lib/reception";
+import type { ReceptionAttendee, CheckInResult } from "@/lib/reception";
 import {
   applyCheckInResult,
   applyUndo,
+  checkInTimestamp,
   mergePresence,
+  removeRow,
+  staleRowMessage,
   RECEPTION_ROWS_STEP,
 } from "@/lib/reception-rows";
+import { fetchPresence, type PresenceRequest } from "@/lib/staff-presence-shared";
 import {
   isLinkInactive,
   RECEPTION_ACTION_ERROR_MESSAGE,
@@ -35,8 +39,11 @@ interface ReceptionPanelProps {
   undoCheckInAction: (attendeeId: string) => Promise<void | UndoCheckInResult>;
   /** Druk etykiety; brak = plan bez identyfikatorów, przycisk niewidoczny. */
   badgeLabelAction?: (attendeeId: string) => Promise<BadgeLabelResult>;
-  /** Stan obecności (kto i od kiedy) — synchronizacja z innymi stanowiskami; brak = bez synchronizacji. */
-  presenceAction?: () => Promise<ReceptionPresenceResult>;
+  /**
+   * Stan obecności (kto i od kiedy) z trasy /api/staff-presence — synchronizacja z innymi
+   * stanowiskami; brak = bez synchronizacji.
+   */
+  presenceRequest?: PresenceRequest;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka; domyślnie "top-0" */
   stickyTopClass?: string;
   /** Tło przyklejonego nagłówka — takie jak tło strony (panel organizatora ma lekko przyciemnione). */
@@ -57,7 +64,7 @@ export function ReceptionPanel({
   checkInByIdAction,
   undoCheckInAction,
   badgeLabelAction,
-  presenceAction,
+  presenceRequest,
   stickyTopClass = "top-0",
   stickyBgClass = "bg-background",
   receptionLinkSlot,
@@ -83,6 +90,8 @@ export function ReceptionPanel({
   }
   // Kiedy ostatnio zmieniliśmy wiersz lokalnie — synchronizacja nie nadpisze nowszej zmiany.
   const lastLocalEdit = useRef(new Map<string, number>());
+  // Ile akcji obsługi (skan, meldowanie, cofnięcie) właśnie trwa — wtedy nie zaczynamy synchronizacji.
+  const actionsInFlight = useRef(0);
 
   const checkedIn = rows.filter((a) => a.checked_in_at !== null).length;
   const total = rows.length;
@@ -104,10 +113,11 @@ export function ReceptionPanel({
   const hiddenCount = filtered.length - visible.length;
 
   // Wynik meldowania (przycisk lub skan) na liście i liczniku od razu, bez odświeżania strony.
+  // „Już zameldowany” bez godziny z serwera zostawia wiersz bez zmian.
   const applyResult = useCallback((result: CheckInResult) => {
-    if (!result.ok || !result.attendeeId) return;
-    lastLocalEdit.current.set(result.attendeeId, Date.now());
     const now = new Date().toISOString();
+    if (!result.ok || !result.attendeeId || checkInTimestamp(result, now) === null) return;
+    lastLocalEdit.current.set(result.attendeeId, Date.now());
     setRows((prev) => applyCheckInResult(prev, result, now));
   }, []);
 
@@ -116,6 +126,7 @@ export function ReceptionPanel({
     if (linkInactive) return;
     setBusyId(attendeeId);
     setActionError(null);
+    actionsInFlight.current += 1;
     startTransition(async () => {
       try {
         const result = await action();
@@ -124,15 +135,25 @@ export function ReceptionPanel({
       } catch {
         setActionError(RECEPTION_ACTION_ERROR_MESSAGE);
       } finally {
+        actionsInFlight.current -= 1;
         setBusyId(null);
       }
     });
   }
 
   function handleCheckIn(attendeeId: string) {
-    runAction(attendeeId, () => checkInByIdAction(attendeeId), (result) =>
-      applyResult(result.ok ? { ...result, attendeeId: result.attendeeId ?? attendeeId } : result),
-    );
+    runAction(attendeeId, () => checkInByIdAction(attendeeId), (result) => {
+      // Lista nie odświeża się po akcjach: osoby już nie ma wśród zatwierdzonych — usuwamy wiersz,
+      // zamiast zostawiać przycisk, który nic nie robi.
+      const stale = staleRowMessage(result);
+      if (stale) {
+        lastLocalEdit.current.set(attendeeId, Date.now());
+        setRows((prev) => removeRow(prev, attendeeId));
+        setActionError(stale);
+        return;
+      }
+      applyResult(result.ok ? { ...result, attendeeId: result.attendeeId ?? attendeeId } : result);
+    });
   }
 
   function handleUndo(attendeeId: string) {
@@ -146,27 +167,36 @@ export function ReceptionPanel({
   // i nanosi wejście na listę pod nakładką.
   const handleScan = useCallback(
     async (checkInToken: string): Promise<CheckInResult> => {
-      const result = await checkInByQrAction(checkInToken);
-      if (isLinkInactive(result)) setLinkInactive(true);
-      else applyResult(result);
-      return result;
+      actionsInFlight.current += 1;
+      try {
+        const result = await checkInByQrAction(checkInToken);
+        if (isLinkInactive(result)) setLinkInactive(true);
+        else applyResult(result);
+        return result;
+      } finally {
+        actionsInFlight.current -= 1;
+      }
     },
     [checkInByQrAction, applyResult],
   );
 
   // Synchronizacja z innymi stanowiskami: co PRESENCE_INTERVAL_MS, gdy karta jest widoczna,
-  // i od razu po powrocie do karty. Błąd po cichu pomijamy (następna próba za chwilę).
+  // i od razu po powrocie do karty. Zwykłe żądanie (nie akcja serwera), więc nie blokuje skanu;
+  // gdy akcja obsługi właśnie trwa, cykl pomijamy. Błąd po cichu pomijamy (następna próba za chwilę).
+  // Zależność po treści żądania — nowy obiekt propa przy każdym renderze serwera nie restartuje cyklu.
+  const presenceKey = presenceRequest ? JSON.stringify(presenceRequest) : null;
   useEffect(() => {
-    if (!presenceAction || linkInactive) return;
+    if (!presenceKey || linkInactive) return;
+    const request = JSON.parse(presenceKey) as PresenceRequest;
+    const controller = new AbortController();
     let inFlight = false;
-    let disposed = false;
     const sync = async () => {
-      if (inFlight || document.visibilityState !== "visible") return;
+      if (inFlight || actionsInFlight.current > 0 || document.visibilityState !== "visible") return;
       inFlight = true;
       const startedAt = Date.now();
       try {
-        const result = await presenceAction();
-        if (disposed) return;
+        const result = await fetchPresence(request, controller.signal);
+        if (controller.signal.aborted || !result) return;
         if (isLinkInactive(result)) setLinkInactive(true);
         else if (result.ok) {
           setRows((prev) => mergePresence(prev, result.present, lastLocalEdit.current, startedAt));
@@ -181,11 +211,11 @@ export function ReceptionPanel({
     const onVisibility = () => void sync();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      disposed = true;
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [presenceAction, linkInactive]);
+  }, [presenceKey, linkInactive]);
 
   const absent = total - checkedIn;
 

@@ -12,7 +12,6 @@ vi.mock("@/lib/reception", () => ({
   checkInById: async () => (calls.push("id"), { ok: true, name: "Ania", alreadyCheckedIn: false, attendeeId: "a1", checkedInAt: "t" }),
   undoCheckIn: async () => void calls.push("undo"),
   getBadgeLabel: async () => ({ ok: true }),
-  getReceptionPresence: async () => (calls.push("presence"), [["a1", "t"]]),
   generateReceptionToken: async () => (calls.push("gen"), "nowy"),
   revokeReceptionToken: async () => void calls.push("revoke"),
 }));
@@ -29,19 +28,17 @@ beforeEach(() => {
 });
 
 describe("akcje recepcji organizatora", () => {
-  it("skan, meldowanie, cofnięcie i stan obecności bez revalidatePath", async () => {
+  it("skan, meldowanie i cofnięcie bez revalidatePath", async () => {
     expect(await actions.organizerCheckInByQr("ev", "ci")).toMatchObject({ ok: true, attendeeId: "a1" });
     expect(await actions.organizerCheckInById("ev", "a1")).toMatchObject({ ok: true, attendeeId: "a1" });
     await actions.organizerUndoCheckIn("ev", "a1");
-    expect(await actions.organizerReceptionPresence("ev")).toEqual({ ok: true, present: [["a1", "t"]] });
-    expect(calls).toEqual(["qr", "id", "undo", "presence"]);
+    expect(calls).toEqual(["qr", "id", "undo"]);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   it("bez dostępu do wydarzenia: wyjątek i brak zapisu", async () => {
     own.event = null;
     await expect(actions.organizerCheckInByQr("ev", "ci")).rejects.toThrow("Brak dostępu");
-    await expect(actions.organizerReceptionPresence("ev")).rejects.toThrow("Brak dostępu");
     expect(calls).toEqual([]);
   });
 

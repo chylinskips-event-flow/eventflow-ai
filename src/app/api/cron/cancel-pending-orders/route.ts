@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
   // Kolejka maili: błąd tu nie może zatrzymać sprzątania zamówień.
   let emailOutbox: OutboxRunResult | { error: string };
   try {
-    emailOutbox = await processOutbox({ limit: 50, budgetMs: 240_000 });
+    // Budżet + najdłuższa wysyłka jednego wiersza (45 s) + sprzątanie przed i po — poniżej maxDuration (300 s).
+    emailOutbox = await processOutbox({ limit: 50, budgetMs: 180_000 });
   } catch (err) {
     console.error("cancel-pending-orders: email outbox failed:", err instanceof Error ? err.name : "unknown");
     emailOutbox = { error: "outbox_failed" };
