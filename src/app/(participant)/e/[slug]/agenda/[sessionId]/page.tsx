@@ -33,12 +33,21 @@ export default async function SessionPage({
   const eventRoot = buildEventInternalPath(slug, "", origin) || "/";
   const agendaHref = buildEventInternalPath(slug, "/agenda", origin);
 
-  const [attendee, event] = await Promise.all([
-    getCurrentAttendee(slug),
-    getPublicEventBySlug(slug),
-  ]);
+  const validSessionId = UUID.test(sessionId);
+  // Wspólny stan sali (cache, ten sam co odświeżanie …/state) nie zależy od uczestnika ani od wiersza
+  // wydarzenia — startuje razem z nimi. Przy przekierowaniu albo widoku gościa wynik po prostu przepada.
+  // Błąd cache = null (niżej świeży odczyt), więc nic tu nie zostaje bez obsługi.
+  const livePromise = validSessionId ? getSessionLiveCached(slug, sessionId).catch(() => null) : null;
+  const eventPromise = getPublicEventBySlug(slug);
+  // Sesja z cache wydarzenia, gdy tylko znamy id wydarzenia — równolegle ze sprawdzaniem uczestnika.
+  // Błąd zgłasza dopiero `await` niżej (w tym samym miejscu co dawniej); tu tylko bez „unhandled rejection”.
+  const sessionPromise = validSessionId
+    ? eventPromise.then((e) => (e ? getPublicSessionById(e.id, sessionId) : null))
+    : null;
+  sessionPromise?.catch(() => {});
+  const [attendee, event] = await Promise.all([getCurrentAttendee(slug), eventPromise]);
   if (!event) redirect(eventRoot);
-  if (!UUID.test(sessionId)) notFound();
+  if (!validSessionId) notFound();
   // Program ukryty do premiery etapu (event-stages.ts) — sesje nie istnieją dla gości i uczestników.
   if (!isProgramVisible(event)) notFound();
 
@@ -47,7 +56,7 @@ export default async function SessionPage({
     // zamiast cichego przekierowania mówimy, co zrobić.
     const isPublic = event.status === "published" || event.status === "live";
     if (!isPublic) redirect(eventRoot);
-    const session = await getPublicSessionById(event.id, sessionId);
+    const session = await sessionPromise;
     if (!session) notFound();
     const canRegister = getRegistrationUnavailableReason(event) === null;
     const timeRange = formatTimeRange(session.starts_at, session.ends_at, event.timezone);
@@ -97,16 +106,19 @@ export default async function SessionPage({
   }
   if (event.id !== attendee.event_id) redirect(eventRoot);
 
-  const session = await getPublicSessionById(event.id, sessionId);
+  const session = await sessionPromise;
   if (!session) notFound();
 
   const status = event.status as EventStatus;
-  // Plan (live_qa) z cache sali, jak odświeżanie (…/state); przy błędzie — świeży odczyt. Pytania i ankietę
-  // pełny render czyta świeżo (po przeładowaniu uczestnik widzi swoje zmiany).
-  const live = await getSessionLiveCached(slug, session.id).catch(() => null);
+  // Plan (live_qa), pytania i ankieta z cache sali — tego samego wpisu co odświeżanie (…/state), bez
+  // drugiego odczytu. Przy błędzie cache świeży odczyt. Autor nowego pytania widzi je po przeładowaniu
+  // (askQuestion wygasza wpis); głosy i odpowiedź w ankiecie są w „moich” danych, czytanych zawsze świeżo.
+  const live = await livePromise;
   const access = live?.access?.event.id === event.id ? live.access : null;
   const liveQa = access ? access.liveQa : await hasFeature(event.organization_id, "live_qa");
-  const engagement = liveQa ? await getParticipantEngagement(session.id, attendee.id) : null;
+  const engagement = liveQa
+    ? await getParticipantEngagement(session.id, attendee.id, access ? (live?.shared ?? null) : null)
+    : null;
   const now = new Date(getCurrentTimestamp());
   const isOngoing = status === "live" && isSessionOngoing(session, now.getTime());
   const timeRange = formatTimeRange(session.starts_at, session.ends_at, event.timezone);

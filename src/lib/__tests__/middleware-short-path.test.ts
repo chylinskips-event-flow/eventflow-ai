@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/middleware", () => ({
   updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
 }));
 
-const { middleware } = await import("../../../middleware");
+const { proxy: middleware } = await import("../../../proxy");
 const { NextRequest } = await import("next/server");
 
 const req = (url: string) => new NextRequest(url, { headers: { host: new URL(url).host } });
@@ -56,5 +56,16 @@ describe("middleware — krótki adres wydarzenia", () => {
   it("zawieszone wydarzenie → 404", async () => {
     status.mockResolvedValue({ kind: "suspended" });
     expect(rewriteOf(await middleware(req("https://eventro.pl/sbca")))).toBe("https://eventro.pl/_event-unavailable");
+  });
+});
+
+describe("plik proxy (Next 16)", () => {
+  it("ten sam matcher co dawny middleware i bez runtime (proxy działa zawsze na Node.js, runtime = błąd buildu)", async () => {
+    const mod = await import("../../../proxy");
+    expect(mod.config).toEqual({
+      matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+    });
+    expect("runtime" in mod).toBe(false);
+    expect("middleware" in mod).toBe(false);
   });
 });

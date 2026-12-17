@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase/middleware", () => ({
   updateSession: () => updateSession(),
 }));
 
-const { middleware } = await import("../../../middleware");
+const { proxy: middleware } = await import("../../../proxy");
 const { NextRequest } = await import("next/server");
 const { EVENT_PATH_HEADER } = await import("@/lib/event-path-header");
 

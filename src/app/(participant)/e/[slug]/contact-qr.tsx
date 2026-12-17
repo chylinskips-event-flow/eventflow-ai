@@ -1,4 +1,4 @@
-import QRCode from "qrcode";
+import { qrDataUrl } from "@/components/checkin-qr";
 import { headers } from "next/headers";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl } from "@/lib/event-url";
@@ -24,7 +24,8 @@ export async function ContactQr({
 }) {
   const origin = getOrigin(await headers());
   const connectUrl = `${buildEventApexUrl(slug, origin)}/connect/${contactCode}`;
-  const dataUrl = await QRCode.toDataURL(connectUrl, { width: size, margin: 2 });
+  // Ten sam data-URL co QRCode.toDataURL (te same opcje), z pamięcią LRU procesu.
+  const dataUrl = await qrDataUrl(connectUrl, { width: size, margin: 2 });
 
   return (
     // eslint-disable-next-line @next/next/no-img-element -- data-URL, nie zdalny

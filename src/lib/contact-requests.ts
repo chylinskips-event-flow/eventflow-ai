@@ -342,28 +342,25 @@ export async function getEventFollowupRecipients(
   return Array.from(byOwner.values());
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Ile nawiązanych kontaktów uczestnik ma jeszcze „do odezwania się” (bez własnego znacznika).
  * Błąd odczytu (np. migracja niezastosowana) = 0 — przypomnienie po prostu się nie pokaże.
+ * Jedno zapytanie: obie strony kontaktu (zapraszający / zaproszony) w jednym filtrze OR.
  */
 export async function countContactsToFollowUp(eventId: string, attendeeId: string): Promise<number> {
-  const supabase = createAdminClient();
-  const [asRequester, asRecipient] = await Promise.all([
-    supabase
-      .from("contact_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", eventId)
-      .eq("status", "accepted")
-      .eq("requester_id", attendeeId)
-      .is("requester_followed_up_at", null),
-    supabase
-      .from("contact_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("event_id", eventId)
-      .eq("status", "accepted")
-      .eq("recipient_id", attendeeId)
-      .is("recipient_followed_up_at", null),
-  ]);
-  if (asRequester.error || asRecipient.error) return 0;
-  return (asRequester.count ?? 0) + (asRecipient.count ?? 0);
+  // id trafia do tekstu filtra .or() — tylko UUID (bez przecinków i nawiasów składni PostgREST).
+  if (!UUID_RE.test(attendeeId)) return 0;
+  const { count, error } = await createAdminClient()
+    .from("contact_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("event_id", eventId)
+    .eq("status", "accepted")
+    .or(
+      `and(requester_id.eq.${attendeeId},requester_followed_up_at.is.null),` +
+        `and(recipient_id.eq.${attendeeId},recipient_followed_up_at.is.null)`,
+    );
+  if (error) return 0;
+  return count ?? 0;
 }

@@ -20,6 +20,7 @@ import {
   type StartUploadResult,
 } from "@/lib/gallery";
 import { resolvePhotoReport } from "@/lib/gallery-participant";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 
 export type GalleryAdminState = { status: "idle" | "success" | "error"; message?: string };
 
@@ -181,6 +182,8 @@ export async function saveGallerySettingsAction(
   });
   if (!ok) return { status: "error", message: "Nie udało się zapisać ustawień." };
   revalidate(eventId);
+  // Pozycja „Zdjęcia” w menu uczestnika czyta ustawienia ze wspólnego cache wydarzenia.
+  invalidatePublicEvent(eventId);
   return { status: "success", message: "Zapisano." };
 }
 
@@ -190,5 +193,6 @@ export async function setGalleryPublished(eventId: string, published: boolean): 
   const ok = await saveGallerySettings(eventId, { published_at: published ? new Date().toISOString() : null });
   if (!ok) return { status: "error", message: "Nie udało się zapisać zmian." };
   revalidate(eventId);
+  invalidatePublicEvent(eventId);
   return { status: "success", message: published ? "Galeria opublikowana." : "Publikacja cofnięta." };
 }

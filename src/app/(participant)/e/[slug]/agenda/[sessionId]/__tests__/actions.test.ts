@@ -6,6 +6,10 @@ const P1 = "33333333-3333-4333-8333-333333333333";
 
 const revalidatePath = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath, unstable_cache: (fn: unknown) => fn }));
+/** Zadania po odpowiedzi (after) — test uruchamia je sam, żeby sprawdzić, że nie dzieją się przed odpowiedzią. */
+const afterTasks: (() => unknown)[] = [];
+vi.mock("next/server", () => ({ after: (fn: () => unknown) => afterTasks.push(fn) }));
+const invalidateSessionLive = vi.fn();
 
 const ctx = {
   attendee: null as null | { id: string; event_id: string; first_name?: string; last_name?: string; company?: string | null },
@@ -41,6 +45,7 @@ vi.mock("@/lib/attendee-session", async () => {
 });
 const freshAccess = () => (ctx.session ? { event: ctx.event, session: ctx.session, liveQa: ctx.liveQa } : null);
 vi.mock("@/lib/engagement-live", () => ({
+  invalidateSessionLive: (id: string) => invalidateSessionLive(id),
   readSessionAccess: async () => {
     ctx.freshReads++;
     if (ctx.accessError) throw new Error("db down");
@@ -113,6 +118,8 @@ beforeEach(() => {
   insertError = null;
   changedRows = 1;
   revalidatePath.mockClear();
+  afterTasks.length = 0;
+  invalidateSessionLive.mockClear();
   ctx.attendee = { id: "att1", event_id: "ev1", first_name: "Anna", last_name: "Nowak", company: null };
   ctx.event = { id: "ev1", organization_id: "org1", status: "live" };
   ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
@@ -468,5 +475,33 @@ describe("ankiety i oceny", () => {
     await a.answerPoll("ev", S1, P1, "a");
     await a.rateSession("ev", S1, idle, form({ rating: "4" }));
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("nowe pytanie wygasza wspólny cache sali dopiero po odpowiedzi (after), głosy/ankieta/ocena — nie", async () => {
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 0 };
+    rows.polls = { id: P1, status: "open", options: [{ id: "a", label: "A" }] };
+    await a.setQuestionVote("ev", S1, Q1, true);
+    await a.answerPoll("ev", S1, P1, "a");
+    await a.rateSession("ev", S1, idle, form({ rating: "4" }));
+    expect(afterTasks).toHaveLength(0);
+
+    expect(await a.askQuestion("ev", S1, idle, form({ content: "Jak?" }))).toMatchObject({ status: "success" });
+    // Nie w trakcie akcji (wygaszenie tagu w akcji = pełny render strony w odpowiedzi).
+    expect(invalidateSessionLive).not.toHaveBeenCalled();
+    expect(afterTasks).toHaveLength(1);
+    afterTasks[0]();
+    expect(invalidateSessionLive).toHaveBeenCalledWith(S1);
+  });
+
+  it("nieudane pytanie (limit, błąd zapisu, odmowa) nie wygasza cache sali", async () => {
+    questionCount = 10;
+    await a.askQuestion("ev", S1, idle, form({ content: "x" }));
+    questionCount = 0;
+    insertError = { code: "23514", message: "questions_content_length" };
+    await a.askQuestion("ev", S1, idle, form({ content: "x" }));
+    insertError = null;
+    ctx.attendee = null;
+    await a.askQuestion("ev", S1, idle, form({ content: "x" }));
+    expect(afterTasks).toHaveLength(0);
   });
 });

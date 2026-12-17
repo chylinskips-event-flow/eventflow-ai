@@ -25,8 +25,16 @@ const db = createDbMock();
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.client }));
 vi.mock("@/lib/attendee-session", () => ({ getCurrentAttendee: async () => null }));
 vi.mock("@/lib/events", () => ({ getEventBySlugForRegistration: async () => null }));
-const hasFeature = vi.fn(async () => true);
-vi.mock("@/lib/entitlements", () => ({ hasFeature: () => hasFeature() }));
+// Plan organizacji dla pozycji „Zdjęcia”: przez wspólny cache (public-event-cache.ts, getPublicOrgFlags).
+const readEntitlementsStrict = vi.fn(async () => ({
+  features: { event_photos: true, white_label: false, tickets_paid: false },
+}));
+vi.mock("@/lib/entitlements", () => ({
+  readEntitlementsStrict: () => readEntitlementsStrict(),
+  getEntitlements: () => readEntitlementsStrict(),
+}));
+// unstable_cache bez pamięci: liczymy tylko deduplikację w obrębie żądania (cache()).
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => Promise<unknown>) => fn }));
 vi.mock("@/lib/gallery-image", () => ({ PhotoProcessingError: class extends Error {}, processPhoto: vi.fn() }));
 
 const { hasActiveMixerForAttendee } = await import("@/lib/mixer/participant");
@@ -37,7 +45,7 @@ const ATTENDEE = { id: "att-1", event_id: "ev-1", checked_in_at: "2026-12-01T10:
 
 beforeEach(() => {
   db.reset();
-  hasFeature.mockClear();
+  readEntitlementsStrict.mockClear();
   for (const s of memo.stores) s.clear();
   db.results["event_gallery_settings:select"] = () => ({
     data: { enabled: true, watermark_enabled: false, info_text: null, published_at: "2026-12-01T12:00:00Z" },
@@ -71,14 +79,15 @@ describe("cache() kafelków uczestnika", () => {
     expect(await canSeeGallery({ ...EVENT } as never, { ...ATTENDEE } as never)).toBe(true);
     expect(await canSeeGallery({ ...EVENT } as never, { ...ATTENDEE } as never)).toBe(true);
     expect(db.calls.filter((c) => c.table === "event_gallery_settings")).toHaveLength(1);
-    expect(hasFeature).toHaveBeenCalledTimes(1);
+    expect(readEntitlementsStrict).toHaveBeenCalledTimes(1);
   });
 
   it("galeria: inny uczestnik (inny event, brak check-inu) liczony osobno, wynik się nie miesza", async () => {
     expect(await canSeeGallery(EVENT as never, ATTENDEE as never)).toBe(true);
     expect(await canSeeGallery(EVENT as never, { ...ATTENDEE, event_id: "ev-2" } as never)).toBe(false);
     expect(await canSeeGallery(EVENT as never, { ...ATTENDEE, checked_in_at: null } as never)).toBe(false);
-    expect(db.calls.filter((c) => c.table === "event_gallery_settings")).toHaveLength(2);
+    // Ustawienia galerii są per wydarzenie (wspólny cache) — jeden odczyt także dla innego uczestnika.
+    expect(db.calls.filter((c) => c.table === "event_gallery_settings")).toHaveLength(1);
   });
 
   it("galeria: chwilowy błąd bazy → false (bez wyjątku)", async () => {

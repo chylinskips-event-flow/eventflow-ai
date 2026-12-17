@@ -318,7 +318,7 @@ export async function readMyQuestionVotes(sessionId: string, attendeeId: string)
     .eq("questions.session_id" as never, sessionId);
   if (error) {
     console.error("[engagement] votes read failed", JSON.stringify({ code: error.code }));
-    throw new Error(`votes read failed: ${error.code ?? ""}`);
+    throw new TransientDbError("votes", error.code);
   }
   return (data ?? []).map((v) => v.question_id as string);
 }
@@ -333,7 +333,7 @@ export async function readMyPollAnswer(pollId: string, attendeeId: string): Prom
     .maybeSingle();
   if (error) {
     console.error("[engagement] poll answer read failed", JSON.stringify({ code: error.code }));
-    throw new Error(`poll answer read failed: ${error.code ?? ""}`);
+    throw new TransientDbError("poll answer", error.code);
   }
   return (data?.selected_option_id as string | undefined) ?? null;
 }
@@ -369,35 +369,112 @@ export function buildParticipantEngagement(
   };
 }
 
-/** Pełny, świeży odczyt (render strony sesji). Odświeżanie co 10 s idzie przez trasę …/state z cache. */
+/** „Moje” dane uczestnika na stronie sesji: głosy na pytania, odpowiedź w ankiecie, ocena sesji. */
+export type MySessionState = {
+  votedQuestionIds: string[];
+  myOptionId: string | null;
+  myFeedback: ParticipantEngagement["myFeedback"];
+};
+
+/** Ocena sesji wystawiona przez uczestnika (null = jeszcze nie ocenił). Błąd odczytu rzuca. */
+async function readMyFeedback(sessionId: string, attendeeId: string): Promise<MySessionState["myFeedback"]> {
+  const { data, error } = await createAdminClient()
+    .from("feedback")
+    .select("rating, comment")
+    .eq("session_id", sessionId)
+    .eq("attendee_id", attendeeId)
+    .maybeSingle();
+  if (error) {
+    console.error("[engagement] feedback read failed", JSON.stringify({ code: error.code }));
+    throw new TransientDbError("feedback", error.code);
+  }
+  return data ? { rating: data.rating as number, comment: (data.comment as string | null) ?? null } : null;
+}
+
+/** Brak funkcji participant_session_state (migracja niewgrana): przez chwilę nie pytamy o nią przy każdym odczycie. */
+const RPC_MISSING_RETRY_MS = 60_000;
+let rpcMissingUntil = 0;
+
+/** Tylko do testów: zapomina, że funkcji SQL nie było. */
+export function resetMySessionStateRpcMemo(): void {
+  rpcMissingUntil = 0;
+}
+
+type MySessionStateRow = {
+  voted_question_ids?: unknown;
+  poll_option_id?: unknown;
+  feedback?: { rating?: unknown; comment?: unknown } | null;
+};
+
+function parseMySessionState(raw: unknown): MySessionState {
+  const row = (raw && typeof raw === "object" ? raw : {}) as MySessionStateRow;
+  const fb = row.feedback;
+  return {
+    votedQuestionIds: Array.isArray(row.voted_question_ids)
+      ? row.voted_question_ids.filter((id): id is string => typeof id === "string")
+      : [],
+    myOptionId: typeof row.poll_option_id === "string" ? row.poll_option_id : null,
+    myFeedback:
+      fb && typeof fb === "object" && typeof fb.rating === "number"
+        ? { rating: fb.rating, comment: typeof fb.comment === "string" ? fb.comment : null }
+        : null,
+  };
+}
+
+/**
+ * „Moje” dane uczestnika jednym wywołaniem bazy (funkcja participant_session_state). `attendeeId` WYŁĄCZNIE
+ * z cookie sprawdzonego przez getCurrentAttendee() — nigdy z danych od klienta. `pollId` = otwarta ankieta
+ * sesji ze wspólnego stanu sali (null = bez ankiety, bez odczytu odpowiedzi).
+ * Gdy funkcji jeszcze nie ma w bazie (wdrożenie przed migracją): osobne odczyty jak dawniej
+ * (`withFeedback: false` pomija wtedy ocenę — odświeżanie …/state jej nie potrzebuje).
+ * Błąd bazy rzuca TransientDbError: pusta lista głosów zgasiłaby głosy uczestnika.
+ */
+export async function readMySessionState(
+  sessionId: string,
+  attendeeId: string,
+  pollId: string | null,
+  { withFeedback = true }: { withFeedback?: boolean } = {},
+): Promise<MySessionState> {
+  if (Date.now() >= rpcMissingUntil) {
+    const { data, error } = await createAdminClient().rpc("participant_session_state", {
+      p_session_id: sessionId,
+      p_attendee_id: attendeeId,
+      p_poll_id: pollId,
+    });
+    if (!error) return parseMySessionState(data);
+    if (!isMissingDbFunction(error)) {
+      console.error("[engagement] participant_session_state failed", JSON.stringify({ code: error.code }));
+      throw new TransientDbError("participant session state", error.code);
+    }
+    rpcMissingUntil = Date.now() + RPC_MISSING_RETRY_MS;
+  }
+  const [votedQuestionIds, myOptionId, myFeedback] = await Promise.all([
+    readMyQuestionVotes(sessionId, attendeeId),
+    pollId ? readMyPollAnswer(pollId, attendeeId) : Promise.resolve(null),
+    withFeedback ? readMyFeedback(sessionId, attendeeId) : Promise.resolve(null),
+  ]);
+  return { votedQuestionIds, myOptionId, myFeedback };
+}
+
+const NO_MINE: MySessionState = { votedQuestionIds: [], myOptionId: null, myFeedback: null };
+
+/**
+ * Widok uczestnika do renderu strony sesji. `cachedShared` = część wspólna z krótkiego cache sali
+ * (getSessionLiveCached — ten sam wpis, z którego korzysta odświeżanie …/state), więc strona nie czyta
+ * pytań i ankiety drugi raz. Świeży odczyt readSessionSharedState tylko wtedy, gdy cache zawiódł (null).
+ * Własne pytanie autor widzi po przeładowaniu, bo askQuestion od razu wygasza wpis sali (engagement-live.ts);
+ * cudze zmiany mogą być o kilka sekund starsze, jak w odświeżaniu.
+ */
 export async function getParticipantEngagement(
   sessionId: string,
   attendeeId: string,
+  cachedShared: SessionSharedState | null = null,
 ): Promise<ParticipantEngagement> {
+  const shared = cachedShared ?? (await readSessionSharedState(sessionId));
   // Render strony: błąd odczytu „moich” danych nie wywraca strony (jak dawniej) — pokazujemy bez nich,
-  // a odświeżenie przez …/state uzupełni je przy najbliższej okazji.
-  const [shared, votedQuestionIds, feedbackRes] = await Promise.all([
-    readSessionSharedState(sessionId),
-    readMyQuestionVotes(sessionId, attendeeId).catch(() => [] as string[]),
-    createAdminClient()
-      .from("feedback")
-      .select("rating, comment")
-      .eq("session_id", sessionId)
-      .eq("attendee_id", attendeeId)
-      .maybeSingle(),
-  ]);
-  const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendeeId).catch(() => null) : null;
-  return buildParticipantEngagement(
-    shared,
-    {
-      votedQuestionIds,
-      myOptionId,
-      myFeedback: feedbackRes.data
-        ? { rating: feedbackRes.data.rating, comment: feedbackRes.data.comment }
-        : null,
-    },
-    attendeeId,
-  );
+  // a odświeżenie przez …/state (tam błąd = 503, nie pusta lista) uzupełni je przy najbliższej okazji.
+  const mine = await readMySessionState(sessionId, attendeeId, shared.poll?.id ?? null).catch(() => NO_MINE);
+  return buildParticipantEngagement(shared, mine, attendeeId);
 }
 
 // ── Organizator ────────────────────────────────────────────────────────────

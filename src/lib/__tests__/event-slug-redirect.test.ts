@@ -85,6 +85,62 @@ describe("getEventRouteStatus", async () => {
     expect(await getEventRouteStatus("x")).toEqual({ kind: "suspended" });
     expect(fetchMock.mock.calls.map((c) => c[0])).toContain("https://db.example/rest/v1/rpc/is_event_suspended");
   });
+
+  it("równoczesne chybienia tego samego adresu → jedno zapytanie do bazy", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fetchMock = vi.fn(async () => {
+      await gate;
+      return new Response(JSON.stringify("suspended"));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const all = Promise.all([getEventRouteStatus("fala"), getEventRouteStatus("fala"), getEventRouteStatus("fala")]);
+    // Inny adres w tym samym czasie ma własne zapytanie.
+    const other = getEventRouteStatus("inny");
+    release();
+    expect(await all).toEqual([{ kind: "suspended" }, { kind: "suspended" }, { kind: "suspended" }]);
+    expect(await other).toEqual({ kind: "suspended" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Po odpowiedzi wynik jest w pamięci 30 s — kolejne żądanie nie pyta bazy.
+    expect(await getEventRouteStatus("fala")).toEqual({ kind: "suspended" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("wspólne zapytanie zakończone błędem: wszyscy czekający dostają wynik awaryjny, nic nie zostaje w pamięci", async () => {
+    let fail!: () => void;
+    const gate = new Promise<void>((resolve) => (fail = resolve));
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith("/is_event_suspended")) return new Response("false");
+      await gate;
+      throw new Error("down");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const both = Promise.all([getEventRouteStatus("blad"), getEventRouteStatus("blad")]);
+    fail();
+    expect(await both).toEqual([{ kind: "ok" }, { kind: "ok" }]);
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).endsWith("/event_route_status"))).toHaveLength(1);
+    // Następne żądanie pyta bazę od nowa (błąd nie jest ani pamiętany, ani współdzielony dłużej).
+    const fresh = vi.fn(async () => new Response(JSON.stringify("suspended")));
+    vi.stubGlobal("fetch", fresh);
+    expect(await getEventRouteStatus("blad")).toEqual({ kind: "suspended" });
+    expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("przekierowanie współdzielone tylko w trakcie zapytania, potem pytamy od nowa", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fetchMock = vi.fn(async () => {
+      await gate;
+      return new Response(JSON.stringify("redirect:nowe"));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const both = Promise.all([getEventRouteStatus("stare"), getEventRouteStatus("stare")]);
+    release();
+    expect(await both).toEqual([{ kind: "redirect", slug: "nowe" }, { kind: "redirect", slug: "nowe" }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify("ok"))));
+    expect(await getEventRouteStatus("stare")).toEqual({ kind: "ok" });
+  });
 });
 
 describe("middleware: dawny adres", async () => {
@@ -93,7 +149,7 @@ describe("middleware: dawny adres", async () => {
     getEventRouteStatus: async () => route.status,
     updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
   }));
-  const { middleware } = await import("../../../middleware");
+  const { proxy: middleware } = await import("../../../proxy");
   const { NextRequest } = await import("next/server");
 
   it("przekierowuje /e/{stary}/… na /e/{nowy}/… z parametrami (307)", async () => {

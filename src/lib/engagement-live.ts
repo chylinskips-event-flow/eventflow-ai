@@ -9,7 +9,7 @@
 // ma włączonego cacheComponents, więc „use cache” nie działa. Błąd odczytu wydarzenia, sesji albo
 // pytań rzucamy: unstable_cache nie zapamiętuje wyjątków (zostaje poprzedni wpis), więc chwilowa
 // awaria bazy nie utrwali pustej listy ani fałszywego „nie ma”.
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache, updateTag } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasFeature } from "@/lib/entitlements";
 import { readSessionSharedState, type SessionSharedState } from "@/lib/engagement";
@@ -104,6 +104,62 @@ export async function readSessionLive(slug: string, sessionId: string): Promise<
   return { asOf, access, shared: await readSessionSharedState(sessionId, asOf) };
 }
 
+/** Tag wpisu sali w Data Cache — askQuestion wygasza go od razu (autor widzi swoje pytanie po przeładowaniu). */
+export const sessionLiveTag = (sessionId: string) => `session-live:${sessionId.toLowerCase()}`;
+
 // v2: wspólny stan bez pytań ukrytych, z ich liczbą na autora (hiddenByAuthor).
 // v3: dostęp z końcem sesji (ends_at) do rytmu odświeżania w migawce …/state — stare wpisy pomijamy.
-export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v3"], { revalidate: LIVE_TTL_S });
+function readSessionLiveCached(slug: string, sessionId: string): Promise<SessionLive> {
+  return unstable_cache(() => readSessionLive(slug, sessionId), ["session-live-v3", slug, sessionId], {
+    tags: [sessionLiveTag(sessionId)],
+    revalidate: LIVE_TTL_S,
+  })();
+}
+
+/**
+ * Odczyty w toku na tej instancji: równoczesne żądania tej samej sesji (cała sala odświeża naraz, a po
+ * wygaśnięciu wpisu każde z nich uruchomiłoby pełny odczyt z bazy) czekają na JEDNO wspólne wywołanie.
+ * Wpis znika po zakończeniu (także błędem) — nic nie zostaje w pamięci dłużej niż sam odczyt.
+ * Wynik jest wspólny dla wielu żądań: wywołujący go nie modyfikują.
+ */
+const inflight = new Map<string, Promise<SessionLive>>();
+// Id sesji małymi literami: adres może mieć wielkie (UUID bez względu na wielkość liter), a tag i wpis muszą być te same.
+const inflightKey = (slug: string, sessionId: string) => `${sessionId.toLowerCase()}|${slug}`;
+
+/** Wspólny stan sali z krótkiego cache (dostęp + pytania + ankieta). Błąd bazy rzuca (nic nie trafia do cache). */
+export function getSessionLiveCached(slug: string, rawSessionId: string): Promise<SessionLive> {
+  const sessionId = rawSessionId.toLowerCase();
+  const key = inflightKey(slug, sessionId);
+  const pending = inflight.get(key);
+  if (pending) return pending;
+  const p = readSessionLiveCached(slug, sessionId).finally(() => {
+    if (inflight.get(key) === p) inflight.delete(key);
+  });
+  inflight.set(key, p);
+  return p;
+}
+
+/**
+ * Po zapisie, który autor musi zobaczyć od razu po przeładowaniu (nowe pytanie): wygasza wpis sali.
+ * W akcji serwera updateTag (następny odczyt czeka na świeże dane); poza akcją revalidateTag z
+ * natychmiastowym wygaśnięciem. Akcja woła to w after(): wygaszenie tagu wprost w akcji oznacza w Next.js
+ * „ścieżka przeliczona” i odpowiedź akcji niesie pełny render strony.
+ * Odczyt w toku na tej instancji (sprzed zapisu) przestaje być wspólny.
+ * Błąd nie przerywa zapisu. Głosy i odpowiedzi w ankiecie NIE wygaszają (klient pokazuje je sam,
+ * a cała sala klika naraz — wpis wygasałby bez przerwy).
+ */
+export function invalidateSessionLive(sessionId: string): void {
+  for (const key of inflight.keys()) {
+    if (key.startsWith(`${sessionId.toLowerCase()}|`)) inflight.delete(key);
+  }
+  const tag = sessionLiveTag(sessionId);
+  try {
+    updateTag(tag);
+  } catch {
+    try {
+      revalidateTag(tag, { expire: 0 });
+    } catch (e) {
+      console.error("[engagement] live invalidate failed:", (e as Error)?.name ?? "");
+    }
+  }
+}

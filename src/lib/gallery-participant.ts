@@ -29,6 +29,7 @@ import {
 import { DEFAULT_GALLERY_SETTINGS, isUuid, signedUrls, type GallerySettings } from "@/lib/gallery";
 import { isTransientDbError, throwIfDbError } from "@/lib/db-errors";
 import { selectAllById } from "@/lib/paginate";
+import { getPublicGallerySettings, getPublicOrgFlags } from "@/lib/public-event-cache";
 
 // ── Kontekst i dostęp ──────────────────────────────────────────────────────
 
@@ -90,6 +91,8 @@ export async function resolveParticipantGallery(slug: string): Promise<Participa
  * (false), zamiast wywracać całą stronę. Sama strona /zdjecia rzuca (ekran „Spróbuj ponownie”).
  * cache(): layout i strona w jednym żądaniu pytają bazę raz. Klucz to prymitywy (cache() porównuje
  * argumenty przez referencję, a obiekty eventu i uczestnika bywają różnymi instancjami).
+ * Ustawienia galerii i plan organizacji ze wspólnego cache (public-event-cache.ts, tag wydarzenia /
+ * organizacji) — tylko decyzja o pozycji w menu; dostęp do zdjęć (galleryContextFor) czyta świeżo.
  */
 export async function canSeeGallery(event: Event | null, attendee: Attendee): Promise<boolean> {
   if (!event || !attendee.checked_in_at) return false;
@@ -100,10 +103,8 @@ const canSeeGalleryCached = cache(
   async (eventId: string, organizationId: string, attendeeEventId: string, checkedInAt: string): Promise<boolean> => {
     try {
       // Ta sama decyzja co galleryContextFor(...).state === "open".
-      const [settings, featureOn] = await Promise.all([
-        readGallerySettingsForAccess(eventId),
-        hasFeature(organizationId, "event_photos"),
-      ]);
+      const [row, orgFlags] = await Promise.all([getPublicGallerySettings(eventId), getPublicOrgFlags(organizationId)]);
+      const settings = row ?? DEFAULT_GALLERY_SETTINGS;
       return (
         participantGalleryState({
           eventId,
@@ -111,7 +112,7 @@ const canSeeGalleryCached = cache(
           checkedInAt,
           enabled: settings.enabled,
           publishedAt: settings.published_at,
-          featureOn,
+          featureOn: orgFlags.eventPhotos,
         }) === "open"
       );
     } catch (e) {

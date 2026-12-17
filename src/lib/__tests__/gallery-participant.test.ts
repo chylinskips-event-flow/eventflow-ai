@@ -49,6 +49,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 const feature = { on: true };
 vi.mock("@/lib/entitlements", () => ({
   hasFeature: async () => feature.on,
+  // Pozycja „Zdjęcia” w menu: plan organizacji przez wspólny cache (public-event-cache.ts).
+  getEntitlements: async () => ({ features: { event_photos: feature.on, white_label: false, tickets_paid: false } }),
+  readEntitlementsStrict: async () => ({ features: { event_photos: feature.on, white_label: false, tickets_paid: false } }),
   featureGate: async () => (feature.on ? { ok: true } : { ok: false, message: "Funkcja niedostępna w planie." }),
 }));
 vi.mock("@/lib/gallery-image", () => ({ PhotoProcessingError: class extends Error {}, processPhoto: vi.fn() }));
@@ -62,7 +65,13 @@ vi.mock("@/lib/events", () => ({
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) } }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// unstable_cache bez pamięci: każdy test widzi bieżące dane atrapy bazy.
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  unstable_cache: (fn: () => Promise<unknown>) => fn,
+  updateTag: () => {},
+  revalidateTag: () => {},
+}));
 
 const lib = await import("@/lib/gallery-participant");
 const participant = await import("@/app/(participant)/e/[slug]/zdjecia/actions");
@@ -235,6 +244,11 @@ describe("dostęp do galerii", () => {
     expect(await lib.canSeeGallery(null, attendee() as never)).toBe(false);
     seed({ settings: { ...publishedSettings, published_at: null } });
     expect(await lib.canSeeGallery(eventA as never, attendee() as never)).toBe(false);
+    // Plan bez funkcji event_photos (flagi organizacji ze wspólnego cache) — bez pozycji w menu.
+    seed();
+    feature.on = false;
+    expect(await lib.canSeeGallery(eventA as never, attendee() as never)).toBe(false);
+    feature.on = true;
   });
 });
 
