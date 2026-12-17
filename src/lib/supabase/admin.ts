@@ -12,7 +12,7 @@
  */
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
-export function createAdminClient() {
+function buildAdminClient() {
   return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -20,7 +20,17 @@ export function createAdminClient() {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
+        detectSessionInUrl: false,
       },
     },
   );
+}
+
+// Jedna instancja na proces (tworzona przy pierwszym użyciu). Klient service role nie ma
+// sesji ani stanu użytkownika, więc współdzielenie go między żądaniami jest bezpieczne,
+// a oszczędza tworzenia nowego klienta (z GoTrueClient) przy każdym wywołaniu.
+let adminClient: ReturnType<typeof buildAdminClient> | null = null;
+
+export function createAdminClient() {
+  return (adminClient ??= buildAdminClient());
 }

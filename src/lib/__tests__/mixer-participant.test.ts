@@ -52,6 +52,17 @@ describe("pickMixerForAttendee — uczestnik w kilku mikserach eventu", () => {
   });
 });
 
+const M_OLD = {
+  id: "m-old", name: "Poranny", event_id: EVENT, status: "finished", rounds_count: 1,
+  round_minutes: 10, break_minutes: 0, break_after_round: null,
+  updated_at: "2026-11-01T12:00:00Z", created_at: "2026-11-01T08:00:00Z",
+};
+const M_LIVE = {
+  id: "m-live", name: "Popołudniowy", event_id: EVENT, status: "running", rounds_count: 1,
+  round_minutes: 15, break_minutes: 0, break_after_round: null,
+  updated_at: "2026-11-01T11:00:00Z", created_at: "2026-11-01T09:00:00Z",
+};
+
 describe("getMixerForAttendee / hasActiveMixerForAttendee — dwa miksery", () => {
   beforeEach(() => {
     db.reset();
@@ -59,10 +70,11 @@ describe("getMixerForAttendee / hasActiveMixerForAttendee — dwa miksery", () =
     db.results["mixer_participants:select"] = (c) => {
       const byAttendee = c.filters.some(([k]) => k === "attendee_id");
       if (byAttendee) {
+        // Wpisy uczestnika z osadzonym mikserem (mixers!inner) — jedno zapytanie.
         return {
           data: [
-            { id: "p-old", mixer_id: "m-old" },
-            { id: "p-live", mixer_id: "m-live" },
+            { id: "p-old", mixer_id: "m-old", mixers: M_OLD },
+            { id: "p-live", mixer_id: "m-live", mixers: M_LIVE },
           ],
           error: null,
         };
@@ -75,21 +87,6 @@ describe("getMixerForAttendee / hasActiveMixerForAttendee — dwa miksery", () =
         error: null,
       };
     };
-    db.results["mixers:select"] = () => ({
-      data: [
-        {
-          id: "m-old", name: "Poranny", event_id: EVENT, status: "finished", rounds_count: 1,
-          round_minutes: 10, break_minutes: 0, break_after_round: null,
-          updated_at: "2026-11-01T12:00:00Z", created_at: "2026-11-01T08:00:00Z",
-        },
-        {
-          id: "m-live", name: "Popołudniowy", event_id: EVENT, status: "running", rounds_count: 1,
-          round_minutes: 15, break_minutes: 0, break_after_round: null,
-          updated_at: "2026-11-01T11:00:00Z", created_at: "2026-11-01T09:00:00Z",
-        },
-      ],
-      error: null,
-    });
     db.results["mixer_assignments:select"] = (c) => {
       const own = c.filters.some(([k]) => k === "participant_id");
       return {
@@ -120,13 +117,33 @@ describe("getMixerForAttendee / hasActiveMixerForAttendee — dwa miksery", () =
       (c) => c.table === "mixer_assignments" && c.filters.some(([k]) => k === "participant_id"),
     );
     expect(assignmentQ?.filters).toEqual(expect.arrayContaining([["mixer_id", "m-live"], ["participant_id", "p-live"]]));
-    // mixer zawężony do eventu uczestnika
-    const mixersQ = db.calls.find((c) => c.table === "mixers");
-    expect(mixersQ?.filters).toEqual(expect.arrayContaining([["event_id", EVENT]]));
+    // jedno zapytanie o wpisy z osadzonym mikserem, zawężone do statusów i eventu uczestnika
+    expect(db.calls.some((c) => c.table === "mixers")).toBe(false);
+    const ownQ = db.calls.find(
+      (c) => c.table === "mixer_participants" && c.filters.some(([k]) => k === "attendee_id"),
+    );
+    expect(ownQ?.filters).toEqual(
+      expect.arrayContaining([
+        ["attendee_id", "att-1"],
+        ["status", "active"],
+        ["mixers.status", ["generated", "locked", "running", "finished"]],
+        ["mixers.event_id", EVENT],
+      ]),
+    );
   });
 
-  it("kafelek mixera widoczny mimo dwóch wpisów", async () => {
+  it("kafelek mixera widoczny mimo dwóch wpisów (bez zawężenia do eventu)", async () => {
     await expect(hasActiveMixerForAttendee("att-1")).resolves.toBe(true);
+    const ownQ = db.calls.find((c) => c.table === "mixer_participants");
+    expect(ownQ?.filters.some(([k]) => k === "mixers.event_id")).toBe(false);
+  });
+
+  it("wpis bez osadzonego mixera (niewidoczny status) jest pomijany", async () => {
+    db.results["mixer_participants:select"] = () => ({
+      data: [{ id: "p-x", mixer_id: "m-x", mixers: null }],
+      error: null,
+    });
+    await expect(hasActiveMixerForAttendee("att-1")).resolves.toBe(false);
   });
 
   it("brak wpisów → brak mixera", async () => {
@@ -148,22 +165,20 @@ describe("mixer — chwilowy błąd bazy", () => {
     expect(isTransientDbError(err)).toBe(true);
   });
 
-  it("błąd odczytu mikserów → TransientDbError", async () => {
-    db.results["mixer_participants:select"] = () => ({ data: [{ id: "p", mixer_id: "m" }], error: null });
-    db.results["mixers:select"] = () => ({ data: null, error: { code: "57014" } });
-    const err = await getMixerForAttendee("slug").catch((e) => e);
-    expect(isTransientDbError(err)).toBe(true);
-  });
-
   it("kafelek w layoucie / na stronie głównej: błąd → po prostu brak kafelka (false), bez wyjątku", async () => {
     db.results["mixer_participants:select"] = () => ({ data: null, error: { code: "57014" } });
     await expect(hasActiveMixerForAttendee("att-1")).resolves.toBe(false);
   });
 
   it("błąd odczytu planu (przydziały) → TransientDbError zamiast pustego planu", async () => {
-    db.results["mixer_participants:select"] = () => ({ data: [{ id: "p", mixer_id: "m" }], error: null });
-    db.results["mixers:select"] = () => ({
-      data: [{ id: "m", name: "M", event_id: EVENT, status: "running", rounds_count: 1, round_minutes: 10, break_minutes: 0, break_after_round: null, updated_at: "x", created_at: "x" }],
+    db.results["mixer_participants:select"] = () => ({
+      data: [
+        {
+          id: "p",
+          mixer_id: "m",
+          mixers: { id: "m", name: "M", event_id: EVENT, status: "running", rounds_count: 1, round_minutes: 10, break_minutes: 0, break_after_round: null, updated_at: "x", created_at: "x" },
+        },
+      ],
       error: null,
     });
     db.results["mixer_assignments:select"] = () => ({ data: null, error: { code: "57014" } });

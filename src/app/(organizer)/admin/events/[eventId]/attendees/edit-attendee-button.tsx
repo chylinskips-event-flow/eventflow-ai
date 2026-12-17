@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { updateAttendeeAsOrganizer } from "./actions";
-import type { Attendee } from "@/lib/attendees";
+import type { OrganizerAttendee as Attendee } from "@/lib/attendees";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

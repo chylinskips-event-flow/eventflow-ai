@@ -106,6 +106,10 @@ describe("mixer: 150 uczestników × 8 rund = 1200 przydziałów", () => {
       display_name: `Osoba ${n}`,
       company: null,
       status: "active",
+      // Osadzony mixer (mixers!inner) — atrapa nie robi złączeń, a filtry po mixers.* czytają płaskie pola.
+      mixers: db.tables.mixers[0],
+      "mixers.status": "running",
+      "mixers.event_id": EVENT,
     }));
     // Stół = n % 30 (5 osób przy stole), co rundę przesunięty. id rośnie z rundą — ostatnie rundy
     // leżą poza pierwszymi 1000 wierszy.

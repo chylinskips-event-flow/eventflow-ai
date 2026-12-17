@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 // „Wejdź ponownie” — uczestnik prosi o link do swojego panelu na adres podany przy rejestracji.
 // Logika bez zależności od Next/Supabase (wstrzykiwane), żeby dało się ją przetestować.
@@ -20,7 +20,8 @@ export const ACCESS_LINK_MAX_PER_EMAIL = 3;
 // a nadal hamuje masowe odpytywanie z jednego adresu. Każdy adres e-mail i tak ma własny limit
 // (wyżej). Funkcja SQL przyjmuje limit jako parametr (p_max_ip) — bez migracji.
 export const ACCESS_LINK_MAX_PER_IP = 150;
-// Wiersze limitu starsze niż doba są zbędne — usuwane przy kolejnych żądaniach.
+// Wiersze limitu starsze niż doba są zbędne — usuwa je codzienny cron (purgeOldAccessLinkRequests),
+// nie żądanie uczestnika (DELETE przy każdej prośbie blokował wiersze przy fali powrotów na sali).
 export const ACCESS_LINK_RETENTION_HOURS = 24;
 
 export const ACCESS_LINK_SENT_MESSAGE =
@@ -70,8 +71,6 @@ export type AccessLinkDeps = {
     maxPerEmail: number;
     maxPerIp: number;
   }) => Promise<boolean>;
-  /** Usuwa stare wiersze limitu; błąd nie blokuje prośby. */
-  purge: (before: Date) => Promise<void>;
   /** Wszyscy zatwierdzeni uczestnicy tego wydarzenia z danym adresem (od najstarszej rejestracji). */
   findApprovedAttendees: (eventId: string, email: string) => Promise<AccessLinkAttendee[]>;
   /** Jeden mail na prośbę — przy kilku rekordach z listą linków. */
@@ -94,10 +93,33 @@ export function hashForRateLimit(kind: "email" | "ip", value: string): string {
   return createHash("sha256").update(`eventro-access-link:${kind}:${value}`).digest("hex");
 }
 
-/** Pierwszy adres z x-forwarded-for (Vercel), potem x-real-ip; brak → „unknown”. */
+/** Pierwszy niepusty wpis nagłówka (lista rozdzielona przecinkami). */
+function firstHeaderValue(headers: Pick<Headers, "get">, name: string): string | null {
+  return headers.get(name)?.split(",")[0]?.trim() || null;
+}
+
+/**
+ * Adres IP klienta do limitów i statystyk. Kolejność: x-vercel-forwarded-for (ustawia go platforma,
+ * klient go nie podrobi), x-real-ip, pierwszy wpis x-forwarded-for (za innym proxy pierwszy wpis
+ * może pochodzić od klienta — dlatego na końcu). Brak nagłówków → „unknown” — wtedy limity IP
+ * nie łączą wszystkich w jeden wspólny kubełek, działa tylko limit na e-mail.
+ */
 export function clientIpFromHeaders(headers: Pick<Headers, "get">): string {
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || headers.get("x-real-ip")?.trim() || "unknown";
+  return (
+    firstHeaderValue(headers, "x-vercel-forwarded-for") ||
+    firstHeaderValue(headers, "x-real-ip") ||
+    firstHeaderValue(headers, "x-forwarded-for") ||
+    "unknown"
+  );
+}
+
+/**
+ * Skrót IP do limitu. Nieznany adres (brak nagłówków) dostaje skrót unikalny dla żądania —
+ * inaczej wszyscy bez nagłówków trafialiby do jednego kubełka i wyczerpali limit IP razem.
+ * Wtedy działa tylko limit na e-mail (jak w registration-rate-limit.ts).
+ */
+export function accessLinkIpHash(ip: string): string {
+  return ip === "unknown" ? hashForRateLimit("ip", `unknown:${randomUUID()}`) : hashForRateLimit("ip", ip);
 }
 
 /** Szkic nie ma publicznej strony — formularz nie działa. Po evencie uczestnicy zachowują dostęp. */
@@ -139,7 +161,7 @@ export async function requestAccessLinkCore(
   const ev = event as AccessLinkEvent;
 
   const emailHash = hashForRateLimit("email", email);
-  const ipHash = hashForRateLimit("ip", input.ip);
+  const ipHash = accessLinkIpHash(input.ip);
   const now = deps.now().getTime();
 
   try {
@@ -158,12 +180,6 @@ export async function requestAccessLinkCore(
     // Bez działającego limitu nie wysyłamy (np. brak tabeli przed migracją) — głośno w logach.
     console.error("[access-link] rate limit storage failed:", errorCode(error));
     return { status: "error", message: ACCESS_LINK_ERROR_MESSAGE };
-  }
-
-  try {
-    await deps.purge(new Date(now - ACCESS_LINK_RETENTION_HOURS * 3_600_000));
-  } catch (error) {
-    console.warn("[access-link] purge failed:", errorCode(error));
   }
 
   deps.schedule(async () => {

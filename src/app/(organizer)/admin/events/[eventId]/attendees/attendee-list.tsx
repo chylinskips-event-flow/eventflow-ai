@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { DoorOpen, Search, Upload, UserRound } from "lucide-react";
-import type { Attendee } from "@/lib/attendees";
+import type { OrganizerAttendee as Attendee } from "@/lib/attendees";
 import { EmptyList } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
 import { TabBar, panelDomId, tabDomId, type TabBarItem } from "@/components/tab-bar";

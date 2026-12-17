@@ -5,6 +5,8 @@ vi.mock("@/lib/sales-inquiry-retention", () => ({ purgeClosedInquiries: () => pu
 vi.mock("@/lib/usage-limits", () => ({ purgeOldUsageCounters: async () => {} }));
 const purgeRateLimit = vi.fn(async () => {});
 vi.mock("@/lib/registration-rate-limit", () => ({ purgeOldRateLimitHits: () => purgeRateLimit() }));
+const purgeAccessLink = vi.fn(async () => {});
+vi.mock("@/lib/access-link", () => ({ purgeOldAccessLinkRequests: () => purgeAccessLink() }));
 const outbox = { fail: false };
 const processOutbox = vi.fn(async (_opts: { limit?: number }) => {
   if (outbox.fail) throw new Error("boom");
@@ -36,6 +38,7 @@ const req = (auth?: string) =>
 beforeEach(() => {
   purge.mockClear();
   purgeRateLimit.mockClear();
+  purgeAccessLink.mockClear();
   processOutbox.mockClear();
   purgeOutbox.mockClear();
   outbox.fail = false;
@@ -49,6 +52,7 @@ describe("cron cancel-pending-orders", () => {
     expect(res.status).toBe(401);
     expect(purge).not.toHaveBeenCalled();
     expect(purgeRateLimit).not.toHaveBeenCalled();
+    expect(purgeAccessLink).not.toHaveBeenCalled();
     expect(processOutbox).not.toHaveBeenCalled();
     expect(purgeOutbox).not.toHaveBeenCalled();
   });
@@ -63,6 +67,8 @@ describe("cron cancel-pending-orders", () => {
     });
     expect(purge).toHaveBeenCalledTimes(1);
     expect(purgeRateLimit).toHaveBeenCalledTimes(1);
+    // Stare wiersze limitu „Wejdź ponownie” sprząta cron, nie żądanie uczestnika.
+    expect(purgeAccessLink).toHaveBeenCalledTimes(1);
   });
 
   it("dosyła zaległe maile z kolejki (do 50) i sprząta stare wpisy kolejki", async () => {

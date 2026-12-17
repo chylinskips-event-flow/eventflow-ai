@@ -104,7 +104,7 @@ export type ParticipantQuestion = {
   content: string;
   status: Exclude<QuestionStatus, "hidden">;
   vote_count: number;
-  created_at: string;
+  // Bez created_at: kolejność ustala serwer (sortQuestions), a klient daty nie pokazuje — mniejszy JSON co 10 s.
   author: string | null;
   target: string | null;
   is_mine: boolean;
@@ -135,13 +135,16 @@ type SharedQuestion = {
 /**
  * Część strony sesji wspólna dla wszystkich uczestników (bez danych „moich”), więc może być
  * w krótkim cache współdzielonym przez całą salę (src/lib/engagement-live.ts).
- * Zawiera identyfikatory autorów i pytania ukryte — nigdy nie trafia do klienta w tej postaci,
- * tylko przez buildParticipantEngagement().
+ * Zawiera identyfikatory autorów — nigdy nie trafia do klienta w tej postaci, tylko przez
+ * buildParticipantEngagement(). Pytań ukrytych NIE ma na liście (uczestnik ich nie widzi, a zajmowałyby
+ * miejsce w limicie i w cache); zostaje tylko ich liczba na autora — liczą się do limitu „moich” pytań.
  */
 export type SessionSharedState = {
   asOf: string;
   questions: SharedQuestion[];
   poll: PollView | null;
+  /** Liczba ukrytych pytań wg attendee_id autora (tylko do myQuestionCount). */
+  hiddenByAuthor: Record<string, number>;
 };
 
 /**
@@ -160,12 +163,19 @@ const SELECTED_LIMIT = 20;
  * + wszystkie „teraz omawiane” + TOP_PENDING_LIMIT najpopularniejszych oczekujących, bez powtórzeń.
  * Kolejność wyniku nieistotna — wywołujący sortują przez sortQuestions(). Błąd bazy rzuca TransientDbError
  * (pusta lista wyglądałaby jak „brak pytań”).
+ * `excludeHidden`: bez pytań ukrytych (widok uczestnika); organizator i prowadzący widzą wszystkie.
  */
-async function readSessionQuestionRows(sessionId: string, what: string): Promise<QuestionRow[]> {
+async function readSessionQuestionRows(
+  sessionId: string,
+  what: string,
+  { excludeHidden = false }: { excludeHidden?: boolean } = {},
+): Promise<QuestionRow[]> {
   const admin = createAdminClient();
   const base = () => admin.from("questions").select(QUESTION_SELECT).eq("session_id", sessionId);
+  // Omawiane i oczekujące filtrują po statusie, więc ukrytych i tak nie zawierają — wystarczy najnowsze.
+  const newestBase = () => (excludeHidden ? base().neq("status", "hidden") : base());
   const [newestRes, selectedRes, topRes] = await Promise.all([
-    base()
+    newestBase()
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(SESSION_QUESTIONS_LIMIT),
@@ -247,8 +257,10 @@ export async function readSessionSharedState(
   asOf: string = new Date().toISOString(),
 ): Promise<SessionSharedState> {
   const admin = createAdminClient();
-  const [rows, pollRes] = await Promise.all([
-    readSessionQuestionRows(sessionId, "questions"),
+  const [rows, hiddenRes, pollRes] = await Promise.all([
+    readSessionQuestionRows(sessionId, "questions", { excludeHidden: true }),
+    // Tylko id i autorzy ukrytych pytań (bez treści i joinów) — do limitu „moich” pytań uczestnika.
+    admin.from("questions").select("id, attendee_id").eq("session_id", sessionId).eq("status", "hidden"),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
@@ -262,6 +274,19 @@ export async function readSessionSharedState(
     console.error("[engagement] poll read failed", JSON.stringify({ code: pollRes.error.code }));
     // Nie „brak ankiety”: inaczej ankieta znika całej sali (wynik idzie do wspólnego cache).
     throw new TransientDbError("poll", pollRes.error.code);
+  }
+  if (hiddenRes.error) {
+    console.error("[engagement] hidden questions read failed", JSON.stringify({ code: hiddenRes.error.code }));
+    // Bez tego uczestnik z ukrytymi pytaniami widziałby formularz mimo wyczerpanego limitu.
+    throw new TransientDbError("hidden questions", hiddenRes.error.code);
+  }
+  // Oba odczyty idą równolegle: pytanie ukryte między nimi bywa w obu (najpierw widoczne, potem ukryte).
+  // Liczymy je raz — jako widoczne, bo jest na liście.
+  const visibleIds = new Set(rows.map((q) => q.id));
+  const hiddenByAuthor: Record<string, number> = {};
+  for (const r of (hiddenRes.data ?? []) as { id: string; attendee_id: string }[]) {
+    if (visibleIds.has(r.id)) continue;
+    hiddenByAuthor[r.attendee_id] = (hiddenByAuthor[r.attendee_id] ?? 0) + 1;
   }
 
   const pollRow = pollRes.data as PollRow | null;
@@ -280,6 +305,7 @@ export async function readSessionSharedState(
       target: targetName(q),
     })),
     poll: pollRow ? toPollView(pollRow, counts?.get(pollRow.id)) : null,
+    hiddenByAuthor,
   };
 }
 
@@ -325,7 +351,6 @@ export function buildParticipantEngagement(
       content: q.content,
       status: q.status as ParticipantQuestion["status"],
       vote_count: q.vote_count,
-      created_at: q.created_at,
       author: q.author,
       target: q.target,
       is_mine: q.attendee_id === attendeeId,
@@ -334,7 +359,10 @@ export function buildParticipantEngagement(
   );
   return {
     questions,
-    myQuestionCount: shared.questions.filter((q) => q.attendee_id === attendeeId).length,
+    // Ukryte przez moderację też liczą się do limitu (jak w bazie), choć ich nie pokazujemy.
+    myQuestionCount:
+      shared.questions.filter((q) => q.attendee_id === attendeeId && q.status !== "hidden").length +
+      (shared.hiddenByAuthor?.[attendeeId] ?? 0),
     poll: shared.poll ? { ...shared.poll, myOptionId: mine.myOptionId } : null,
     myFeedback: mine.myFeedback,
     asOf: shared.asOf,

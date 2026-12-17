@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toExcelCsv } from "@/lib/csv";
 import {
@@ -80,8 +81,9 @@ export async function getEventAccessLevel(eventId: string, levelId: string): Pro
 /**
  * Link obsługi: wejście razem z wydarzeniem albo null, gdy link wyłączony lub nieznany
  * albo wydarzenie usunięte lub zawieszone.
+ * cache(): jedno żądanie = jedna weryfikacja tokenu, nawet gdy woła ją kilka miejsc.
  */
-export async function getAccessLevelByToken(
+export const getAccessLevelByToken = cache(async function (
   token: string,
 ): Promise<{ level: AccessLevel; event: { id: string; slug: string; name: string } } | null> {
   const db = createAdminClient();
@@ -98,7 +100,7 @@ export async function getAccessLevelByToken(
     .maybeSingle();
   if (!event || !(await isEventOpenForStaff(event))) return null;
   return { level: level as AccessLevel, event: { id: event.id, slug: event.slug, name: event.name } };
-}
+});
 
 type GrantRow = {
   id: string;

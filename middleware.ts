@@ -95,6 +95,8 @@ export async function middleware(request: NextRequest) {
     // Stan „ok” bywa zapamiętany (do 30 s): gdy wydarzenie właśnie zmieniło adres, layout przekierowuje
     // sam (redirectIfEventRenamed) i do tego potrzebuje pełnej ścieżki z parametrami.
     setRequestHeader(request, EVENT_PATH_HEADER, `${pathname}${request.nextUrl.search}`);
+    // Gość bez sesji Supabase albo beacon statystyk — bez odświeżania sesji (wynik byłby ten sam).
+    if (!needsSessionRefresh(request, pathname)) return NextResponse.next({ request });
   }
 
   // Domyślne: odświeżenie sesji Supabase + redirect /admin dla niezalogowanych.
@@ -128,6 +130,9 @@ async function rewriteToEvent(request: NextRequest, slug: string, pathname: stri
     request: { headers: forwardHeaders },
   });
 
+  // Gość bez sesji Supabase albo beacon statystyk — nie ma czego odświeżać ani kopiować.
+  if (!needsSessionRefresh(request, rewriteUrl.pathname)) return rewriteResponse;
+
   // Propaguj cookies z updateSession (np. odświeżony Supabase session token)
   // na odpowiedź rewrite — inaczej byłyby zgubione, bo to osobna Response.
   const sessionResponse = await updateSession(request);
@@ -136,6 +141,18 @@ async function rewriteToEvent(request: NextRequest, slug: string, pathname: stri
   });
 
   return rewriteResponse;
+}
+
+/**
+ * Czy żądanie strony wydarzenia (ścieżka /e/{slug}/…) wymaga updateSession.
+ * - Bez ciasteczka sb-* nie ma sesji do odświeżenia: updateSession zwróciłby zwykłe NextResponse.next()
+ *   bez ciasteczek (trasy wydarzenia nie przekierowują niezalogowanych), a tworzy klienta Supabase.
+ * - POST …/visit (beacon statystyk) nie korzysta z sesji Supabase; status wydarzenia sprawdza sam
+ *   route handler (published/live), a zawieszenie i dawny adres — getEventRouteStatus powyżej.
+ */
+function needsSessionRefresh(request: NextRequest, eventPath: string): boolean {
+  if (request.method === "POST" && /^\/e\/[^/]+\/visit\/?$/.test(eventPath)) return false;
+  return request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
 }
 
 /** Przepisanie na nieistniejącą ścieżkę → standardowa strona 404 (bez ujawniania powodu). */

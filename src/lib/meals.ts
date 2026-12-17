@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toExcelCsv } from "@/lib/csv";
 import {
@@ -54,8 +55,9 @@ export async function getEventMeal(eventId: string, mealId: string): Promise<Mea
 /**
  * Link obsługi: posiłek razem z wydarzeniem albo null, gdy link wyłączony lub nieznany
  * albo wydarzenie usunięte lub zawieszone.
+ * cache(): jedno żądanie = jedna weryfikacja tokenu, nawet gdy woła ją kilka miejsc.
  */
-export async function getMealByToken(
+export const getMealByToken = cache(async function (
   token: string,
 ): Promise<{ meal: Meal; event: { id: string; slug: string; name: string } } | null> {
   const db = createAdminClient();
@@ -72,7 +74,7 @@ export async function getMealByToken(
     .maybeSingle();
   if (!event || !(await isEventOpenForStaff(event))) return null;
   return { meal, event: { id: event.id, slug: event.slug, name: event.name } };
-}
+});
 
 /**
  * Zatwierdzeni uczestnicy z godziną wydania, alfabetycznie; tylko pola potrzebne obsłudze.

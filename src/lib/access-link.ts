@@ -5,6 +5,7 @@ import { getEventBySlugForRegistration } from "@/lib/events";
 import { getOrigin } from "@/lib/request-origin";
 import { sendAttendeeAccessLinkEmail } from "@/lib/email/attendee-access-link";
 import {
+  ACCESS_LINK_RETENTION_HOURS,
   clientIpFromHeaders,
   requestAccessLinkCore,
   type AccessLinkState,
@@ -48,10 +49,6 @@ export async function requestAccessLinkForEmail(params: {
         if (error) throw error;
         return data === true;
       },
-      purge: async (before) => {
-        const { error } = await supabase.from(TABLE).delete().lt("created_at", before.toISOString());
-        if (error) throw error;
-      },
       findApprovedAttendees: async (eventId, email) => {
         const { data, error } = await supabase
           .from("attendees")
@@ -81,4 +78,23 @@ export async function requestAccessLinkForEmail(params: {
     },
     { slug: params.slug, email: params.email, ip: clientIpFromHeaders(params.headers) },
   );
+}
+
+/**
+ * Sprzątanie w cronie (cancel-pending-orders): wiersze limitu „Wejdź ponownie” starsze niż doba
+ * (okno limitu to 15 min). Wcześniej robiło to każde żądanie. Nigdy nie rzuca; w logach tylko kod błędu.
+ */
+export async function purgeOldAccessLinkRequests(now: Date = new Date()): Promise<void> {
+  const cutoff = new Date(now.getTime() - ACCESS_LINK_RETENTION_HOURS * 3_600_000).toISOString();
+  try {
+    const { error } = await createAdminClient().from(TABLE).delete().lt("created_at", cutoff);
+    if (!error) return;
+    if (error.code === "42P01" || error.code === "PGRST205") {
+      console.warn(`[access-link] purge skipped: table missing (${error.code})`);
+      return;
+    }
+    console.error(`[access-link] purge failed (${error.code ?? "unknown"})`);
+  } catch (error) {
+    console.error("[access-link] purge failed:", error instanceof Error ? error.name : "unknown");
+  }
 }

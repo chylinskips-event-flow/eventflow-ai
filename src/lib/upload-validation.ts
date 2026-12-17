@@ -1,9 +1,9 @@
 // Walidacja plików obrazów PRZED wysłaniem na serwer. Plik przekraczający limit
-// body Server Actions (6MB w next.config) jest odrzucany przez framework (413)
-// zanim akcja się uruchomi — walidacja server-side nigdy nie dostaje szansy i
-// strona crashuje. Ten helper (client-safe, bez importów server-only) blokuje
-// zły plik po stronie klienta; walidacja w akcjach zostaje jako druga linia
-// obrony dla żądań omijających UI.
+// body Server Actions (4,5 MB w next.config — tyle przyjmują funkcje Vercel) jest
+// odrzucany przez framework albo platformę (413), zanim akcja się uruchomi —
+// walidacja server-side nigdy nie dostaje szansy i strona crashuje. Ten helper
+// (client-safe, bez importów server-only) blokuje zły plik po stronie klienta;
+// walidacja w akcjach zostaje jako druga linia obrony dla żądań omijających UI.
 
 export const MB = 1024 * 1024;
 

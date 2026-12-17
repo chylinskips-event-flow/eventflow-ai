@@ -45,7 +45,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@react-pdf/renderer", "heic-decode", "libheif-js"],
   experimental: {
     serverActions: {
-      bodySizeLimit: "6mb",
+      // Funkcje Vercel przyjmują najwyżej 4,5 MB treści żądania — wyższy limit tutaj i tak by nie
+      // zadziałał (platforma odrzuci żądanie wcześniej). Obraz 4 MB + narzut multipart mieści się.
+      bodySizeLimit: "4.5mb",
     },
   },
   async headers() {

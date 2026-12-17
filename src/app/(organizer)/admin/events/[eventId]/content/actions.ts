@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
-import { stripImageMetadata } from "@/lib/image-sanitize";
+import { IMMUTABLE_CACHE_CONTROL, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 
 export type ContentFormState = {
@@ -36,15 +36,15 @@ async function uploadEventContentImage(
     return { result: "too_large" };
   }
 
-  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(file);
+  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS), zmniejszoną do szerokości strony.
+  const clean = await stripImageMetadata(file, file.type, PUBLIC_IMAGE_SIZES.content);
   if (!clean) return { result: "invalid_type" };
 
   const path = `${eventId}/${filenamePrefix}-${Date.now()}.${clean.ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("event-content")
-    .upload(path, clean.body, { contentType: clean.contentType, upsert: true });
+    .upload(path, clean.body, { contentType: clean.contentType, upsert: true, cacheControl: IMMUTABLE_CACHE_CONTROL });
 
   if (uploadError) {
     return { result: "upload_error" };

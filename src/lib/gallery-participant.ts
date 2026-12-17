@@ -3,6 +3,7 @@
 // zweryfikowanym względem eventu), attendee_id NIGDY z przeglądarki. Każda operacja na zdjęciu
 // sprawdza, że zdjęcie należy do eventu z kontekstu i jest widoczne (gotowe, nieukryte,
 // bez otwartego zgłoszenia). Nie logujemy treści zgłoszeń ani adresów podpisanych.
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasFeature } from "@/lib/entitlements";
 import { getCurrentAttendee } from "@/lib/attendee-session";
@@ -87,17 +88,39 @@ export async function resolveParticipantGallery(slug: string): Promise<Participa
  * Czy pokazać pozycję „Zdjęcia” w menu (tylko po check-inie i publikacji).
  * Woła ją layout i strona główna wydarzenia — chwilowy błąd bazy ukrywa tylko kafelek
  * (false), zamiast wywracać całą stronę. Sama strona /zdjecia rzuca (ekran „Spróbuj ponownie”).
+ * cache(): layout i strona w jednym żądaniu pytają bazę raz. Klucz to prymitywy (cache() porównuje
+ * argumenty przez referencję, a obiekty eventu i uczestnika bywają różnymi instancjami).
  */
 export async function canSeeGallery(event: Event | null, attendee: Attendee): Promise<boolean> {
   if (!event || !attendee.checked_in_at) return false;
-  try {
-    return (await galleryContextFor(event, attendee)).state === "open";
-  } catch (e) {
-    if (!isTransientDbError(e)) throw e;
-    console.error(`[gallery] ${e.message}`);
-    return false;
-  }
+  return canSeeGalleryCached(event.id, event.organization_id, attendee.event_id, attendee.checked_in_at);
 }
+
+const canSeeGalleryCached = cache(
+  async (eventId: string, organizationId: string, attendeeEventId: string, checkedInAt: string): Promise<boolean> => {
+    try {
+      // Ta sama decyzja co galleryContextFor(...).state === "open".
+      const [settings, featureOn] = await Promise.all([
+        readGallerySettingsForAccess(eventId),
+        hasFeature(organizationId, "event_photos"),
+      ]);
+      return (
+        participantGalleryState({
+          eventId,
+          attendeeEventId,
+          checkedInAt,
+          enabled: settings.enabled,
+          publishedAt: settings.published_at,
+          featureOn,
+        }) === "open"
+      );
+    } catch (e) {
+      if (!isTransientDbError(e)) throw e;
+      console.error(`[gallery] ${e.message}`);
+      return false;
+    }
+  },
+);
 
 // ── Widoczne zdjęcia ───────────────────────────────────────────────────────
 

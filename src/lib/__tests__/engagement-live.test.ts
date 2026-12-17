@@ -45,8 +45,22 @@ describe("readSessionAccess", () => {
   it("wydarzenie, sesja (pytania domyślnie włączone), prelegenci i funkcja Q&A", async () => {
     expect(await readSessionAccess("konf", "s1")).toEqual({
       event: { id: "ev1", organization_id: "org1", status: "live" },
-      session: { id: "s1", starts_at: null, questions_enabled: true, speakers: [{ id: "sp1", name: "Jan Kowalski" }] },
+      session: {
+        id: "s1",
+        starts_at: null,
+        ends_at: null,
+        questions_enabled: true,
+        speakers: [{ id: "sp1", name: "Jan Kowalski" }],
+      },
       liveQa: true,
+    });
+  });
+
+  it("godziny sesji (początek i koniec) — do rytmu odświeżania w migawce …/state", async () => {
+    db.session = { ...db.session, starts_at: "2026-12-20T09:00:00Z", ends_at: "2026-12-20T10:00:00Z" };
+    expect((await readSessionAccess("konf", "s1"))?.session).toMatchObject({
+      starts_at: "2026-12-20T09:00:00Z",
+      ends_at: "2026-12-20T10:00:00Z",
     });
   });
 

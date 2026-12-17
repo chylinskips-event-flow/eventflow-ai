@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
-import { stripImageMetadata } from "@/lib/image-sanitize";
+import { IMMUTABLE_CACHE_CONTROL, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 
 export type SpeakerFormState = {
@@ -61,15 +61,15 @@ async function uploadSpeakerPhotoAndUpdateRecord(
     return "too_large";
   }
 
-  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(photo);
+  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS), zmniejszoną do rozmiaru zdjęcia.
+  const clean = await stripImageMetadata(photo, photo.type, PUBLIC_IMAGE_SIZES.speakerPhoto);
   if (!clean) return "invalid_type";
 
   const path = `${eventId}/${speakerId}-${Date.now()}.${clean.ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("speaker-photos")
-    .upload(path, clean.body, { contentType: clean.contentType, upsert: true });
+    .upload(path, clean.body, { contentType: clean.contentType, upsert: true, cacheControl: IMMUTABLE_CACHE_CONTROL });
 
   if (uploadError) {
     return "upload_error";

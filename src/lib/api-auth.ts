@@ -1,12 +1,20 @@
+import { after } from "next/server";
 import { DAILY_LIMITS, consumeDailyUsage } from "@/lib/usage-limits";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasFeature } from "@/lib/entitlements";
-import { apiError, bearerKey, createRateLimiter, hashApiKey } from "@/lib/api-core";
+import { apiError, bearerKey, hashApiKey } from "@/lib/api-core";
+import { consumeRateLimit } from "@/lib/rate-limit-core";
 
 export type ApiKeyContext = { keyId: string; organizationId: string; canWrite: boolean };
 
-/** 120 zapytań na minutę na klucz (na instancję serwera). */
-const rateLimit = createRateLimiter(120);
+/**
+ * 120 zapytań na minutę na klucz — licznik w bazie (try_consume_rate_limit), wspólny dla
+ * wszystkich instancji serwera. Licznik w pamięci instancji na Vercel praktycznie nie działał.
+ * Błąd bazy przy sprawdzaniu limitu nie blokuje API (fail-open, jak wcześniej).
+ */
+export const API_RATE_LIMIT_SCOPE = "api";
+export const API_RATE_LIMIT_PER_MINUTE = 120;
+const API_RATE_LIMIT_WINDOW_SECONDS = 60;
 const LAST_USED_EVERY_MS = 60_000;
 
 /**
@@ -38,11 +46,17 @@ export async function authenticateApi(
   if (error) return { ok: false, response: apiError(500, "server_error", "Błąd serwera. Spróbuj ponownie.") };
   if (!row) return { ok: false, response: apiError(401, "unauthorized", "Klucz API jest nieprawidłowy albo unieważniony.") };
 
-  const limited = rateLimit(row.id as string);
-  if (!limited.ok) {
+  const limited = await consumeRateLimit((args) => admin.rpc("try_consume_rate_limit", args), {
+    scope: API_RATE_LIMIT_SCOPE,
+    windowSeconds: API_RATE_LIMIT_WINDOW_SECONDS,
+    rules: [{ name: "key", value: row.id as string, limit: API_RATE_LIMIT_PER_MINUTE }],
+  });
+  if (!limited.allowed) {
     return {
       ok: false,
-      response: apiError(429, "rate_limited", "Za dużo zapytań. Spróbuj za chwilę.", { "Retry-After": String(limited.retryAfter) }),
+      response: apiError(429, "rate_limited", "Za dużo zapytań. Spróbuj za chwilę.", {
+        "Retry-After": String(API_RATE_LIMIT_WINDOW_SECONDS),
+      }),
     };
   }
 
@@ -66,15 +80,17 @@ export async function authenticateApi(
 
   const lastUsed = row.last_used_at ? new Date(row.last_used_at as string).getTime() : 0;
   if (Date.now() - lastUsed > LAST_USED_EVERY_MS) {
-    // Zapytania Supabase są leniwe — .then() wysyła je bez czekania na wynik.
-    admin
-      .from("organization_api_keys")
-      .update({ last_used_at: new Date().toISOString() })
-      .eq("id", row.id)
-      .then(
-        () => undefined,
-        () => undefined,
-      );
+    // Po wysłaniu odpowiedzi (after) — nie opóźnia zapytania, a funkcja nie zostanie zamrożona
+    // przed zapisem. Błąd zapisu jest bez znaczenia dla klienta API.
+    const usedAt = new Date().toISOString();
+    const keyId = row.id as string;
+    after(async () => {
+      const { error: updateError } = await admin
+        .from("organization_api_keys")
+        .update({ last_used_at: usedAt })
+        .eq("id", keyId);
+      if (updateError) console.warn(`[api-auth] last_used_at update failed (${updateError.code ?? "unknown"})`);
+    });
   }
 
   return { ok: true, ctx: { keyId: row.id as string, organizationId, canWrite: row.can_write === true } };

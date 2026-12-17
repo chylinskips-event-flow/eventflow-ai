@@ -55,6 +55,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const TRANSIENT_STATE = { status: "error", message: TRANSIENT_MESSAGE, retryable: true } as const;
 
+/**
+ * Stany zwrócone przez issueFreeTicket, gdy nie udało się usunąć zamówienia przy sprzątaniu:
+ * zamówienie (opłacone na 0 zł, z kodem rabatowym) zostaje w bazie, więc miejsce w puli, uczestnik
+ * i użycie kodu też zostają — inaczej licznik kodu i sprzedaży rozjechałby się z zamówieniami.
+ * Wewnętrzny znacznik (WeakSet), nie pole stanu — nie trafia do przeglądarki.
+ */
+const orderCleanupFailedStates = new WeakSet<FreeCheckoutState>();
+
 const RATE_LIMITED_STATE = { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true } as const;
 
 const TOO_LONG_MESSAGE = "Imię, nazwisko albo e-mail są za długie.";
@@ -301,26 +309,51 @@ async function issueFreeTicket(params: {
     return { status: "error", message: "Nie udało się zarejestrować. Spróbuj ponownie." };
   }
 
-  // 5. Create order item
-  await supabase.from("order_items").insert({
-    order_id: order.id,
-    ticket_type_id: ticketTypeId,
-    quantity: 1,
-    unit_price: tt.price,
-    line_total: 0,
-  });
+  // 5–6. Pozycja zamówienia i bilet (ticket_token = check_in_token — skaner recepcji bez zmian).
+  // Oba zapisy zależą tylko od zamówienia, więc idą równolegle.
+  const [{ error: itemError }, { error: ticketError }] = await Promise.all([
+    supabase.from("order_items").insert({
+      order_id: order.id,
+      ticket_type_id: ticketTypeId,
+      quantity: 1,
+      unit_price: tt.price,
+      line_total: 0,
+    }),
+    supabase.from("tickets").insert({
+      order_id: order.id,
+      ticket_type_id: ticketTypeId,
+      event_id: eventId,
+      holder_name: `${trimmedFirst} ${trimmedLast}`,
+      holder_email: trimmedEmail,
+      ticket_token: attendee.check_in_token,
+      attendee_id: attendee.id,
+      status: "valid",
+    }),
+  ]);
 
-  // 6. Create ticket — ticket_token = check_in_token (reception scanner unchanged)
-  await supabase.from("tickets").insert({
-    order_id: order.id,
-    ticket_type_id: ticketTypeId,
-    event_id: eventId,
-    holder_name: `${trimmedFirst} ${trimmedLast}`,
-    holder_email: trimmedEmail,
-    ticket_token: attendee.check_in_token,
-    attendee_id: attendee.id,
-    status: "valid",
-  });
+  if (itemError || ticketError) {
+    // Bez pozycji albo biletu zamówienie jest niespójne (zaniżona sprzedaż, brak QR na recepcji):
+    // sprzątamy wszystko i prosimy o ponowienie. Usunięcie zamówienia kasuje też order_items
+    // i tickets (ON DELETE CASCADE). Wywołujący (rabat 100%) oddaje użycie kodu. Bez maila i cookie.
+    console.error("[checkout] free ticket write failed:", (itemError ?? ticketError)?.code ?? "unknown");
+    const { error: orderDeleteError } = await supabase.from("orders").delete().eq("id", order.id);
+    if (orderDeleteError) {
+      // Zamówienie zostało w bazie: nie oddajemy miejsca ani użycia kodu i nie usuwamy uczestnika
+      // (zamówienie na niego wskazuje). Tylko kod błędu w logu.
+      console.error("[checkout] free order cleanup failed:", orderDeleteError.code ?? "unknown");
+      const state: FreeCheckoutState = { ...TRANSIENT_STATE };
+      orderCleanupFailedStates.add(state);
+      return state;
+    }
+    if (tt.quantity_total !== null) {
+      await supabase.rpc("unreserve_ticket_quantity", {
+        p_ticket_type_id: ticketTypeId,
+        p_quantity: 1,
+      });
+    }
+    await supabase.from("attendees").delete().eq("id", attendee.id);
+    return TRANSIENT_STATE;
+  }
 
   // 7. Mail z biletem przez kolejkę, wysyłka po odpowiedzi (best-effort, nigdy nie rzuca) —
   // przy zatwierdzaniu: mail o oczekiwaniu, bez QR.
@@ -536,7 +569,10 @@ async function startPaidCheckoutUnsafe(
       discountCodeId,
       profile,
     });
-    await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
+    // Zamówienie z kodem zostało w bazie (nieudane sprzątanie) — użycie kodu zostaje.
+    if (!orderCleanupFailedStates.has(failed)) {
+      await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
+    }
     return failed.status === "already_registered"
       ? failed
       : { status: "error", message: failed.message, ...(failed.retryable ? { retryable: true } : {}) };
