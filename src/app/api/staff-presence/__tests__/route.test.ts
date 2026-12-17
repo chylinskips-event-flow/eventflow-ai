@@ -59,6 +59,7 @@ vi.mock("@/lib/events", () => ({
 }));
 
 const { POST } = await import("../route");
+const { POST: EVENT_POST } = await import("../../../(participant)/e/[slug]/staff-presence/route");
 
 async function post(body: unknown, raw = false) {
   const res = await POST(
@@ -175,5 +176,30 @@ describe("POST /api/staff-presence — błędy", () => {
     expect(logged).toContain("57014");
     expect(logged).not.toContain("sekretny-token");
     warn.mockRestore();
+  });
+});
+
+describe("POST /e/{slug}/staff-presence — link obsługi w ścieżce wydarzenia (subdomena, własna domena)", () => {
+  async function postEvent(body: unknown) {
+    const res = await EVENT_POST(
+      new Request("https://konferencja.example.pl/staff-presence", { method: "POST", body: JSON.stringify(body) }),
+    );
+    return { status: res.status, body: await res.json() };
+  }
+
+  it("token działa jak w /api/staff-presence", async () => {
+    expect(await postEvent({ scope: "reception", token: "tok" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a1", T]] },
+    });
+    state.mealByToken = null;
+    expect((await postEvent({ scope: "meal", token: "tok" })).body).toEqual({ ok: false, error: "link_inactive" });
+  });
+
+  it("żądanie organizatora (bez tokenu) odrzucone — bez sprawdzania sesji i bez odczytu", async () => {
+    expect((await postEvent({ scope: "reception", eventId: "ev" })).status).toBe(400);
+    expect((await postEvent({ scope: "meal", eventId: "ev", mealId: "meal-1" })).status).toBe(400);
+    expect(state.ownRoles).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

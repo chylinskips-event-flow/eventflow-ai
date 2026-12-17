@@ -257,11 +257,19 @@ describe("processOutbox", () => {
     ]);
   });
 
-  it("wiersz bez tokenu zajęcia: bez zapisu wyniku (nie nadpisze przebiegu, który go przejął)", async () => {
+  it("wiersz bez tokenu zajęcia (stara funkcja SQL): bez wysyłki i bez zapisu, przebieg się kończy", async () => {
     db.claimQueue.push({ data: [row({ claim_id: null })], error: null });
-    await processOutbox({ id: "ob1" });
+    expect(await processOutbox({ id: "ob1" })).toEqual({ sent: 0, failed: 0, retried: 0 });
+    expect(mail.confirmation).not.toHaveBeenCalled();
     expect(updates()).toHaveLength(0);
-    expect(logs.join("\n")).toContain("no_claim_id");
+    expect(logs.join("\n")).toContain("claim without claim_id");
+  });
+
+  it("wiersz przejęty ponad limit prób: failed bez kolejnej wysyłki", async () => {
+    db.claimQueue.push({ data: [row({ attempts: 7 })], error: null });
+    expect(await processOutbox({ id: "ob1" })).toEqual({ sent: 0, failed: 1, retried: 0 });
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(updates()[0].payload).toMatchObject({ status: "failed", last_error: "max_attempts" });
   });
 
   it("błąd przejściowy: wraca do kolejki z odstępem i kodem błędu", async () => {

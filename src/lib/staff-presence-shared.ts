@@ -5,6 +5,14 @@
 
 export const STAFF_PRESENCE_URL = "/api/staff-presence";
 
+/**
+ * Trasa obecności dla linków obsługi (token), względna do ścieżki wydarzenia. Pod subdomeną i własną
+ * domeną wydarzenia middleware przepisuje każdą ścieżkę na /e/{slug}/…, więc /api/… tam nie istnieje.
+ */
+export function eventStaffPresenceUrl(eventBasePath: string): string {
+  return `${eventBasePath}/staff-presence`;
+}
+
 export type PresenceScope = "reception" | "meal" | "access";
 
 /**
@@ -64,8 +72,12 @@ function isPresenceList(value: unknown): value is Array<[string, string]> {
  * błąd, nieoczekiwany kształt) — panel spróbuje przy następnym cyklu. Brak sieci i przerwanie
  * (`signal`) rzucają jak fetch.
  */
-export async function fetchPresence(request: PresenceRequest, signal?: AbortSignal): Promise<PresenceResponse | null> {
-  const res = await fetch(STAFF_PRESENCE_URL, {
+export async function fetchPresence(
+  request: PresenceRequest,
+  signal?: AbortSignal,
+  url: string = STAFF_PRESENCE_URL,
+): Promise<PresenceResponse | null> {
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),

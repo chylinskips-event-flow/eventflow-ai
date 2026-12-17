@@ -60,6 +60,8 @@ interface MealPanelProps {
    * brak = bez synchronizacji.
    */
   presenceRequest?: PresenceRequest;
+  /** Adres trasy obecności; linki obsługi podają trasę w ścieżce wydarzenia (działa też pod subdomeną i własną domeną). */
+  presenceUrl?: string;
   labels?: Partial<PanelLabels>;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka */
   stickyTopClass: string;
@@ -83,6 +85,7 @@ export function MealPanel({
   redeemByIdAction,
   undoAction,
   presenceRequest,
+  presenceUrl,
   labels: labelOverrides,
   stickyTopClass,
   stickyBgClass = "bg-background",
@@ -183,7 +186,7 @@ export function MealPanel({
       inFlight = true;
       const startedAt = Date.now();
       try {
-        const result = await fetchPresence(request, controller.signal);
+        const result = await fetchPresence(request, controller.signal, presenceUrl);
         if (controller.signal.aborted || !result) return;
         if (isLinkInactive(result)) {
           setLinkInactive(true);
@@ -221,7 +224,7 @@ export function MealPanel({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [presenceKey, linkInactive]);
+  }, [presenceKey, presenceUrl, linkInactive]);
 
   const redeemed = rows.filter((a) => a.redeemed_at !== null).length;
 

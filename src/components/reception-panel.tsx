@@ -44,6 +44,8 @@ interface ReceptionPanelProps {
    * stanowiskami; brak = bez synchronizacji.
    */
   presenceRequest?: PresenceRequest;
+  /** Adres trasy obecności; linki obsługi podają trasę w ścieżce wydarzenia (działa też pod subdomeną i własną domeną). */
+  presenceUrl?: string;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka; domyślnie "top-0" */
   stickyTopClass?: string;
   /** Tło przyklejonego nagłówka — takie jak tło strony (panel organizatora ma lekko przyciemnione). */
@@ -65,6 +67,7 @@ export function ReceptionPanel({
   undoCheckInAction,
   badgeLabelAction,
   presenceRequest,
+  presenceUrl,
   stickyTopClass = "top-0",
   stickyBgClass = "bg-background",
   receptionLinkSlot,
@@ -195,7 +198,7 @@ export function ReceptionPanel({
       inFlight = true;
       const startedAt = Date.now();
       try {
-        const result = await fetchPresence(request, controller.signal);
+        const result = await fetchPresence(request, controller.signal, presenceUrl);
         if (controller.signal.aborted || !result) return;
         if (isLinkInactive(result)) setLinkInactive(true);
         else if (result.ok) {
@@ -215,7 +218,7 @@ export function ReceptionPanel({
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [presenceKey, linkInactive]);
+  }, [presenceKey, presenceUrl, linkInactive]);
 
   const absent = total - checkedIn;
 

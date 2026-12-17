@@ -1,4 +1,8 @@
 import { DoorOpen } from "lucide-react";
+import { headers } from "next/headers";
+import { getOrigin } from "@/lib/request-origin";
+import { buildEventBasePath } from "@/lib/event-url";
+import { eventStaffPresenceUrl } from "@/lib/staff-presence-shared";
 import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getAccessAttendees, getAccessLevelByToken } from "@/lib/access-levels";
 import { ACCESS_PANEL_LABELS } from "@/lib/access-levels-shared";
@@ -10,7 +14,7 @@ export default async function StaffAccessPage({
 }: {
   params: Promise<{ slug: string; token: string }>;
 }) {
-  const { token } = await params;
+  const { slug, token } = await params;
 
   const found = await getAccessLevelByToken(token);
   if (!found) {
@@ -31,6 +35,7 @@ export default async function StaffAccessPage({
           redeemByIdAction={staffCheckInById.bind(null, token)}
           undoAction={staffUndoCheckIn.bind(null, token)}
           presenceRequest={{ scope: "access", token }}
+          presenceUrl={eventStaffPresenceUrl(buildEventBasePath(slug, getOrigin(await headers())))}
           labels={ACCESS_PANEL_LABELS}
           stickyTopClass="top-0"
         />

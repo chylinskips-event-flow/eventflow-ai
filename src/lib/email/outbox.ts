@@ -256,6 +256,12 @@ async function claim(id: string | undefined, limit: number): Promise<{ rows: Out
 }
 
 async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void> {
+  // Wiersz przejęty po zawieszonym przebiegu ponad limit prób: kończymy bez kolejnej wysyłki.
+  if (row.attempts > OUTBOX_MAX_ATTEMPTS) {
+    result.failed++;
+    await finishRow(row, { status: "failed", locked_until: null, last_error: "max_attempts" });
+    return;
+  }
   const payload = row.payload ?? {};
   const to = typeof payload.to === "string" ? payload.to.trim() : "";
   const origin = typeof payload.origin === "string" ? payload.origin : "";
@@ -333,6 +339,12 @@ export async function processOutbox(
     const { rows, stop } = await claim(opts.id, 1);
     const [row] = rows;
     if (stop || !row) break;
+    // Bez znacznika zajęcia wyniku nie da się zapisać (stara wersja funkcji SQL) — nie wysyłamy,
+    // inaczej wiersz wracałby po każdej blokadzie i mail szedłby w kółko.
+    if (!row.claim_id) {
+      console.error("[outbox] claim without claim_id, stopping");
+      break;
+    }
     await processRow(row, result);
     remaining--;
     if (opts.id) break;
