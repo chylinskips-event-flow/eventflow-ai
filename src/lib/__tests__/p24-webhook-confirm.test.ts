@@ -14,8 +14,9 @@ vi.mock("@/lib/p24", () => ({
   computeNotifySign: () => "sig",
   verifyTransaction: async () => ({ ok: true, data: { status: "success" } }),
 }));
-vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: async (p: unknown) => void sent.confirmation.push(p),
+// Mail z biletem idzie przez kolejkę (wysyłka po odpowiedzi) — sprawdzamy zakolejkowane.
+vi.mock("@/lib/email/outbox", () => ({
+  queueAttendeeEmail: async (job: unknown) => void sent.confirmation.push(job),
 }));
 vi.mock("@/lib/booth-requests", () => ({ getOrganizerEmail: async () => "org@example.com" }));
 vi.mock("@/lib/email/order-overbooked", () => ({
@@ -72,7 +73,17 @@ describe("webhook P24: potwierdzona płatność", () => {
     expect(db.inserts("tickets")).toHaveLength(1);
     // Zamówienie oznacza jako opłacone funkcja SQL, nie bezpośredni UPDATE.
     expect(db.calls.filter((c) => c.table === "orders" && c.op === "update")).toHaveLength(0);
-    expect(sent.confirmation).toHaveLength(1);
+    expect(sent.confirmation).toEqual([
+      {
+        kind: "attendee_confirmation",
+        eventId: "ev1",
+        attendeeId: "attendees-new",
+        to: "anna@example.com",
+        firstName: "Anna Maria",
+        templateType: "registration_confirmed",
+        origin: expect.any(String),
+      },
+    ]);
   });
 
   it("dane profilu z kasy (obowiązkowe pola) trafiają do uczestnika, obce klucze nie", async () => {

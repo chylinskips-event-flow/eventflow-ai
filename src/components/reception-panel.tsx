@@ -1,13 +1,19 @@
 "use client";
 
-import { useState, useTransition, useMemo, useCallback } from "react";
+import { useState, useTransition, useMemo, useCallback, useEffect, useRef } from "react";
 import { AlertCircle, Check, Printer, Undo2, QrCode, Search, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { QrScanner } from "@/components/qr-scanner";
 import { BadgeLabelDialog } from "@/components/badge-label-dialog";
 import type { BadgeLabelResult } from "@/lib/badge-label-core";
-import type { ReceptionAttendee, CheckInResult } from "@/lib/reception";
+import type { ReceptionAttendee, CheckInResult, ReceptionPresenceResult } from "@/lib/reception";
+import {
+  applyCheckInResult,
+  applyUndo,
+  mergePresence,
+  RECEPTION_ROWS_STEP,
+} from "@/lib/reception-rows";
 import {
   isLinkInactive,
   RECEPTION_ACTION_ERROR_MESSAGE,
@@ -18,6 +24,9 @@ import {
 
 type Filter = "all" | "present" | "absent";
 
+/** Co ile panel dociąga stan obecności z innych stanowisk (tylko gdy karta jest widoczna). */
+const PRESENCE_INTERVAL_MS = 20_000;
+
 interface ReceptionPanelProps {
   attendees: ReceptionAttendee[];
   checkInByQrAction: (checkInToken: string) => Promise<CheckInResult>;
@@ -26,6 +35,8 @@ interface ReceptionPanelProps {
   undoCheckInAction: (attendeeId: string) => Promise<void | UndoCheckInResult>;
   /** Druk etykiety; brak = plan bez identyfikatorów, przycisk niewidoczny. */
   badgeLabelAction?: (attendeeId: string) => Promise<BadgeLabelResult>;
+  /** Stan obecności (kto i od kiedy) — synchronizacja z innymi stanowiskami; brak = bez synchronizacji. */
+  presenceAction?: () => Promise<ReceptionPresenceResult>;
   /** Klasa CSS `top-*` dla przyklejonego nagłówka; domyślnie "top-0" */
   stickyTopClass?: string;
   /** Tło przyklejonego nagłówka — takie jak tło strony (panel organizatora ma lekko przyciemnione). */
@@ -46,6 +57,7 @@ export function ReceptionPanel({
   checkInByIdAction,
   undoCheckInAction,
   badgeLabelAction,
+  presenceAction,
   stickyTopClass = "top-0",
   stickyBgClass = "bg-background",
   receptionLinkSlot,
@@ -59,14 +71,26 @@ export function ReceptionPanel({
   // Link obsługi wyłączony w trakcie zmiany — komunikat i blokada dalszych akcji.
   const [linkInactive, setLinkInactive] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(RECEPTION_ROWS_STEP);
 
-  const checkedIn = attendees.filter((a) => a.checked_in_at !== null).length;
-  const total = attendees.length;
+  // Lista w stanie lokalnym: akcje nie odświeżają strony, wynik nanosimy sami. Nowa lista z serwera
+  // (nawigacja, odświeżenie strony) zastępuje lokalną.
+  const [rows, setRows] = useState(attendees);
+  const [prevAttendees, setPrevAttendees] = useState(attendees);
+  if (attendees !== prevAttendees) {
+    setPrevAttendees(attendees);
+    setRows(attendees);
+  }
+  // Kiedy ostatnio zmieniliśmy wiersz lokalnie — synchronizacja nie nadpisze nowszej zmiany.
+  const lastLocalEdit = useRef(new Map<string, number>());
+
+  const checkedIn = rows.filter((a) => a.checked_in_at !== null).length;
+  const total = rows.length;
   const progressPct = total > 0 ? Math.round((checkedIn / total) * 100) : 0;
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
-    return attendees.filter((a) => {
+    return rows.filter((a) => {
       if (filter === "present" && !a.checked_in_at) return false;
       if (filter === "absent" && a.checked_in_at) return false;
       if (!q) return true;
@@ -74,10 +98,21 @@ export function ReceptionPanel({
       const company = (a.company ?? "").toLowerCase();
       return name.includes(q) || company.includes(q);
     });
-  }, [attendees, filter, search]);
+  }, [rows, filter, search]);
+
+  const visible = filtered.slice(0, visibleLimit);
+  const hiddenCount = filtered.length - visible.length;
+
+  // Wynik meldowania (przycisk lub skan) na liście i liczniku od razu, bez odświeżania strony.
+  const applyResult = useCallback((result: CheckInResult) => {
+    if (!result.ok || !result.attendeeId) return;
+    lastLocalEdit.current.set(result.attendeeId, Date.now());
+    const now = new Date().toISOString();
+    setRows((prev) => applyCheckInResult(prev, result, now));
+  }, []);
 
   // Błąd akcji nie może trafić do granicy błędu (cała strona znika) — pokazujemy komunikat.
-  function runAction(attendeeId: string, action: () => Promise<unknown>) {
+  function runAction<R>(attendeeId: string, action: () => Promise<R>, onDone: (result: R) => void) {
     if (linkInactive) return;
     setBusyId(attendeeId);
     setActionError(null);
@@ -85,6 +120,7 @@ export function ReceptionPanel({
       try {
         const result = await action();
         if (isLinkInactive(result)) setLinkInactive(true);
+        else onDone(result);
       } catch {
         setActionError(RECEPTION_ACTION_ERROR_MESSAGE);
       } finally {
@@ -94,22 +130,62 @@ export function ReceptionPanel({
   }
 
   function handleCheckIn(attendeeId: string) {
-    runAction(attendeeId, () => checkInByIdAction(attendeeId));
+    runAction(attendeeId, () => checkInByIdAction(attendeeId), (result) =>
+      applyResult(result.ok ? { ...result, attendeeId: result.attendeeId ?? attendeeId } : result),
+    );
   }
 
   function handleUndo(attendeeId: string) {
-    runAction(attendeeId, () => undoCheckInAction(attendeeId));
+    runAction(attendeeId, () => undoCheckInAction(attendeeId), () => {
+      lastLocalEdit.current.set(attendeeId, Date.now());
+      setRows((prev) => applyUndo(prev, attendeeId));
+    });
   }
 
-  // Skaner pokazuje własny komunikat; panel dodatkowo blokuje listę po zamknięciu skanera.
+  // Skaner pokazuje własny komunikat; panel dodatkowo blokuje listę po zamknięciu skanera
+  // i nanosi wejście na listę pod nakładką.
   const handleScan = useCallback(
     async (checkInToken: string): Promise<CheckInResult> => {
       const result = await checkInByQrAction(checkInToken);
       if (isLinkInactive(result)) setLinkInactive(true);
+      else applyResult(result);
       return result;
     },
-    [checkInByQrAction],
+    [checkInByQrAction, applyResult],
   );
+
+  // Synchronizacja z innymi stanowiskami: co PRESENCE_INTERVAL_MS, gdy karta jest widoczna,
+  // i od razu po powrocie do karty. Błąd po cichu pomijamy (następna próba za chwilę).
+  useEffect(() => {
+    if (!presenceAction || linkInactive) return;
+    let inFlight = false;
+    let disposed = false;
+    const sync = async () => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      const startedAt = Date.now();
+      try {
+        const result = await presenceAction();
+        if (disposed) return;
+        if (isLinkInactive(result)) setLinkInactive(true);
+        else if (result.ok) {
+          setRows((prev) => mergePresence(prev, result.present, lastLocalEdit.current, startedAt));
+        }
+      } catch {
+        // Cicho: chwilowy brak sieci nie może zasypywać obsługi komunikatami.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = setInterval(() => void sync(), PRESENCE_INTERVAL_MS);
+    const onVisibility = () => void sync();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [presenceAction, linkInactive]);
 
   const absent = total - checkedIn;
 
@@ -198,7 +274,10 @@ export function ReceptionPanel({
             <Input
               placeholder="Szukaj po nazwisku…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setVisibleLimit(RECEPTION_ROWS_STEP);
+              }}
               className="h-10 rounded-xl bg-card pl-9"
             />
           </div>
@@ -207,7 +286,10 @@ export function ReceptionPanel({
               <button
                 key={btn.value}
                 type="button"
-                onClick={() => setFilter(btn.value)}
+                onClick={() => {
+                  setFilter(btn.value);
+                  setVisibleLimit(RECEPTION_ROWS_STEP);
+                }}
                 aria-pressed={filter === btn.value}
                 className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
                   filter === btn.value
@@ -230,7 +312,7 @@ export function ReceptionPanel({
             <p className="text-sm">Brak wyników</p>
           </div>
         )}
-        {filtered.map((a) => {
+        {visible.map((a) => {
           const name =
             [a.first_name, a.last_name].filter(Boolean).join(" ") || "Uczestnik";
           const isBusy = busyId === a.id && pending;
@@ -311,6 +393,15 @@ export function ReceptionPanel({
             </div>
           );
         })}
+        {hiddenCount > 0 && (
+          <Button
+            variant="outline"
+            onClick={() => setVisibleLimit((n) => n + RECEPTION_ROWS_STEP)}
+            className="mt-1 self-center"
+          >
+            Pokaż kolejne ({Math.min(hiddenCount, RECEPTION_ROWS_STEP)})
+          </Button>
+        )}
       </div>
 
       {labelFor && badgeLabelAction && (

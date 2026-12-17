@@ -12,18 +12,21 @@ vi.mock("@/lib/reception", () => ({
   checkInByQr: async () => (calls.push("qr"), { ok: true, name: "Ania", alreadyCheckedIn: false }),
   checkInById: async () => (calls.push("id"), { ok: true, name: "Ania", alreadyCheckedIn: false }),
   undoCheckIn: async () => void calls.push("undo"),
+  getReceptionPresence: async () => (calls.push("presence"), [["a1", "2026-12-10T08:00:00.000Z"]]),
   getBadgeLabel: async () => ({ ok: true }),
 }));
 vi.mock("@/lib/entitlements", () => ({ featureGate: async () => ({ ok: true }) }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const { revalidatePath } = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath }));
 
-const { staffCheckInByQr, staffCheckInById, staffUndoCheckIn } = await import(
+const { staffCheckInByQr, staffCheckInById, staffUndoCheckIn, staffReceptionPresence } = await import(
   "@/app/(participant)/e/[slug]/recepcja/[token]/actions"
 );
 
 beforeEach(() => {
   state.event = { id: "ev", organization_id: "org", slug: "expo", name: "Expo" };
   calls.length = 0;
+  revalidatePath.mockClear();
 });
 
 describe("akcje linku recepcji po wyłączeniu linku", () => {
@@ -33,6 +36,7 @@ describe("akcje linku recepcji po wyłączeniu linku", () => {
       await staffCheckInByQr("tok", "ci"),
       await staffCheckInById("tok", "a1"),
       await staffUndoCheckIn("tok", "a1"),
+      await staffReceptionPresence("tok"),
     ];
     for (const r of results) {
       expect(r).toEqual({ ok: false, error: "link_inactive" });
@@ -45,7 +49,13 @@ describe("akcje linku recepcji po wyłączeniu linku", () => {
     expect(await staffCheckInByQr("tok", "ci")).toMatchObject({ ok: true });
     expect(await staffCheckInById("tok", "a1")).toMatchObject({ ok: true });
     expect(await staffUndoCheckIn("tok", "a1")).toEqual({ ok: true });
-    expect(calls).toEqual(["qr", "id", "undo"]);
+    expect(await staffReceptionPresence("tok")).toEqual({
+      ok: true,
+      present: [["a1", "2026-12-10T08:00:00.000Z"]],
+    });
+    expect(calls).toEqual(["qr", "id", "undo", "presence"]);
+    // Skan i meldowanie nie przeładowują strony (odpowiedź niosłaby całą listę).
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
 

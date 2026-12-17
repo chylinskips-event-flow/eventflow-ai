@@ -5,7 +5,12 @@ import { createCheckoutDbMock } from "./helpers/checkout-db-mock";
 // licznik kodu rabatowego dopiero po płatności, dane kupującego zapisane na zamówieniu.
 
 const db = createCheckoutDbMock();
-const mail = { confirmation: vi.fn(async () => {}), pending: vi.fn(async () => {}) };
+// Maile idą przez kolejkę (queueAttendeeEmail) — „wysłany” = zakolejkowany danego rodzaju.
+type QueuedJob = { kind: string; eventId: string; attendeeId: string; to: string; templateType?: string };
+const mail = {
+  confirmation: vi.fn(async (_job: QueuedJob) => {}),
+  pending: vi.fn(async (_job: QueuedJob) => {}),
+};
 const p24 = {
   getPaymentConfig: vi.fn(async () => ({ enabled: true, sandbox: true, crc: "c" }) as Record<string, unknown> | null),
   registerTransaction: vi.fn(async () => ({ ok: true, data: { token: "tok" } })),
@@ -16,9 +21,9 @@ const limitCalls: unknown[] = [];
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => db.client }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
-vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: (...a: unknown[]) => mail.confirmation(...(a as [])),
-  sendAttendeePendingApprovalEmail: (...a: unknown[]) => mail.pending(...(a as [])),
+vi.mock("@/lib/email/outbox", () => ({
+  queueAttendeeEmail: (job: QueuedJob) =>
+    job.kind === "attendee_pending" ? mail.pending(job) : mail.confirmation(job),
 }));
 vi.mock("@/lib/entitlements", () => ({
   ATTENDEE_LIMIT_MESSAGE: "limit",
@@ -137,6 +142,7 @@ describe("bilet darmowy", () => {
     const [attendee] = db.inserts("attendees");
     expect(attendee.status).toBe("pending");
     expect(mail.pending).toHaveBeenCalledTimes(1);
+    expect(mail.pending.mock.calls[0][0]).toMatchObject({ kind: "attendee_pending", eventId: "ev1", attendeeId: "attendees-new" });
     expect(mail.confirmation).not.toHaveBeenCalled();
     expect(url).toContain("/welcome?name=Anna%20Maria&status=pending");
   });
@@ -145,6 +151,13 @@ describe("bilet darmowy", () => {
     const { url } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
     expect(db.inserts("attendees")[0].status).toBe("approved");
     expect(mail.confirmation).toHaveBeenCalledTimes(1);
+    expect(mail.confirmation.mock.calls[0][0]).toMatchObject({
+      kind: "attendee_confirmation",
+      eventId: "ev1",
+      attendeeId: "attendees-new",
+      to: "anna@example.com",
+      templateType: "registration_confirmed",
+    });
     expect(url).toContain("/checkout/success");
   });
 

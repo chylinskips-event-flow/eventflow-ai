@@ -12,10 +12,9 @@ const updates: unknown[] = [];
 
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => state.event }));
 vi.mock("@/lib/attendee-deletion", () => ({ deleteAttendeeCompletely: vi.fn() }));
-const sendConfirmation = vi.fn(async () => {});
-vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: () => sendConfirmation(),
-  sendAttendeeRejectedEmail: vi.fn(),
+const queueEmail = vi.fn(async (_job: Record<string, unknown>) => {});
+vi.mock("@/lib/email/outbox", () => ({
+  queueAttendeeEmail: (job: Record<string, unknown>) => queueEmail(job),
 }));
 vi.mock("@/lib/request-origin", () => ({ getOrigin: () => "https://example.test" }));
 // duplicate-registration importuje access-link (wysyłka maili, middleware) — tu niepotrzebne.
@@ -55,7 +54,7 @@ beforeEach(() => {
   state.event = EVENT;
   state.updateResult = { data: null, error: null };
   updates.length = 0;
-  sendConfirmation.mockClear();
+  queueEmail.mockClear();
 });
 
 describe("approveAttendee", () => {
@@ -66,7 +65,7 @@ describe("approveAttendee", () => {
       status: "error",
       message: "Ten adres e-mail ma już aktywne zgłoszenie na to wydarzenie.",
     });
-    expect(sendConfirmation).not.toHaveBeenCalled();
+    expect(queueEmail).not.toHaveBeenCalled();
   });
 
   it("inny błąd 23505 (nie indeks adresu) daje ogólny komunikat", async () => {
@@ -82,7 +81,16 @@ describe("approveAttendee", () => {
     };
     const res = await approveAttendee("e1", "a1");
     expect(res).toEqual({ status: "success", message: "Uczestnik zatwierdzony." });
-    expect(sendConfirmation).toHaveBeenCalledTimes(1);
+    expect(queueEmail).toHaveBeenCalledTimes(1);
+    expect(queueEmail).toHaveBeenCalledWith({
+      kind: "attendee_confirmation",
+      eventId: "e1",
+      attendeeId: "a1",
+      to: "jan@example.com",
+      firstName: "Jan",
+      templateType: "registration_approved",
+      origin: "https://example.test",
+    });
   });
 });
 

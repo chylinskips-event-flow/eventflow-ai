@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getOrigin } from "@/lib/request-origin";
 import { featureGate } from "@/lib/entitlements";
@@ -8,16 +7,22 @@ import type { BadgeLabelResult } from "@/lib/badge-label-core";
 import type { LinkInactiveResult, UndoCheckInResult } from "@/lib/reception-feedback";
 import {
   getEventByReceptionToken,
+  getReceptionPresence,
   checkInByQr,
   checkInById,
   undoCheckIn,
   getBadgeLabel,
   type CheckInResult,
+  type ReceptionPresenceResult,
 } from "@/lib/reception";
 
 // Link wyłączony w trakcie zmiany (lub wydarzenie usunięte / zawieszone): zwracamy wynik
 // zamiast rzucać — panel pokazuje „Link nieaktywny” zamiast błędu aplikacji.
 const LINK_INACTIVE: LinkInactiveResult = { ok: false, error: "link_inactive" };
+
+// Skan, meldowanie i cofnięcie NIE odświeżają strony (bez revalidatePath): odpowiedź niosłaby
+// całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan innych stanowisk
+// dociąga lekką akcją staffReceptionPresence.
 
 export async function staffBadgeLabel(
   receptionToken: string,
@@ -36,9 +41,7 @@ export async function staffCheckInByQr(
 ): Promise<CheckInResult> {
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
-  const result = await checkInByQr(event.id, checkInToken, "staff");
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
-  return result;
+  return checkInByQr(event.id, checkInToken, "staff");
 }
 
 export async function staffCheckInById(
@@ -47,9 +50,7 @@ export async function staffCheckInById(
 ): Promise<CheckInResult> {
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
-  const result = await checkInById(event.id, attendeeId, "staff");
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
-  return result;
+  return checkInById(event.id, attendeeId, "staff");
 }
 
 export async function staffUndoCheckIn(
@@ -59,6 +60,14 @@ export async function staffUndoCheckIn(
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
   await undoCheckIn(event.id, attendeeId);
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
   return { ok: true };
+}
+
+/** Kto jest obecny (id i godzina) — synchronizacja panelu z innymi stanowiskami co kilkanaście sekund. */
+export async function staffReceptionPresence(
+  receptionToken: string,
+): Promise<ReceptionPresenceResult> {
+  const event = await getEventByReceptionToken(receptionToken);
+  if (!event) return LINK_INACTIVE;
+  return { ok: true, present: await getReceptionPresence(event.id) };
 }

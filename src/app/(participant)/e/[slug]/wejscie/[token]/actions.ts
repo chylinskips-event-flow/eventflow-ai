@@ -1,8 +1,18 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import type { CheckInResult } from "@/lib/reception";
-import { checkInById, checkInByQr, getAccessLevelByToken, undoCheckIn } from "@/lib/access-levels";
+import type { PresenceResult } from "@/lib/access-levels-shared";
+import {
+  checkInById,
+  checkInByQr,
+  getAccessLevelByToken,
+  getAccessPresence,
+  undoCheckIn,
+} from "@/lib/access-levels";
+
+// Skan, wpuszczenie z listy i cofnięcie NIE odświeżają strony (revalidatePath): odpowiedź niosłaby
+// całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan z innych stanowisk
+// dociąga co chwilę przez staffAccessPresence.
 
 async function resolveLevel(token: string) {
   return getAccessLevelByToken(token);
@@ -11,23 +21,25 @@ async function resolveLevel(token: string) {
 export async function staffCheckInByQr(token: string, checkInToken: string): Promise<CheckInResult> {
   const found = await resolveLevel(token);
   if (!found) return { ok: false, error: "link_inactive" };
-  const result = await checkInByQr(found.level, checkInToken, "staff");
-  revalidatePath(`/e/${found.event.slug}/wejscie/${token}`);
-  return result;
+  return checkInByQr(found.level, checkInToken, "staff");
 }
 
 export async function staffCheckInById(token: string, attendeeId: string): Promise<CheckInResult> {
   const found = await resolveLevel(token);
   // Lista nie pokazuje wyniku akcji, tylko błąd: rzucamy, żeby obsługa zobaczyła komunikat.
   if (!found) throw new Error("Token nieaktywny");
-  const result = await checkInById(found.level, attendeeId, "staff");
-  revalidatePath(`/e/${found.event.slug}/wejscie/${token}`);
-  return result;
+  return checkInById(found.level, attendeeId, "staff");
 }
 
 export async function staffUndoCheckIn(token: string, attendeeId: string): Promise<void> {
   const found = await resolveLevel(token);
   if (!found) throw new Error("Token nieaktywny");
   await undoCheckIn(found.level, attendeeId);
-  revalidatePath(`/e/${found.event.slug}/wejscie/${token}`);
+}
+
+/** Kto już wszedł (synchronizacja między stanowiskami); wyłączony link = link_inactive. */
+export async function staffAccessPresence(token: string): Promise<PresenceResult> {
+  const found = await resolveLevel(token);
+  if (!found) return { ok: false, error: "link_inactive" };
+  return { ok: true, present: await getAccessPresence(found.level) };
 }

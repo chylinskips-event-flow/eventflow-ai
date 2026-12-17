@@ -7,7 +7,7 @@ import {
   computeNotifySign,
   verifyTransaction,
 } from "@/lib/p24";
-import { sendAttendeeConfirmationEmail } from "@/lib/email/attendee-confirmation";
+import { queueAttendeeEmail } from "@/lib/email/outbox";
 import type { Event } from "@/lib/events";
 import { buyerNameParts, orderReservationHeld } from "@/lib/checkout-core";
 import { getOrganizerEmail } from "@/lib/booth-requests";
@@ -238,8 +238,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     .maybeSingle();
   if (profileError) console.error("[p24-webhook] buyer_profile read failed:", profileError.message);
   const buyerProfile = nonEmptyProfile(profileFromStored((profileRow as { buyer_profile?: unknown } | null)?.buyer_profile));
-  let firstCheckInToken: string | null = null;
-  let firstQrToken: string | null = null;
+  let firstAttendeeId: string | null = null;
   let duplicateConflicts = 0;
 
   for (const item of items ?? []) {
@@ -289,10 +288,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         status: "valid",
       });
 
-      if (!firstCheckInToken) {
-        firstCheckInToken = attendee.check_in_token;
-        firstQrToken = attendee.qr_code_token;
-      }
+      if (!firstAttendeeId) firstAttendeeId = attendee.id;
     }
   }
 
@@ -302,7 +298,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // obiecywałaby bilet): 'paid_overbooked' i zwrot użycia kodu rabatowego, policzonego przez
     // confirm_paid_order. Odpowiedź 0 — ponowienie przez P24 nic nie zmieni.
     console.error(`[p24-webhook] order ${order.id} paid, but the buyer already has an active registration`);
-    if (!firstCheckInToken) {
+    if (!firstAttendeeId) {
       const { data: marked, error: markError } = await supabase
         .from("orders")
         .update({ status: "paid_overbooked" })
@@ -338,21 +334,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
   }
 
-  // 10. Send confirmation email (best-effort)
-  if (firstCheckInToken && firstQrToken) {
-    try {
-      const origin = getOrigin(req.headers);
-      await sendAttendeeConfirmationEmail({
-        to: order.buyer_email,
-        firstName: buyerFirstName,
-        event,
-        qrCodeToken: firstQrToken,
-        checkInToken: firstCheckInToken,
-        origin,
-      });
-    } catch (err) {
-      console.error("P24 webhook: failed to send email:", err);
-    }
+  // 10. Mail z biletem (pierwszy uczestnik zamówienia) przez kolejkę — wysyłka po odpowiedzi
+  // dla P24, z ponowieniami. Zamówienie jest już 'paid', więc ponowiony webhook maila nie wyśle:
+  // kolejka trzyma go do skutku. queueAttendeeEmail nigdy nie rzuca.
+  if (firstAttendeeId) {
+    await queueAttendeeEmail({
+      kind: "attendee_confirmation",
+      eventId: event.id,
+      attendeeId: firstAttendeeId,
+      to: order.buyer_email,
+      firstName: buyerFirstName,
+      templateType: "registration_confirmed",
+      origin: getOrigin(req.headers),
+    });
   }
 
   // P24 expects { responseCode: 0 } on success

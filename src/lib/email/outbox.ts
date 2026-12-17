@@ -1,0 +1,335 @@
+import { after } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Event } from "@/lib/events";
+import { isMissingDbFunction, isTransientDbError, TransientDbError } from "@/lib/db-errors";
+import { isRetryableEmailError } from "@/lib/email/send";
+import {
+  sendAttendeeConfirmationEmail,
+  sendAttendeePendingApprovalEmail,
+  sendAttendeeRejectedEmail,
+} from "@/lib/email/attendee-confirmation";
+
+// Kolejka maili do uczestników (tabela email_outbox, migracja 20261227100000).
+//
+// Akcja (rejestracja, bilet darmowy, webhook P24, zatwierdzenie/odrzucenie) zapisuje wiersz
+// i odpowiada od razu — bez czekania na Resend. Wysyłka idzie po odpowiedzi (after()).
+// Błąd przejściowy (429, 5xx, sieć) zostawia wiersz do ponowienia z rosnącym odstępem;
+// zaległe dosyła kolejna wysyłka (oportunistycznie), cron dzienny i ręczny /api/cron/email-outbox.
+// Przed wgraniem migracji (brak tabeli) mail idzie po odpowiedzi bez zapisu — jak dotąd, ale z ponowieniami.
+//
+// W wierszu nie ma gotowej treści: szablon, logo, QR i branding liczymy w chwili wysyłki.
+// W logach tylko kody błędów — nigdy adresy ani treść.
+
+const TABLE = "email_outbox";
+
+export type OutboxKind = "attendee_confirmation" | "attendee_pending" | "attendee_rejected";
+
+export type AttendeeEmailJob = {
+  kind: OutboxKind;
+  eventId: string;
+  attendeeId: string;
+  to: string;
+  firstName: string;
+  templateType?: "registration_confirmed" | "registration_approved";
+  origin: string;
+};
+
+type OutboxPayload = {
+  to?: unknown;
+  firstName?: unknown;
+  templateType?: unknown;
+  origin?: unknown;
+};
+
+type OutboxRow = {
+  id: string;
+  kind: OutboxKind;
+  event_id: string;
+  attendee_id: string | null;
+  payload: OutboxPayload | null;
+  attempts: number;
+};
+
+export type OutboxRunResult = { sent: number; failed: number; retried: number };
+
+/** Po tylu próbach (licząc bieżącą) błąd przejściowy staje się trwałym ('failed'). */
+export const OUTBOX_MAX_ATTEMPTS = 6;
+/** Odstęp przed kolejną próbą po n-tej nieudanej: 1 min, 5 min, 15 min, 1 h, 3 h. */
+const BACKOFF_MINUTES = [1, 5, 15, 60, 180];
+/** Rozmiar jednej porcji zajmowanej przez claim_email_outbox. */
+const CLAIM_CHUNK = 10;
+/** Górna granica czasu jednego przebiegu — kolejne porcje nie są już zajmowane. */
+const DEFAULT_BUDGET_MS = 45_000;
+const SENT_RETENTION_DAYS = 7;
+const FAILED_RETENTION_DAYS = 30;
+
+export function outboxBackoffMs(attempts: number): number {
+  const i = Math.min(Math.max(attempts, 1), BACKOFF_MINUTES.length) - 1;
+  return BACKOFF_MINUTES[i] * 60_000;
+}
+
+/** Kod błędu do logu i last_error — bez komunikatu (mógłby zawierać dane). */
+function errorCode(error: unknown): string {
+  if (error && typeof error === "object") {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code) return code.slice(0, 100);
+    const name = (error as { name?: unknown }).name;
+    if (typeof name === "string" && name) return name.slice(0, 100);
+  }
+  return "unknown";
+}
+
+function isMissingTable(error: { code?: string | null } | null | undefined): boolean {
+  return error?.code === "42P01" || error?.code === "PGRST205";
+}
+
+// ── Planowanie zadań po odpowiedzi ────────────────────────────────────────────────────────
+
+type Scheduler = (task: () => Promise<void>) => void;
+
+const defaultScheduler: Scheduler = (task) => {
+  try {
+    after(task);
+  } catch {
+    // Poza kontekstem żądania (skrypt, test) after() rzuca — uruchom bez czekania.
+    void task();
+  }
+};
+
+let scheduler: Scheduler = defaultScheduler;
+
+/** Tylko dla testów: podmiana after() (null przywraca domyślne). */
+export function __setOutboxSchedulerForTests(fn: Scheduler | null): void {
+  scheduler = fn ?? defaultScheduler;
+}
+
+/** Zadanie po odpowiedzi; jego błąd nigdy nie wychodzi poza log. */
+function scheduleAfter(label: string, task: () => Promise<unknown>): void {
+  const safe = async () => {
+    try {
+      await task();
+    } catch (error) {
+      console.error(`[outbox] ${label} failed:`, errorCode(error));
+    }
+  };
+  try {
+    scheduler(safe);
+  } catch (error) {
+    console.error(`[outbox] schedule ${label} failed:`, errorCode(error));
+  }
+}
+
+// ── Wysyłka jednego maila ─────────────────────────────────────────────────────────────────
+
+type DeliveryOutcome = { status: "sent" } | { status: "cancelled"; reason: string };
+
+const REQUIRED_STATUS: Record<OutboxKind, string> = {
+  attendee_confirmation: "approved",
+  attendee_pending: "pending",
+  attendee_rejected: "rejected",
+};
+
+/**
+ * Odczytuje uczestnika i wydarzenie, sprawdza, czy mail jest nadal aktualny (status uczestnika
+ * zgodny z rodzajem maila), i wysyła. Błąd odczytu z bazy → TransientDbError (do ponowienia).
+ */
+async function deliver(
+  job: Omit<AttendeeEmailJob, "attendeeId"> & { attendeeId: string | null },
+  idempotencyKey?: string,
+): Promise<DeliveryOutcome> {
+  if (!job.attendeeId) return { status: "cancelled", reason: "no_attendee" };
+  const admin = createAdminClient();
+
+  const { data: attendee, error: attendeeError } = await admin
+    .from("attendees")
+    .select("email, first_name, status, qr_code_token, check_in_token, event_id")
+    .eq("id", job.attendeeId)
+    .maybeSingle();
+  if (attendeeError) throw new TransientDbError("outbox attendee", attendeeError.code);
+  if (!attendee) return { status: "cancelled", reason: "attendee_deleted" };
+  if (attendee.event_id !== job.eventId) return { status: "cancelled", reason: "event_mismatch" };
+  if (attendee.status !== REQUIRED_STATUS[job.kind]) return { status: "cancelled", reason: "status_changed" };
+
+  const { data: event, error: eventError } = await admin
+    .from("events")
+    .select("*")
+    .eq("id", job.eventId)
+    .maybeSingle();
+  if (eventError) throw new TransientDbError("outbox event", eventError.code);
+  if (!event) return { status: "cancelled", reason: "event_deleted" };
+
+  const base = { to: job.to, firstName: job.firstName, event: event as Event, idempotencyKey };
+  if (job.kind === "attendee_confirmation") {
+    await sendAttendeeConfirmationEmail({
+      ...base,
+      qrCodeToken: attendee.qr_code_token,
+      checkInToken: attendee.check_in_token ?? undefined,
+      origin: job.origin,
+      templateType: job.templateType,
+    });
+  } else if (job.kind === "attendee_pending") {
+    await sendAttendeePendingApprovalEmail(base);
+  } else {
+    await sendAttendeeRejectedEmail(base);
+  }
+  return { status: "sent" };
+}
+
+// ── Kolejkowanie ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Kolejkuje mail do uczestnika i planuje wysyłkę po odpowiedzi. NIGDY nie rzuca — przepływ
+ * rejestracji/płatności nie może się zatrzymać na mailu. Bez tabeli (migracja niewgrana)
+ * albo przy błędzie zapisu: wysyłka po odpowiedzi bez zapisu (z ponowieniami z send.ts).
+ */
+export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
+  try {
+    const payload = {
+      to: job.to,
+      firstName: job.firstName,
+      origin: job.origin,
+      ...(job.templateType ? { templateType: job.templateType } : {}),
+    };
+    const { data, error } = await createAdminClient()
+      .from(TABLE)
+      .insert({ kind: job.kind, event_id: job.eventId, attendee_id: job.attendeeId, payload })
+      .select("id")
+      .single();
+    const id = (data as { id?: string } | null)?.id;
+    if (!error && id) {
+      scheduleAfter("process", async () => {
+        await processOutbox({ id });
+        // Przy okazji: zaległe (po błędach przejściowych) — bez osobnego częstego crona.
+        await processOutbox({ limit: 5 });
+      });
+      return;
+    }
+    if (isMissingTable(error)) console.warn(`[outbox] table missing (${error?.code}) — direct send`);
+    else console.error(`[outbox] insert failed (${errorCode(error)}) — direct send`);
+  } catch (error) {
+    console.error(`[outbox] insert threw (${errorCode(error)}) — direct send`);
+  }
+  scheduleAfter("direct send", async () => {
+    const outcome = await deliver(job);
+    if (outcome.status === "cancelled") console.warn(`[outbox] direct send skipped: ${outcome.reason}`);
+  });
+}
+
+// ── Przetwarzanie kolejki ─────────────────────────────────────────────────────────────────
+
+async function finishRow(id: string, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await createAdminClient().from(TABLE).update(patch).eq("id", id).eq("status", "sending");
+  if (error) console.error(`[outbox] row update failed (${errorCode(error)})`);
+}
+
+async function claim(id: string | undefined, limit: number): Promise<{ rows: OutboxRow[]; stop: boolean }> {
+  const { data, error } = await createAdminClient().rpc("claim_email_outbox", {
+    p_id: id ?? null,
+    p_limit: limit,
+  });
+  if (error) {
+    if (isMissingDbFunction(error)) console.warn(`[outbox] claim function missing (${error.code})`);
+    else console.error(`[outbox] claim failed (${errorCode(error)})`);
+    return { rows: [], stop: true };
+  }
+  return { rows: (data ?? []) as OutboxRow[], stop: false };
+}
+
+async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void> {
+  const payload = row.payload ?? {};
+  const to = typeof payload.to === "string" ? payload.to.trim() : "";
+  const origin = typeof payload.origin === "string" ? payload.origin : "";
+  if (!to || (row.kind === "attendee_confirmation" && !origin)) {
+    result.failed++;
+    await finishRow(row.id, { status: "failed", locked_until: null, last_error: "invalid_payload" });
+    return;
+  }
+  const templateType =
+    payload.templateType === "registration_approved" || payload.templateType === "registration_confirmed"
+      ? payload.templateType
+      : undefined;
+
+  try {
+    const outcome = await deliver(
+      {
+        kind: row.kind,
+        eventId: row.event_id,
+        attendeeId: row.attendee_id,
+        to,
+        firstName: typeof payload.firstName === "string" ? payload.firstName : "",
+        templateType,
+        origin,
+      },
+      `outbox/${row.id}`,
+    );
+    if (outcome.status === "cancelled") {
+      await finishRow(row.id, { status: "cancelled", locked_until: null, last_error: outcome.reason });
+      return;
+    }
+    result.sent++;
+    await finishRow(row.id, {
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      locked_until: null,
+      last_error: null,
+    });
+  } catch (error) {
+    const code = errorCode(error);
+    const transient = isRetryableEmailError(error) || isTransientDbError(error);
+    if (transient && row.attempts < OUTBOX_MAX_ATTEMPTS) {
+      result.retried++;
+      console.warn(`[outbox] send failed, retry later (${code}, attempt ${row.attempts})`);
+      await finishRow(row.id, {
+        status: "pending",
+        next_attempt_at: new Date(Date.now() + outboxBackoffMs(row.attempts)).toISOString(),
+        locked_until: null,
+        last_error: code,
+      });
+      return;
+    }
+    result.failed++;
+    console.error(`[outbox] send failed permanently (${code}, attempt ${row.attempts})`);
+    await finishRow(row.id, { status: "failed", locked_until: null, last_error: code });
+  }
+}
+
+/**
+ * Wysyła maile z kolejki: jeden wskazany (id) albo do `limit` zaległych. Zajmuje wiersze
+ * porcjami (claim_email_outbox, SKIP LOCKED — równoległe przebiegi się nie dublują) i kończy,
+ * gdy kolejka jest pusta, osiągnięto limit albo minął budżet czasu. Brak funkcji SQL → zera.
+ */
+export async function processOutbox(
+  opts: { id?: string; limit?: number; budgetMs?: number } = {},
+): Promise<OutboxRunResult> {
+  const result: OutboxRunResult = { sent: 0, failed: 0, retried: 0 };
+  const limit = opts.id ? 1 : Math.min(Math.max(Math.floor(opts.limit ?? 5), 1), 50);
+  const deadline = Date.now() + (opts.budgetMs ?? DEFAULT_BUDGET_MS);
+  let remaining = limit;
+  while (remaining > 0 && Date.now() < deadline) {
+    const chunk = Math.min(remaining, CLAIM_CHUNK);
+    const { rows, stop } = await claim(opts.id, chunk);
+    for (const row of rows) {
+      // Po budżecie czasu: oddaj zajęte, nieruszone wiersze (bez liczenia próby) — weźmie je kolejny przebieg.
+      if (Date.now() >= deadline) await finishRow(row.id, { status: "pending", locked_until: null, attempts: row.attempts - 1 });
+      else await processRow(row, result);
+    }
+    remaining -= rows.length;
+    if (stop || rows.length < chunk || opts.id) break;
+  }
+  return result;
+}
+
+/** Sprzątanie w cronie: wysłane/anulowane po 7 dniach, nieudane po 30. Brak tabeli → ostrzeżenie. */
+export async function purgeOldEmailOutbox(now = Date.now()): Promise<void> {
+  const admin = createAdminClient();
+  const sentCutoff = new Date(now - SENT_RETENTION_DAYS * 86_400_000).toISOString();
+  const failedCutoff = new Date(now - FAILED_RETENTION_DAYS * 86_400_000).toISOString();
+  const first = await admin.from(TABLE).delete().in("status", ["sent", "cancelled"]).lt("created_at", sentCutoff);
+  if (isMissingTable(first.error)) {
+    console.warn(`[outbox] purge skipped: table missing (${first.error?.code})`);
+    return;
+  }
+  if (first.error) console.error(`[outbox] purge failed (${errorCode(first.error)})`);
+  const second = await admin.from(TABLE).delete().eq("status", "failed").lt("created_at", failedCutoff);
+  if (second.error) console.error(`[outbox] purge failed (${errorCode(second.error)})`);
+}

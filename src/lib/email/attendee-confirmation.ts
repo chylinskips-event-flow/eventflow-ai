@@ -14,6 +14,8 @@ export async function sendAttendeeConfirmationEmail(params: {
   checkInToken?: string;
   origin: string;
   templateType?: "registration_confirmed" | "registration_approved";
+  /** Klucz idempotencji Resend (kolejka maili: `outbox/<id>`) — ponowienie nie zdubluje maila. */
+  idempotencyKey?: string;
 }) {
   const {
     to,
@@ -23,6 +25,7 @@ export async function sendAttendeeConfirmationEmail(params: {
     checkInToken,
     origin,
     templateType = "registration_confirmed",
+    idempotencyKey,
   } = params;
 
   const accessUrl = `${buildEventApexUrl(event.slug, origin)}/a/${qrCodeToken}`;
@@ -51,15 +54,16 @@ export async function sendAttendeeConfirmationEmail(params: {
       { filename: "kod-qr-wejscie.png", content: qrPngBuffer, contentId: QR_CONTENT_ID },
       ...logoAttachments(brand),
     ],
-  });
+  }, { idempotencyKey });
 }
 
 export async function sendAttendeePendingApprovalEmail(params: {
   to: string;
   firstName: string;
   event: Event;
+  idempotencyKey?: string;
 }) {
-  const { to, firstName, event } = params;
+  const { to, firstName, event, idempotencyKey } = params;
 
   const brand = await loadEmailLogo(event.logo_url, event.name);
   const template = await getTemplate(event.id, "registration_pending", emailTheme(event.primary_color), brand?.logo);
@@ -67,15 +71,16 @@ export async function sendAttendeePendingApprovalEmail(params: {
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
 
-  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) }, { idempotencyKey });
 }
 
 export async function sendAttendeeRejectedEmail(params: {
   to: string;
   firstName: string;
   event: Event;
+  idempotencyKey?: string;
 }) {
-  const { to, firstName, event } = params;
+  const { to, firstName, event, idempotencyKey } = params;
 
   const brand = await loadEmailLogo(event.logo_url, event.name);
   const template = await getTemplate(event.id, "registration_rejected", emailTheme(event.primary_color), brand?.logo);
@@ -83,5 +88,5 @@ export async function sendAttendeeRejectedEmail(params: {
   const subject = applySubjectVariables(template.subject ?? "", vars);
   const html = applyVariables(template.body, vars);
 
-  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) });
+  await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) }, { idempotencyKey });
 }

@@ -8,6 +8,7 @@ type Row = Record<string, unknown>;
 const db = {
   tables: {} as Record<string, Row[]>,
   failInsert: false,
+  failDelete: false,
 };
 
 function builder(table: string) {
@@ -15,6 +16,7 @@ function builder(table: string) {
   let action: "select" | "insert" | "update" | "delete" = "select";
   let payload: Row = {};
   let head = false;
+  let returning = false;
   const rows = () => (db.tables[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v));
 
   const run = () => {
@@ -24,14 +26,16 @@ function builder(table: string) {
       const dup = table === "meal_redemptions"
         && list.some((r) => r.meal_id === payload.meal_id && r.attendee_id === payload.attendee_id);
       if (dup) return { data: null, error: { code: "23505" } };
-      list.push({ redeemed_at: "2026-11-12T11:30:00.000Z", ...payload });
-      return { data: null, error: null };
+      const row = { redeemed_at: "2026-11-12T11:30:00.000Z", ...payload };
+      list.push(row);
+      return { data: returning ? [row] : null, error: null };
     }
     if (action === "update") {
       rows().forEach((r) => Object.assign(r, payload));
       return { data: null, error: null };
     }
     if (action === "delete") {
+      if (db.failDelete) return { data: null, error: { code: "57014" } };
       const gone = new Set(rows());
       db.tables[table] = (db.tables[table] ?? []).filter((r) => !gone.has(r));
       return { data: null, error: null };
@@ -40,7 +44,11 @@ function builder(table: string) {
   };
 
   const b: Record<string, unknown> = {
-    select: (_cols?: string, opts?: { head?: boolean }) => ((head = !!opts?.head), b),
+    select: (_cols?: string, opts?: { head?: boolean }) => {
+      if (action !== "select") returning = true;
+      head = !!opts?.head;
+      return b;
+    },
     insert: (p: Row) => ((action = "insert"), (payload = p), b),
     update: (p: Row) => ((action = "update"), (payload = p), b),
     delete: () => ((action = "delete"), b),
@@ -56,7 +64,8 @@ function builder(table: string) {
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }));
 const own = { event: null as null | Row };
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => own.event }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const revalidatePath = vi.fn();
+vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
 const meals = await import("@/lib/meals");
 const organizer = await import("@/app/(organizer)/admin/events/[eventId]/meals/actions");
@@ -78,6 +87,8 @@ const person = (id: string, over: Row = {}) => ({
 beforeEach(() => {
   own.event = { id: "event-a", slug: "next-stop-lodz" };
   db.failInsert = false;
+  db.failDelete = false;
+  revalidatePath.mockClear();
   db.tables = {
     events: [{ id: "event-a", slug: "next-stop-lodz", name: "Next Stop Łódź" }],
     event_meals: [{ ...lunch }, { ...dinner }],
@@ -96,6 +107,8 @@ describe("wydanie po bilecie", () => {
       ok: true,
       name: "Żaneta Nowak",
       alreadyCheckedIn: false,
+      attendeeId: "a1",
+      checkedInAt: "2026-11-12T11:30:00.000Z",
     });
     expect(db.tables.meal_redemptions).toHaveLength(1);
     expect(db.tables.meal_redemptions[0]).toMatchObject({ redeemed_by: "staff", attendee_id: "a1" });
@@ -108,6 +121,7 @@ describe("wydanie po bilecie", () => {
       name: "Żaneta Nowak",
       alreadyCheckedIn: true,
       checkedInAt: "2026-11-12T11:30:00.000Z",
+      attendeeId: "a1",
     });
     expect(db.tables.meal_redemptions).toHaveLength(1);
   });
@@ -136,6 +150,49 @@ describe("wydanie po bilecie", () => {
     await staff.staffUndoRedemption("tok", "a1");
     expect(db.tables.meal_redemptions.map((r) => r.meal_id)).toEqual(["meal-2"]);
     expect(await staff.staffRedeemById("tok", "a1")).toMatchObject({ ok: true, alreadyCheckedIn: false });
+  });
+
+  it("błąd zapisu cofnięcia rzuca (panel pokaże komunikat), wydanie zostaje", async () => {
+    await staff.staffRedeemByQr("tok", "qr-a1");
+    db.failDelete = true;
+    await expect(staff.staffUndoRedemption("tok", "a1")).rejects.toThrow();
+    await expect(organizer.organizerUndoRedemption("event-a", "meal-1", "a1")).rejects.toThrow();
+    expect(db.tables.meal_redemptions).toHaveLength(1);
+  });
+});
+
+describe("bez przeładowania strony", () => {
+  it("skan, wydanie z listy i cofnięcie nie wołają revalidatePath (obsługa i organizator)", async () => {
+    await staff.staffRedeemByQr("tok", "qr-a1");
+    await staff.staffRedeemById("tok-2", "a1");
+    await staff.staffUndoRedemption("tok", "a1");
+    await organizer.organizerRedeemByQr("event-a", "meal-1", "qr-a1");
+    await organizer.organizerRedeemById("event-a", "meal-2", "a1");
+    await organizer.organizerUndoRedemption("event-a", "meal-1", "a1");
+    await staff.staffMealPresence("tok");
+    await organizer.organizerMealPresence("event-a", "meal-1");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("zmiany ustawień nadal odświeżają stronę", async () => {
+    await organizer.renewMealLink("event-a", "meal-1");
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+
+  it("stan wydań: pary [uczestnik, godzina] tylko tego posiłku; wyłączony link = link_inactive", async () => {
+    await staff.staffRedeemByQr("tok", "qr-a1");
+    db.tables.meal_redemptions.push({ id: "r-x", meal_id: "meal-2", attendee_id: "a1", redeemed_at: "2026-11-12T18:00:00.000Z" });
+    expect(await staff.staffMealPresence("tok")).toEqual({
+      ok: true,
+      present: [["a1", "2026-11-12T11:30:00.000Z"]],
+    });
+    expect(await organizer.organizerMealPresence("event-a", "meal-2")).toEqual({
+      ok: true,
+      present: [["a1", "2026-11-12T18:00:00.000Z"]],
+    });
+    expect(await staff.staffMealPresence("zly")).toEqual({ ok: false, error: "link_inactive" });
+    own.event = null;
+    await expect(organizer.organizerMealPresence("event-a", "meal-1")).rejects.toThrow();
   });
 });
 

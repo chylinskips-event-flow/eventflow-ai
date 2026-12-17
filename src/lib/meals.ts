@@ -137,10 +137,21 @@ async function redeem(
   if (attendee.status !== "approved") return { ok: false, error: "not_approved" };
 
   const name = fullName(attendee);
-  const { error } = await db
+  // attendeeId i godzina wydania w wyniku: panel aktualizuje wiersz u siebie, bez przeładowania listy.
+  const { data: inserted, error } = await db
     .from("meal_redemptions")
-    .insert({ meal_id: meal.id, attendee_id: attendee.id, redeemed_by: source });
-  if (!error) return { ok: true, name, alreadyCheckedIn: false };
+    .insert({ meal_id: meal.id, attendee_id: attendee.id, redeemed_by: source })
+    .select("redeemed_at");
+  if (!error) {
+    const redeemedAt = (inserted as { redeemed_at: string | null }[] | null)?.[0]?.redeemed_at;
+    return {
+      ok: true,
+      name,
+      alreadyCheckedIn: false,
+      attendeeId: attendee.id,
+      ...(redeemedAt ? { checkedInAt: redeemedAt } : {}),
+    };
+  }
   if (error.code !== UNIQUE_VIOLATION) throw new Error("Nie udało się zapisać wydania posiłku.");
 
   const { data: existing } = await db
@@ -149,7 +160,13 @@ async function redeem(
     .eq("meal_id", meal.id)
     .eq("attendee_id", attendee.id)
     .maybeSingle();
-  return { ok: true, name, alreadyCheckedIn: true, checkedInAt: existing?.redeemed_at ?? "" };
+  return {
+    ok: true,
+    name,
+    alreadyCheckedIn: true,
+    checkedInAt: existing?.redeemed_at ?? "",
+    attendeeId: attendee.id,
+  };
 }
 
 export function redeemByQr(meal: Meal, checkInToken: string, source: RedeemedBy) {
@@ -160,12 +177,37 @@ export function redeemById(meal: Meal, attendeeId: string, source: RedeemedBy) {
   return redeem(meal, "id", attendeeId, source);
 }
 
+/** Błąd zapisu rzuca: panel pokaże komunikat zamiast udawać, że cofnięcie się udało. */
 export async function undoRedemption(meal: Meal, attendeeId: string): Promise<void> {
-  await createAdminClient()
+  const { error } = await createAdminClient()
     .from("meal_redemptions")
     .delete()
     .eq("meal_id", meal.id)
     .eq("attendee_id", attendeeId);
+  if (error) throw new Error("Nie udało się cofnąć wydania posiłku.");
+}
+
+/**
+ * Stan wydań do synchronizacji paneli między stanowiskami: [id uczestnika, godzina wydania].
+ * Tylko wydane (keyset po id, komplet także ponad 1000), minimalne kolumny — bez listy osób.
+ * Błąd bazy rzuca TransientDbError.
+ */
+export async function getMealPresence(meal: Meal): Promise<Array<[string, string]>> {
+  const db = createAdminClient();
+  type Redemption = { id: string; attendee_id: string | null; redeemed_at: string };
+  const rows = await selectAllById<Redemption>("meal presence", (after, size) => {
+    let q = db
+      .from("meal_redemptions")
+      .select("id, attendee_id, redeemed_at")
+      .eq("meal_id", meal.id)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+  return rows
+    .filter((r): r is Redemption & { attendee_id: string } => r.attendee_id !== null)
+    .map((r) => [r.attendee_id, r.redeemed_at]);
 }
 
 // ─── Zarządzanie (tylko organizator) ─────────────────────────────────────────

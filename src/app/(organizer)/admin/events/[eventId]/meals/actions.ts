@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getOwnEvent } from "@/lib/events";
 import type { CheckInResult } from "@/lib/reception";
+import type { PresenceResult } from "@/lib/meals-shared";
 import {
   createMeal,
   deleteMeal,
   getEventMeal,
+  getMealPresence,
   redeemById,
   redeemByQr,
   setMealToken,
@@ -22,6 +24,8 @@ async function verifyMeal(eventId: string, mealId: string) {
   return meal;
 }
 
+// Tylko dla zmian ustawień (posiłki, link). Skan, wydanie z listy i cofnięcie nie odświeżają strony:
+// odpowiedź niosłaby całą listę uczestników — panel aktualizuje wiersz z wyniku akcji.
 function refresh(eventId: string, mealId?: string) {
   revalidatePath(`/admin/events/${eventId}/meals`);
   if (mealId) revalidatePath(`/admin/events/${eventId}/meals/${mealId}`);
@@ -60,9 +64,7 @@ export async function organizerRedeemByQr(
   checkInToken: string,
 ): Promise<CheckInResult> {
   const meal = await verifyMeal(eventId, mealId);
-  const result = await redeemByQr(meal, checkInToken, "organizer");
-  refresh(eventId, mealId);
-  return result;
+  return redeemByQr(meal, checkInToken, "organizer");
 }
 
 export async function organizerRedeemById(
@@ -71,9 +73,7 @@ export async function organizerRedeemById(
   attendeeId: string,
 ): Promise<CheckInResult> {
   const meal = await verifyMeal(eventId, mealId);
-  const result = await redeemById(meal, attendeeId, "organizer");
-  refresh(eventId, mealId);
-  return result;
+  return redeemById(meal, attendeeId, "organizer");
 }
 
 export async function organizerUndoRedemption(
@@ -83,5 +83,10 @@ export async function organizerUndoRedemption(
 ): Promise<void> {
   const meal = await verifyMeal(eventId, mealId);
   await undoRedemption(meal, attendeeId);
-  refresh(eventId, mealId);
+}
+
+/** Kto już odebrał posiłek (synchronizacja panelu z innymi stanowiskami). */
+export async function organizerMealPresence(eventId: string, mealId: string): Promise<PresenceResult> {
+  const meal = await verifyMeal(eventId, mealId);
+  return { ok: true, present: await getMealPresence(meal) };
 }

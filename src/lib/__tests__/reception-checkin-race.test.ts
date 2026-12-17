@@ -19,7 +19,7 @@ function builder() {
       if (db.updateError) return { data: null, error: db.updateError };
       const hit = rows();
       hit.forEach((r) => Object.assign(r, payload));
-      return { data: returning ? hit.map((r) => ({ id: r.id })) : null, error: null };
+      return { data: returning ? hit.map((r) => ({ ...r })) : null, error: null };
     }
     return { data: rows(), error: null };
   };
@@ -60,7 +60,9 @@ describe("recepcja: równoległe skany tego samego kodu", () => {
     expect(first).toHaveLength(1);
     expect(again).toHaveLength(2);
     const at = db.attendees[0].checked_in_at;
-    for (const r of again) expect(r).toMatchObject({ alreadyCheckedIn: true, checkedInAt: at });
+    // Panel nanosi wynik na wiersz: id osoby i godzina zapisu także przy nowym wejściu.
+    expect(first[0]).toMatchObject({ attendeeId: "a1", checkedInAt: at });
+    for (const r of again) expect(r).toMatchObject({ alreadyCheckedIn: true, checkedInAt: at, attendeeId: "a1" });
   });
 
   it("drugi skan po pierwszym: „już zameldowany” bez nadpisania", async () => {

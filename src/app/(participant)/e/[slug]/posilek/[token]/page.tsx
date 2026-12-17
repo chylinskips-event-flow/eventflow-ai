@@ -2,7 +2,7 @@ import { UtensilsCrossed } from "lucide-react";
 import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-page";
 import { getMealAttendees, getMealByToken } from "@/lib/meals";
 import { MealPanel } from "@/components/meal-panel";
-import { staffRedeemById, staffRedeemByQr, staffUndoRedemption } from "./actions";
+import { staffMealPresence, staffRedeemById, staffRedeemByQr, staffUndoRedemption } from "./actions";
 
 export default async function StaffMealPage({
   params,
@@ -29,6 +29,7 @@ export default async function StaffMealPage({
           redeemByQrAction={staffRedeemByQr.bind(null, token)}
           redeemByIdAction={staffRedeemById.bind(null, token)}
           undoAction={staffUndoRedemption.bind(null, token)}
+          presenceAction={staffMealPresence.bind(null, token)}
           stickyTopClass="top-0"
         />
       </div>

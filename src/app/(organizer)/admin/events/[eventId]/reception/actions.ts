@@ -11,10 +11,17 @@ import {
   checkInById,
   undoCheckIn,
   getBadgeLabel,
+  getReceptionPresence,
   generateReceptionToken,
   revokeReceptionToken,
   type CheckInResult,
+  type ReceptionPresenceResult,
 } from "@/lib/reception";
+
+// Skan, meldowanie i cofnięcie NIE odświeżają strony (bez revalidatePath): odpowiedź niosłaby
+// całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan innych stanowisk
+// dociąga lekką akcją organizerReceptionPresence. Akcje linku (token) odświeżają — slot linku
+// renderuje serwer.
 
 /** Check-in i identyfikatory — także rola recepcji w zespole organizacji. */
 async function verifyReception(eventId: string) {
@@ -46,9 +53,7 @@ export async function organizerCheckInByQr(
   checkInToken: string,
 ): Promise<CheckInResult> {
   await verifyReception(eventId);
-  const result = await checkInByQr(eventId, checkInToken, "organizer");
-  revalidatePath(`/admin/events/${eventId}/reception`);
-  return result;
+  return checkInByQr(eventId, checkInToken, "organizer");
 }
 
 export async function organizerCheckInById(
@@ -56,9 +61,7 @@ export async function organizerCheckInById(
   attendeeId: string,
 ): Promise<CheckInResult> {
   await verifyReception(eventId);
-  const result = await checkInById(eventId, attendeeId, "organizer");
-  revalidatePath(`/admin/events/${eventId}/reception`);
-  return result;
+  return checkInById(eventId, attendeeId, "organizer");
 }
 
 export async function organizerUndoCheckIn(
@@ -67,7 +70,14 @@ export async function organizerUndoCheckIn(
 ): Promise<void> {
   await verifyReception(eventId);
   await undoCheckIn(eventId, attendeeId);
-  revalidatePath(`/admin/events/${eventId}/reception`);
+}
+
+/** Kto jest obecny (id i godzina) — synchronizacja panelu z innymi stanowiskami co kilkanaście sekund. */
+export async function organizerReceptionPresence(
+  eventId: string,
+): Promise<ReceptionPresenceResult> {
+  await verifyReception(eventId);
+  return { ok: true, present: await getReceptionPresence(eventId) };
 }
 
 export async function organizerGenerateReceptionToken(

@@ -14,7 +14,12 @@ const UNIQUE_EMAIL_ERROR = {
   message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
   details: "Key (event_id, lower(btrim(email)))=(ev1, ania@example.com) already exists.",
 };
-const mail = { confirmation: vi.fn(async () => {}), pending: vi.fn(async () => {}) };
+// Maile idą przez kolejkę (queueAttendeeEmail) — „wysłany” = zakolejkowany danego rodzaju.
+type QueuedJob = { kind: string; eventId: string; attendeeId: string; to: string; templateType?: string };
+const mail = {
+  confirmation: vi.fn(async (_job: QueuedJob) => {}),
+  pending: vi.fn(async (_job: QueuedJob) => {}),
+};
 const cookieSets: string[] = [];
 type AccessLinkStatus = "sent" | "rate_limited" | "unavailable" | "invalid" | "error";
 const requestAccessLinkForEmail = vi.fn<(p: { slug: string; email: unknown }) => Promise<{ status: AccessLinkStatus }>>(
@@ -46,7 +51,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         maybeSingle: async () =>
           failing.table === table ? { data: null, error: DB_TIMEOUT } : { data: rows()[0] ?? null, error: null },
         single: async () => ({
-          data: insertRow ? { qr_code_token: "qr-new", check_in_token: "ci-new" } : null,
+          data: insertRow ? { id: insertRow.id, qr_code_token: "qr-new", check_in_token: "ci-new" } : null,
           error: insertError,
         }),
         insert: (row: Omit<Row, "id">) => {
@@ -84,9 +89,9 @@ vi.mock("next/navigation", () => ({
     throw Object.assign(new Error("NEXT_REDIRECT"), { url });
   },
 }));
-vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: () => mail.confirmation(),
-  sendAttendeePendingApprovalEmail: () => mail.pending(),
+vi.mock("@/lib/email/outbox", () => ({
+  queueAttendeeEmail: (job: QueuedJob) =>
+    job.kind === "attendee_pending" ? mail.pending(job) : mail.confirmation(job),
 }));
 vi.mock("@/lib/entitlements", () => ({ ATTENDEE_LIMIT_MESSAGE: "limit", isAttendeeLimitReached: async () => false }));
 // Limit prób rejestracji: domyślnie przepuszcza; w testach limitu zwraca false.
@@ -192,6 +197,29 @@ describe("rejestracja — duplikaty adresu w jednym wydarzeniu", () => {
     expect((await register("ev1", "expo", "jan@example.com")).status).toBe("redirect");
     expect(inserted).toHaveLength(1);
     expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+  });
+
+  it("nowa rejestracja: potwierdzenie zakolejkowane dla nowego uczestnika, cookie i przekierowanie", async () => {
+    expect((await register("ev1", "expo", "jan@example.com")).status).toBe("redirect");
+    expect(mail.confirmation).toHaveBeenCalledTimes(1);
+    expect(mail.confirmation.mock.calls[0][0]).toMatchObject({
+      kind: "attendee_confirmation",
+      eventId: "ev1",
+      attendeeId: inserted[0].id,
+      to: "jan@example.com",
+      templateType: "registration_confirmed",
+    });
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(1);
+  });
+
+  it("wydarzenie z zatwierdzaniem: zakolejkowany mail o oczekiwaniu, bez potwierdzenia z QR", async () => {
+    db.events[0].requires_approval = true;
+    expect((await register("ev1", "expo", "jan@example.com")).status).toBe("redirect");
+    expect(mail.pending).toHaveBeenCalledTimes(1);
+    expect(mail.pending.mock.calls[0][0]).toMatchObject({ kind: "attendee_pending", attendeeId: inserted[0].id });
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(1);
   });
 
   it("ten sam adres w INNYM wydarzeniu: rejestruje normalnie", async () => {

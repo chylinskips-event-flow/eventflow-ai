@@ -3,7 +3,13 @@ import { StaffHeader, StaffLinkInactive } from "@/components/participant/staff-p
 import { getEventByReceptionToken, getReceptionList } from "@/lib/reception";
 import { hasFeature } from "@/lib/entitlements";
 import { ReceptionPanel } from "@/components/reception-panel";
-import { staffBadgeLabel, staffCheckInByQr, staffCheckInById, staffUndoCheckIn } from "./actions";
+import {
+  staffBadgeLabel,
+  staffCheckInByQr,
+  staffCheckInById,
+  staffReceptionPresence,
+  staffUndoCheckIn,
+} from "./actions";
 
 export default async function StaffReceptionPage({
   params,
@@ -26,6 +32,7 @@ export default async function StaffReceptionPage({
   const checkInById = staffCheckInById.bind(null, token);
   const undoCheckIn = staffUndoCheckIn.bind(null, token);
   const badgeLabel = staffBadgeLabel.bind(null, token);
+  const presence = staffReceptionPresence.bind(null, token);
 
   return (
     <main>
@@ -36,6 +43,7 @@ export default async function StaffReceptionPage({
           checkInByQrAction={checkInByQr}
           checkInByIdAction={checkInById}
           undoCheckInAction={undoCheckIn}
+          presenceAction={presence}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-0"
         />

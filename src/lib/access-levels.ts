@@ -222,7 +222,17 @@ async function checkIn(
     .is("checked_in_at", null)
     .select("checked_in_at");
   if (error) throw new Error("Nie udało się zapisać wejścia.");
-  if (updated && updated.length > 0) return { ok: true, name, alreadyCheckedIn: false };
+  // attendeeId i godzina wejścia w wyniku: panel aktualizuje wiersz u siebie, bez przeładowania listy.
+  if (updated && updated.length > 0) {
+    const checkedInAt = (updated[0] as { checked_in_at: string | null }).checked_in_at;
+    return {
+      ok: true,
+      name,
+      alreadyCheckedIn: false,
+      attendeeId: attendee.id,
+      ...(checkedInAt ? { checkedInAt } : {}),
+    };
+  }
 
   const { data: existing } = await db
     .from("attendee_access")
@@ -231,7 +241,13 @@ async function checkIn(
     .eq("attendee_id", attendee.id)
     .maybeSingle();
   if (!existing) return { ok: false, error: "no_access", name };
-  return { ok: true, name, alreadyCheckedIn: true, checkedInAt: existing.checked_in_at ?? "" };
+  return {
+    ok: true,
+    name,
+    alreadyCheckedIn: true,
+    checkedInAt: existing.checked_in_at ?? "",
+    attendeeId: attendee.id,
+  };
 }
 
 export function checkInByQr(level: AccessLevel, checkInToken: string, source: CheckedInBy) {
@@ -242,12 +258,38 @@ export function checkInById(level: AccessLevel, attendeeId: string, source: Chec
   return checkIn(level, "id", attendeeId, source);
 }
 
+/** Błąd zapisu rzuca: panel pokaże komunikat zamiast udawać, że cofnięcie się udało. */
 export async function undoCheckIn(level: AccessLevel, attendeeId: string): Promise<void> {
-  await createAdminClient()
+  const { error } = await createAdminClient()
     .from("attendee_access")
     .update({ checked_in_at: null, checked_in_by: null })
     .eq("access_level_id", level.id)
     .eq("attendee_id", attendeeId);
+  if (error) throw new Error("Nie udało się cofnąć wejścia.");
+}
+
+/**
+ * Stan wejść do synchronizacji paneli między stanowiskami: [id uczestnika, godzina wejścia].
+ * Tylko osoby, które weszły (keyset po id, komplet także ponad 1000), minimalne kolumny.
+ * Błąd bazy rzuca TransientDbError.
+ */
+export async function getAccessPresence(level: AccessLevel): Promise<Array<[string, string]>> {
+  const db = createAdminClient();
+  type Entry = { id: string; attendee_id: string; checked_in_at: string | null };
+  const rows = await selectAllById<Entry>("access presence", (after, size) => {
+    let q = db
+      .from("attendee_access")
+      .select("id, attendee_id, checked_in_at")
+      .eq("access_level_id", level.id)
+      .not("checked_in_at", "is", null)
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+  return rows
+    .filter((r): r is Entry & { checked_in_at: string } => r.checked_in_at !== null)
+    .map((r) => [r.attendee_id, r.checked_in_at]);
 }
 
 // ─── Uprawnienia (tylko organizator) ─────────────────────────────────────────

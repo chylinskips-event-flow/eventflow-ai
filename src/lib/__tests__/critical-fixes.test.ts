@@ -65,7 +65,7 @@ vi.mock("@/lib/p24", () => ({
   computeNotifySign: () => "sig",
   verifyTransaction: async () => verify.result,
 }));
-vi.mock("@/lib/email/attendee-confirmation", () => ({ sendAttendeeConfirmationEmail: async () => {} }));
+vi.mock("@/lib/email/outbox", () => ({ queueAttendeeEmail: async () => {} }));
 vi.mock("sharp", () => ({ default: () => ({}) }));
 
 const eventActions = await import("@/app/(organizer)/admin/events/[eventId]/actions");
