@@ -44,12 +44,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Kontekst akcji: uczestnik WYŁĄCZNIE z cookie (nigdy z parametru), sesja musi należeć
  * do eventu uczestnika, a organizator musi mieć funkcję live_qa w planie.
- * Wydarzenie i sesja zawsze świeżo (zapis musi widzieć aktualne ustawienia organizatora);
+ * Wydarzenie i sesja domyślnie świeżo (zapis musi widzieć aktualne ustawienia organizatora);
  * błąd bazy ≠ „sesja wygasła”.
+ * `cachedAccess` (głos na pytanie — klika cała sala): dostęp z cache sali, jak w answerPoll, równolegle
+ * z cookie; świeży odczyt tylko wtedy, gdy cache mówi „nie ma sesji”, „bez live_qa” albo „pytania
+ * wyłączone” (np. organizator właśnie je włączył) albo gdy odczyt cache się nie udał (chwilowy błąd —
+ * głos idzie wtedy przez świeży odczyt, zamiast przepaść). Odwrotna zmiana (wyłączenie pytań, odebranie
+ * live_qa) działa z opóźnieniem cache: LIVE_TTL_S plus odświeżanie wpisu w tle (stale-while-revalidate —
+ * pierwsze żądanie po TTL dostaje jeszcze stary wpis), czyli kilka sekund, dopóki sala odpytuje …/state.
  */
 async function participantContext(
   slug: string,
   sessionId: string,
+  { cachedAccess = false }: { cachedAccess?: boolean } = {},
 ): Promise<
   | { error: string }
   | { attendee: Attendee; event: SessionAccess["event"]; session: SessionAccess["session"] }
@@ -58,7 +65,20 @@ async function participantContext(
   let attendee: Attendee | null;
   let access: SessionAccess | null;
   try {
-    [attendee, access] = await Promise.all([getCurrentAttendee(slug), readSessionAccess(slug, sessionId)]);
+    if (cachedAccess) {
+      const [current, live] = await Promise.all([
+        getCurrentAttendee(slug),
+        // Chwilowy błąd odczytu wspólnego cache to nie powód, żeby głos przepadł — wtedy świeży odczyt niżej.
+        getSessionLiveCached(slug, sessionId).catch(() => null),
+      ]);
+      attendee = current;
+      access = live?.access ?? null; // null także po błędzie cache → świeży odczyt
+      if (attendee && (!access || !access.liveQa || !access.session.questions_enabled)) {
+        access = await readSessionAccess(slug, sessionId);
+      }
+    } else {
+      [attendee, access] = await Promise.all([getCurrentAttendee(slug), readSessionAccess(slug, sessionId)]);
+    }
   } catch {
     return { error: TRY_AGAIN };
   }
@@ -124,7 +144,7 @@ export async function askQuestion(
       is_anonymous: isAnonymous,
       target_speaker_id: targetSpeakerId,
     })
-    .select("id, status, vote_count, created_at")
+    .select("id, status, vote_count")
     .single();
   if (error || !created) {
     if (error && isQuestionLimitError(error)) return { status: "error", message: QUESTION_LIMIT_MESSAGE };
@@ -141,7 +161,6 @@ export async function askQuestion(
       content: validated.content,
       status: created.status === "hidden" ? "pending" : created.status,
       vote_count: created.vote_count ?? 0,
-      created_at: created.created_at,
       author: publicAuthorName(isAnonymous, ctx.attendee),
       target: target?.name || null,
       is_mine: true,
@@ -161,7 +180,7 @@ export async function setQuestionVote(
   voted: boolean,
 ): Promise<VoteResult> {
   if (!UUID.test(questionId)) return { status: "error", message: "Pytanie nie istnieje." };
-  const ctx = await participantContext(slug, sessionId);
+  const ctx = await participantContext(slug, sessionId, { cachedAccess: true });
   if ("error" in ctx) return { status: "error", message: ctx.error };
   if (!ctx.session.questions_enabled) {
     return { status: "error", message: "Pytania do tej sesji są wyłączone." };

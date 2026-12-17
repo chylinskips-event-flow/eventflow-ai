@@ -38,7 +38,6 @@ function makeDeps(over: Partial<AccessLinkDeps> = {}) {
       rows.push({ eventId, emailHash, ipHash, at: clock });
       return true;
     },
-    purge: async () => {},
     findApprovedAttendees: async (eventId, email) =>
       eventId !== EVENT.id ? [] : email === REGISTERED ? [ANIA] : email === SHARED ? [JAN, OLA] : [],
     sendLinks,
@@ -243,15 +242,26 @@ describe("requestAccessLinkCore — „Wejdź ponownie”", () => {
     );
   });
 
-  it("błąd sprzątania starych wierszy nie blokuje prośby", async () => {
-    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const d = makeDeps({
-      purge: async () => {
-        throw new Error("purge failed");
-      },
-    });
-    expect((await requestAccessLinkCore(d.deps, req(REGISTERED))).status).toBe("sent");
-    spy.mockRestore();
+  it("nieznany adres IP: każde żądanie ma własny kubełek IP, działa tylko limit na e-mail", async () => {
+    const tryRecord = vi.fn(async (_p: Parameters<AccessLinkDeps["tryRecord"]>[0]) => true);
+    const d = makeDeps({ tryRecord });
+    await requestAccessLinkCore(d.deps, req("a@example.com", "unknown"));
+    await requestAccessLinkCore(d.deps, req("b@example.com", "unknown"));
+    const [first, second] = tryRecord.mock.calls.map((c) => c[0].ipHash);
+    expect(first).not.toBe(second);
+    expect(first).not.toBe(hashForRateLimit("ip", "unknown"));
+  });
+
+  it("nieznany adres IP: wiele osób bez nagłówków nie wyczerpuje wspólnego limitu IP", async () => {
+    for (let i = 0; i < ACCESS_LINK_MAX_PER_IP + 5; i++) {
+      const res = await requestAccessLinkCore(t.deps, req(`osoba${i}@example.com`, "unknown"));
+      expect(res.status).toBe("sent");
+    }
+    // Limit na e-mail nadal działa.
+    for (let i = 0; i < ACCESS_LINK_MAX_PER_EMAIL - 1; i++) {
+      await requestAccessLinkCore(t.deps, req("osoba0@example.com", "unknown"));
+    }
+    expect((await requestAccessLinkCore(t.deps, req("osoba0@example.com", "unknown"))).status).toBe("rate_limited");
   });
 
   it("błąd wysyłki maila nie zmienia odpowiedzi (dzieje się po niej)", async () => {
@@ -274,5 +284,17 @@ describe("clientIpFromHeaders", () => {
     expect(clientIpFromHeaders(new Headers({ "x-forwarded-for": "5.5.5.5, 10.0.0.1" }))).toBe("5.5.5.5");
     expect(clientIpFromHeaders(new Headers({ "x-real-ip": "6.6.6.6" }))).toBe("6.6.6.6");
     expect(clientIpFromHeaders(new Headers())).toBe("unknown");
+  });
+
+  it("kolejność: x-vercel-forwarded-for → x-real-ip → x-forwarded-for", () => {
+    const all = { "x-vercel-forwarded-for": "7.7.7.7", "x-real-ip": "6.6.6.6", "x-forwarded-for": "9.9.9.9, 10.0.0.1" };
+    expect(clientIpFromHeaders(new Headers(all))).toBe("7.7.7.7");
+    expect(clientIpFromHeaders(new Headers({ "x-real-ip": "6.6.6.6", "x-forwarded-for": "9.9.9.9" }))).toBe("6.6.6.6");
+    expect(clientIpFromHeaders(new Headers({ "x-vercel-forwarded-for": " 8.8.8.8 , 10.0.0.2" }))).toBe("8.8.8.8");
+  });
+
+  it("puste nagłówki pomijane", () => {
+    expect(clientIpFromHeaders(new Headers({ "x-vercel-forwarded-for": " ", "x-real-ip": "", "x-forwarded-for": "5.5.5.5" }))).toBe("5.5.5.5");
+    expect(clientIpFromHeaders(new Headers({ "x-forwarded-for": " , " }))).toBe("unknown");
   });
 });

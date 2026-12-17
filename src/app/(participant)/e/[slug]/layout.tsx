@@ -73,8 +73,11 @@ export default async function ParticipantEventLayout({
     );
   }
 
-  const hasMixer = await hasActiveMixerForAttendee(attendee.id);
-  const hasGallery = await canSeeGallery(event, attendee);
+  // Równolegle; obie funkcje są w cache() — strona główna w tym samym żądaniu nie pyta bazy drugi raz.
+  const [hasMixer, hasGallery] = await Promise.all([
+    hasActiveMixerForAttendee(attendee.id),
+    canSeeGallery(event, attendee),
+  ]);
 
   return (
     <div style={themeStyle} {...pageAttrs} className={`${fraunces.variable} flex min-h-full flex-col`}>

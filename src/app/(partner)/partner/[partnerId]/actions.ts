@@ -14,7 +14,12 @@ import {
   validateProfileInput,
 } from "@/lib/partner-portal-core";
 import { ALLOWED_IMAGE_TYPES } from "@/lib/upload-validation";
-import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
+import {
+  IMAGE_SANITIZE_ERROR,
+  IMMUTABLE_CACHE_CONTROL,
+  PUBLIC_IMAGE_SIZES,
+  stripImageMetadata,
+} from "@/lib/image-sanitize";
 
 // Akcje partnera. Autoryzacja przy KAŻDEJ akcji: getPartnerContext (zalogowany +
 // aktywny, nieunieważniony dostęp do TEGO partnera + event dostępny). partnerId z URL
@@ -56,12 +61,16 @@ export async function submitPartnerProfile(
     }
     if (logo.size > PARTNER_LOGO_MAX_BYTES) return { status: "error", message: "Logo może mieć najwyżej 4 MB." };
     // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-    const clean = await stripImageMetadata(logo);
+    const clean = await stripImageMetadata(logo, logo.type, PUBLIC_IMAGE_SIZES.logo);
     if (!clean) return { status: "error", message: IMAGE_SANITIZE_ERROR };
     const path = `${ctx.event.id}/draft-${partnerId}-${Date.now()}.${clean.ext}`;
     const { error: uploadError } = await admin.storage
       .from("partner-logos")
-      .upload(path, clean.body, { contentType: clean.contentType });
+      .upload(path, clean.body, {
+        contentType: clean.contentType,
+        // Ścieżka unikalna (Date.now()), więc plik nigdy się nie zmienia.
+        cacheControl: IMMUTABLE_CACHE_CONTROL,
+      });
     if (uploadError) return { status: "error", message: "Nie udało się wgrać logo." };
     logoUrl = admin.storage.from("partner-logos").getPublicUrl(path).data.publicUrl;
   } else if (formData.get("remove_logo") === "on") {

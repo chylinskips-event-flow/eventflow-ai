@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getPublicEventBySlug } from "@/lib/public-event-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { clientIpFromHeaders } from "@/lib/access-link-core";
 import { deviceFrom, isBot, pageFromPath, visitorHash, visitSource } from "@/lib/page-visits-core";
 
 // Statystyki strony wydarzenia: odsłona albo rejestracja (wysyłane przez navigator.sendBeacon).
@@ -38,8 +39,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const event = await getPublicEventBySlug(slug).catch(() => null);
   if (!event || (event.status !== "published" && event.status !== "live")) return done();
 
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
+  // Ten sam helper co w limitach (x-vercel-forwarded-for → x-real-ip → x-forwarded-for).
+  const ip = clientIpFromHeaders(request.headers);
   const salt = process.env.ANALYTICS_SALT || process.env.SUPABASE_SERVICE_ROLE_KEY || "eventro";
   const { source, medium, campaign } = visitSource({
     utmSource: body.utm_source,

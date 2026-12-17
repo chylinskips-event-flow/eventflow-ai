@@ -7,7 +7,13 @@ const state = {
   api: true,
   daily: true,
   lookups: [] as [string, unknown][],
+  /** Wynik RPC try_consume_rate_limit: 0 = zapisano, 1 = limit klucza wyczerpany. */
+  rpc: { data: 0 as unknown, error: null as null | { code: string } },
+  rpcCalls: [] as { name: string; args: Record<string, unknown> }[],
+  updates: [] as Record<string, unknown>[],
+  afterTasks: [] as (() => Promise<void> | void)[],
 };
+vi.mock("next/server", () => ({ after: (task: () => Promise<void> | void) => state.afterTasks.push(task) }));
 vi.mock("@/lib/entitlements", () => ({ hasFeature: async () => state.api }));
 vi.mock("@/lib/usage-limits", () => ({
   DAILY_LIMITS: { api_requests: 20000 },
@@ -15,12 +21,16 @@ vi.mock("@/lib/usage-limits", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      state.rpcCalls.push({ name, args });
+      return state.rpc;
+    },
     from: (table: string) => {
       const q = {
         select: () => q,
         eq: (c: string, v: unknown) => (table === "organization_api_keys" && state.lookups.push([c, v]), q),
         is: () => q,
-        update: () => q,
+        update: (v: Record<string, unknown>) => (state.updates.push(v), q),
         then: (ok: (v: unknown) => void) => ok({ error: null }),
         maybeSingle: async () =>
           table === "organization_api_keys"
@@ -41,6 +51,11 @@ beforeEach(() => {
   state.suspended = false;
   state.api = true;
   state.lookups = [];
+  state.rpc = { data: 0, error: null };
+  state.rpcCalls = [];
+  state.updates = [];
+  state.afterTasks = [];
+  vi.restoreAllMocks();
 });
 
 async function status(p: ReturnType<typeof authenticateApi>) {
@@ -83,14 +98,45 @@ describe("authenticateApi", () => {
     expect(await status(authenticateApi(req(`Bearer ${key}`), { write: true }))).toBe(200);
   });
 
-  it("ponad 120 zapytań na minutę na klucz → 429 z Retry-After", async () => {
-    state.key = { id: "k-limit", organization_id: "o1", can_write: false, last_used_at: new Date().toISOString() };
-    for (let i = 0; i < 120; i++) await authenticateApi(req(`Bearer ${key}`));
+  it("limit 120/min na klucz liczony w bazie (wspólny dla instancji), klucz limitu bez surowego id", async () => {
+    await authenticateApi(req(`Bearer ${key}`));
+    expect(state.rpcCalls).toHaveLength(1);
+    const { name, args } = state.rpcCalls[0];
+    expect(name).toBe("try_consume_rate_limit");
+    expect(args).toMatchObject({ p_scope: "api", p_limits: [120], p_window_seconds: 60 });
+    expect(args.p_keys).toHaveLength(1);
+    expect(args.p_keys).not.toContain("k1");
+  });
+
+  it("wyczerpany limit minutowy → 429 z Retry-After, bez dalszych sprawdzeń", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    state.rpc = { data: 1, error: null };
     const r = await authenticateApi(req(`Bearer ${key}`));
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.response.status).toBe(429);
       expect(Number(r.response.headers.get("retry-after"))).toBeGreaterThan(0);
     }
+    expect(state.afterTasks).toHaveLength(0);
+  });
+
+  it("błąd bazy przy limicie nie blokuje API (fail-open)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    state.rpc = { data: null, error: { code: "57014" } };
+    expect(await status(authenticateApi(req(`Bearer ${key}`)))).toBe(200);
+  });
+
+  it("last_used_at zapisywany po odpowiedzi (after), najwyżej raz na minutę", async () => {
+    expect(await status(authenticateApi(req(`Bearer ${key}`)))).toBe(200);
+    expect(state.updates).toHaveLength(0);
+    expect(state.afterTasks).toHaveLength(1);
+    await state.afterTasks[0]();
+    expect(state.updates).toHaveLength(1);
+    expect(state.updates[0]).toHaveProperty("last_used_at");
+
+    state.afterTasks = [];
+    state.key!.last_used_at = new Date().toISOString();
+    await authenticateApi(req(`Bearer ${key}`));
+    expect(state.afterTasks).toHaveLength(0);
   });
 });

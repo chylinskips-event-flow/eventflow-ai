@@ -16,7 +16,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { checkProfileQuestProgress } from "@/lib/gamification";
 import { AVATAR_BUCKET, ownedAvatarPath } from "@/lib/avatar-storage";
 import { deleteAttendeeCompletely } from "@/lib/attendee-deletion";
-import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
+import { IMAGE_SANITIZE_ERROR, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
 import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
 
 const SESSION_EXPIRED = "Sesja wygasła. Odśwież stronę.";
@@ -217,7 +217,9 @@ async function uploadAttendeeAvatarImpl(
   }
 
   // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(file);
+  // Awatar wyświetlany jest małym kółkiem: zmniejszamy oryginał (ścieżka stała + upsert,
+  // więc bez długiego cacheControl — świeżość zapewnia ?v= w adresie).
+  const clean = await stripImageMetadata(file, file.type, PUBLIC_IMAGE_SIZES.logo);
   if (!clean) return { status: "error", message: IMAGE_SANITIZE_ERROR };
 
   const supabase = createAdminClient();

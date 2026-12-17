@@ -18,6 +18,8 @@ const ctx = {
   },
   liveQa: true,
   accessError: false,
+  /** Błąd tylko odczytu wspólnego cache sali (getSessionLiveCached), świeży odczyt działa. */
+  liveError: false,
   /** Wspólny dostęp z cache sali (answerPoll); undefined = jak świeży odczyt. */
   cachedAccess: undefined as undefined | null | { event: unknown; session: unknown; liveQa: boolean },
   freshReads: 0,
@@ -45,7 +47,7 @@ vi.mock("@/lib/engagement-live", () => ({
     return freshAccess();
   },
   getSessionLiveCached: async () => {
-    if (ctx.accessError) throw new Error("db down");
+    if (ctx.accessError || ctx.liveError) throw new Error("db down");
     return { asOf: "2026-12-16T10:00:00.000Z", access: ctx.cachedAccess === undefined ? freshAccess() : ctx.cachedAccess, shared: null };
   },
 }));
@@ -116,6 +118,7 @@ beforeEach(() => {
   ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
   ctx.liveQa = true;
   ctx.accessError = false;
+  ctx.liveError = false;
   ctx.cachedAccess = undefined;
   ctx.freshReads = 0;
   ctx.attendeeError = false;
@@ -193,6 +196,8 @@ describe("pytania", () => {
       question: { id: "q-new", content: "Jak?", author: null, is_mine: true, has_voted: false, vote_count: 0 },
     });
     expect(res.at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // Klient nie używa daty pytania (ten sam kształt co w odświeżaniu …/state).
+    expect(res.question).not.toHaveProperty("created_at");
     expect(ops[0]).toEqual({
       table: "questions",
       op: "insert",
@@ -278,6 +283,56 @@ describe("głosy na pytania", () => {
     changedRows = 0;
     expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success", voted: true, vote_count: 4 });
     expect(ops.some((o) => o.op === "delete")).toBe(false);
+  });
+
+  it("dostęp z cache sali (jak answerPoll) — bez świeżego odczytu wydarzenia i sesji", async () => {
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success", vote_count: 5 });
+    expect(ctx.freshReads).toBe(0);
+  });
+
+  it("cache mówi „nie ma sesji”, „bez live_qa” albo „pytania wyłączone”: sprawdza świeżo, zanim odmówi", async () => {
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
+    ctx.cachedAccess = null;
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success" });
+    expect(ctx.freshReads).toBe(1);
+
+    // Organizator przed chwilą włączył pytania — cache jeszcze o tym nie wie.
+    ctx.cachedAccess = { event: ctx.event, session: { ...ctx.session!, questions_enabled: false }, liveQa: true };
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success" });
+    expect(ctx.freshReads).toBe(2);
+
+    ops.length = 0;
+    ctx.cachedAccess = { event: ctx.event, session: ctx.session, liveQa: false };
+    ctx.liveQa = false;
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toEqual({
+      status: "error",
+      message: "Ta funkcja nie jest dostępna dla tego wydarzenia.",
+    });
+    expect(ctx.freshReads).toBe(3);
+    expect(ops).toHaveLength(0);
+  });
+
+  it("chwilowy błąd odczytu cache sali: głos idzie przez świeży odczyt dostępu, a nie przepada", async () => {
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
+    ctx.liveError = true;
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success", vote_count: 5 });
+    expect(ctx.freshReads).toBe(1);
+
+    // Świeży odczyt też zawodzi: „spróbuj za chwilę”, bez zapisu.
+    ops.length = 0;
+    ctx.accessError = true;
+    const res = await a.setQuestionVote("ev", S1, Q1, true);
+    expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
+    expect(ops).toHaveLength(0);
+  });
+
+  it("bez cookie: bez świeżego odczytu dostępu i bez zapisu", async () => {
+    ctx.attendee = null;
+    ctx.cachedAccess = null;
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "error", message: expect.stringMatching(/Sesja wygasła/) });
+    expect(ctx.freshReads).toBe(0);
+    expect(ops).toHaveLength(0);
   });
 
   it("„nie” = delete, licznik −1 (nie poniżej zera)", async () => {

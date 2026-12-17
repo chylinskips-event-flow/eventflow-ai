@@ -2,9 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Ponowna rejestracja na ten sam adres w tym samym wydarzeniu: bez nowego rekordu, link do panelu.
 
-type Row = { id: string; event_id: string; email: string; status: string };
+type Row = { id: string; event_id: string; email: string; status: string; created_at?: string };
 type EventRow = { id: string; slug: string; requires_approval: boolean; status: string; registration_open: boolean; deleted_at: string | null };
-const db = { attendees: [] as Row[], events: [] as EventRow[], ticket_types: [] as { event_id: string; enabled: boolean }[] };
+type OutboxRow = { id: string; attendee_id: string; kind: string; status: string };
+const db = {
+  attendees: [] as Row[],
+  events: [] as EventRow[],
+  ticket_types: [] as { event_id: string; enabled: boolean }[],
+  email_outbox: [] as OutboxRow[],
+};
 const inserted: Row[] = [];
 // Symulacja wyścigu: równoległa rejestracja tego samego adresu zapisała się między sprawdzeniem
 // duplikatu a naszym insertem — baza odrzuca insert (23505 na indeksie aktywnego adresu).
@@ -28,6 +34,8 @@ const requestAccessLinkForEmail = vi.fn<(p: { slug: string; email: unknown }) =>
 // Chwilowa awaria bazy: odczyt z tej tabeli zwraca błąd (jak przekroczony czas zapytania).
 const failing = { table: null as string | null };
 const DB_TIMEOUT = { code: "57014", message: "canceling statement due to statement timeout" };
+// Odczyt kolejki maili kończy się tym błędem (np. brak tabeli przed migracją).
+const outbox = { error: null as { code: string; message: string } | null };
 
 function unescapeLike(pattern: string) {
   return pattern.replace(/\\(.)/g, "$1");
@@ -35,13 +43,14 @@ function unescapeLike(pattern: string) {
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    from: (table: "attendees" | "events" | "ticket_types") => {
+    from: (table: "attendees" | "events" | "ticket_types" | "email_outbox") => {
       const filters: ((r: Record<string, unknown>) => boolean)[] = [];
       let insertRow: Row | null = null;
       let insertError: typeof UNIQUE_EMAIL_ERROR | null = null;
       const rows = () => (db[table] as Record<string, unknown>[]).filter((r) => filters.every((f) => f(r)));
       const b = {
         select: () => b,
+        limit: () => b,
         eq: (col: string, val: unknown) => (filters.push((r) => r[col] === val), b),
         in: (col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), b),
         is: (col: string, val: unknown) => (filters.push((r) => (r[col] ?? null) === val), b),
@@ -49,7 +58,11 @@ vi.mock("@/lib/supabase/admin", () => ({
           filters.push((r) => String(r[col]).toLowerCase() === unescapeLike(pattern).toLowerCase()), b
         ),
         maybeSingle: async () =>
-          failing.table === table ? { data: null, error: DB_TIMEOUT } : { data: rows()[0] ?? null, error: null },
+          table === "email_outbox" && outbox.error
+            ? { data: null, error: outbox.error }
+            : failing.table === table
+              ? { data: null, error: DB_TIMEOUT }
+              : { data: rows()[0] ?? null, error: null },
         single: async () => ({
           data: insertRow ? { id: insertRow.id, qr_code_token: "qr-new", check_in_token: "ci-new" } : null,
           error: insertError,
@@ -108,6 +121,8 @@ const {
   DUPLICATE_PENDING_REGISTRATION_MESSAGE,
   DUPLICATE_REGISTRATION_RATE_LIMITED_MESSAGE,
   DUPLICATE_REGISTRATION_ERROR_MESSAGE,
+  RECENT_REGISTRATION_MS,
+  isRecentRegistration,
 } = await import("@/lib/duplicate-registration");
 const { TRANSIENT_MESSAGE } = await import("@/lib/db-errors");
 const { REGISTRATION_RATE_LIMITED_MESSAGE } = await import("@/lib/registration-rate-limit");
@@ -138,6 +153,8 @@ beforeEach(() => {
   ];
   db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved" }];
   db.ticket_types = [];
+  db.email_outbox = [];
+  outbox.error = null;
   inserted.length = 0;
   race.winner = null;
   failing.table = null;
@@ -404,5 +421,157 @@ describe("rejestracja — limit prób (e-mail i IP)", () => {
     expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_MESSAGE });
     expect(rateLimitCheck).toHaveBeenCalledTimes(1);
     expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("rejestracja — podwójne kliknięcie / druga karta (rekord sprzed chwili)", () => {
+  const secondsAgo = (s: number) => new Date(Date.now() - s * 1000).toISOString();
+
+  const queued = (attendeeId: string, status = "pending", kind = "attendee_confirmation") =>
+    db.email_outbox.push({ id: `o-${db.email_outbox.length}`, attendee_id: attendeeId, kind, status });
+
+  it("zatwierdzony rekord sprzed kilku sekund z potwierdzeniem w kolejce: bez drugiego maila z linkiem, komunikat jak po wysłaniu linku", async () => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(5) }];
+    queued("a0");
+    const res = await register("ev1", "expo", "ania@example.com");
+    expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_MESSAGE });
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+    expect(inserted).toHaveLength(0);
+    expect(cookieSets).toHaveLength(0);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+  });
+
+  it("bez wyroczni: obca osoba wpisująca świeżo zarejestrowany adres widzi to samo co przy starszym rekordzie", async () => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(5) }];
+    queued("a0", "sent");
+    const fresh = await register("ev1", "expo", "ania@example.com");
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(3600) }];
+    const old = await register("ev1", "expo", "ania@example.com");
+    expect(JSON.stringify(fresh)).toBe(JSON.stringify(old));
+    // Ani przekierowania, ani cookie — przeglądarka obcej osoby nie dostaje dostępu.
+    expect(cookieSets).toHaveLength(0);
+  });
+
+  it("świeży rekord z importu (bez potwierdzenia w kolejce): link wysłany, ten sam komunikat", async () => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(5) }];
+    const res = await register("ev1", "expo", "ania@example.com");
+    expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_MESSAGE });
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+    expect(inserted).toHaveLength(0);
+    expect(cookieSets).toHaveLength(0);
+  });
+
+  it.each([
+    ["anulowany", "a0", "cancelled", "attendee_confirmation"],
+    ["nieudany", "a0", "failed", "attendee_confirmation"],
+    ["innego rodzaju", "a0", "sent", "attendee_pending"],
+    ["innego uczestnika", "a-inny", "sent", "attendee_confirmation"],
+  ])("mail w kolejce %s nie wstrzymuje linku", async (_label, attendeeId, status, kind) => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(5) }];
+    queued(attendeeId, status, kind);
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("potwierdzenie dla starszego z dwóch zatwierdzonych rekordów nie wstrzymuje linku dla najnowszego", async () => {
+    db.attendees = [
+      { id: "a-stary", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(30) },
+      { id: "a-nowy", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(2) },
+    ];
+    queued("a-stary", "sent");
+    await register("ev1", "expo", "ania@example.com");
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["brak tabeli (42P01)", { code: "42P01", message: "relation does not exist" }],
+    ["brak tabeli (PGRST205)", { code: "PGRST205", message: "not in schema cache" }],
+    ["błąd zapytania", DB_TIMEOUT],
+  ])("%s przy odczycie kolejki: link wysłany jak dotąd, bez adresu w logach", async (_label, err) => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(5) }];
+    queued("a0");
+    outbox.error = err;
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("ania@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("rekord starszy niż minuta: link wysyłany jak dotąd", async () => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(61) }];
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("świeży, ale tylko oczekujący rekord: komunikat o oczekiwaniu (bez zmian)", async () => {
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "pending", created_at: secondsAgo(5) }];
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_PENDING_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+  });
+
+  it("wyścig (23505), zwycięzca sprzed chwili: bez drugiego maila z linkiem", async () => {
+    db.attendees = [];
+    race.winner = { id: "a-race", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: secondsAgo(0) };
+    queued("a-race");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await register("ev1", "expo", "ania@example.com")).toEqual({
+      status: "already_registered",
+      message: DUPLICATE_REGISTRATION_MESSAGE,
+    });
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    errorLog.mockRestore();
+  });
+
+  it("isRecentRegistration: granice i brak daty", () => {
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    const at = (ms: number) => ({ status: "approved" as const, approvedCreatedAt: new Date(now - ms).toISOString() });
+    expect(isRecentRegistration(at(0), now)).toBe(true);
+    expect(isRecentRegistration(at(RECENT_REGISTRATION_MS - 1), now)).toBe(true);
+    expect(isRecentRegistration(at(RECENT_REGISTRATION_MS), now)).toBe(false);
+    expect(isRecentRegistration(at(-5_000), now)).toBe(true); // zegar bazy minimalnie z przodu
+    expect(isRecentRegistration({ status: "approved", approvedCreatedAt: null }, now)).toBe(false);
+    expect(isRecentRegistration({ status: "approved", approvedCreatedAt: "nie-data" }, now)).toBe(false);
+    expect(isRecentRegistration({ status: "pending", approvedCreatedAt: null }, now)).toBe(false);
+    expect(isRecentRegistration(null, now)).toBe(false);
+  });
+});
+
+describe("rejestracja — równoległe odczyty nie zmieniają kolejności decyzji", () => {
+  it("błąd sprawdzenia biletów przy szkicu: nadal komunikat o szkicu (bilety odbierane po walidacji wydarzenia)", async () => {
+    db.events[0].status = "draft";
+    failing.table = "ticket_types";
+    const res = await register("ev1", "expo", "jan@example.com");
+    expect(res).toEqual({ status: "error", message: "Wydarzenie nie zostało jeszcze opublikowane." });
+    expect(rateLimitCheck).not.toHaveBeenCalled();
+  });
+
+  it("limit prób przy zarejestrowanym adresie: odczyt duplikatu bez skutków (bez linku)", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    db.attendees = [{ id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved", created_at: new Date().toISOString() }];
+    expect(await register("ev1", "expo", "ania@example.com")).toMatchObject({ message: REGISTRATION_RATE_LIMITED_MESSAGE });
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu duplikatu przy wyczerpanym limicie: odpowiedź o limicie, bez nieobsłużonego błędu", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    failing.table = "attendees";
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await register("ev1", "expo", "ania@example.com")).toMatchObject({ message: REGISTRATION_RATE_LIMITED_MESSAGE });
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("ania@example.com");
+    errorLog.mockRestore();
   });
 });

@@ -5,6 +5,12 @@ import {
   applyLocalChanges,
   isNewerSnapshot,
   nextRefreshDelay,
+  etagMatches,
+  refreshBase,
+  snapshotRefreshWindow,
+  touchSnapshot,
+  LIVE_IDLE_REFRESH_MS,
+  LIVE_REFRESH_MS,
   pollRetryDelay,
   createPollSaver,
   POLL_ATTEMPT_TIMEOUT_MS,
@@ -25,7 +31,6 @@ function q(id: string, extra: Partial<LiveSnapshot["questions"][number]> = {}) {
     content: `Pytanie ${id}`,
     status: "pending" as const,
     vote_count: 0,
-    created_at: T0,
     author: null,
     target: null,
     is_mine: false,
@@ -184,6 +189,119 @@ describe("nextRefreshDelay", () => {
     expect(nextRefreshDelay(1, 0.5)).toBe(20_000);
     expect(nextRefreshDelay(2, 0.5)).toBe(40_000);
     expect(nextRefreshDelay(10, 0.5)).toBe(60_000);
+  });
+});
+
+describe("refreshBase — co 10 s tylko w czasie sesji albo przy otwartej ankiecie", () => {
+  const START = Date.parse("2026-12-15T10:00:00.000Z");
+  const END = Date.parse("2026-12-15T11:00:00.000Z");
+  const MIN = 60_000;
+  const w = (over: Partial<Parameters<typeof refreshBase>[1]> = {}) => ({
+    eventLive: true,
+    startsAt: "2026-12-15T10:00:00.000Z",
+    endsAt: "2026-12-15T11:00:00.000Z",
+    pollOpen: false,
+    ...over,
+  });
+
+  it("wydarzenie live: od 10 min przed startem do 20 min po końcu — 10 s (granice włącznie)", () => {
+    expect(refreshBase(START - 10 * MIN, w())).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START + 30 * MIN, w())).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(END + 20 * MIN, w())).toBe(LIVE_REFRESH_MS);
+    expect(LIVE_REFRESH_MS).toBe(10_000);
+  });
+
+  it("wydarzenie live, ale poza oknem sesji — 60 s", () => {
+    expect(refreshBase(START - 10 * MIN - 1, w())).toBe(LIVE_IDLE_REFRESH_MS);
+    expect(refreshBase(END + 20 * MIN + 1, w())).toBe(LIVE_IDLE_REFRESH_MS);
+    expect(refreshBase(START - 24 * 60 * MIN, w())).toBe(LIVE_IDLE_REFRESH_MS);
+    expect(LIVE_IDLE_REFRESH_MS).toBe(60_000);
+  });
+
+  it("wydarzenie opublikowane (bez przełączenia na live) — w godzinach sesji też 10 s, poza nimi 60 s", () => {
+    expect(refreshBase(START + MIN, w({ eventLive: false }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(END + 21 * MIN, w({ eventLive: false }))).toBe(LIVE_IDLE_REFRESH_MS);
+  });
+
+  it("otwarta ankieta — 10 s niezależnie od czasu i statusu", () => {
+    expect(refreshBase(END + 5 * 60 * MIN, w({ pollOpen: true }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START - 5 * 60 * MIN, w({ eventLive: false, pollOpen: true }))).toBe(LIVE_REFRESH_MS);
+  });
+
+  it("sesja bez godzin (albo z nieczytelną datą) w trwającym wydarzeniu — jak dawniej 10 s", () => {
+    expect(refreshBase(START, w({ startsAt: null }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START, w({ endsAt: null }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START, w({ startsAt: "bzdura" }))).toBe(LIVE_REFRESH_MS);
+    expect(refreshBase(START, w({ startsAt: null, eventLive: false }))).toBe(LIVE_IDLE_REFRESH_MS);
+  });
+
+  it("z nextRefreshDelay: 60 s z rozrzutem, backoff nie przekracza 60 s", () => {
+    expect(nextRefreshDelay(0, 0.5, LIVE_IDLE_REFRESH_MS)).toBe(60_000);
+    expect(nextRefreshDelay(3, 0.5, LIVE_IDLE_REFRESH_MS)).toBe(60_000);
+  });
+});
+
+describe("snapshotRefreshWindow — rytm z najnowszej migawki, a nie z renderu strony", () => {
+  const START = Date.parse("2026-12-15T10:00:00.000Z");
+  const rendered = { eventLive: false, startsAt: "2026-12-15T10:00:00.000Z", endsAt: "2026-12-15T11:00:00.000Z" };
+
+  it("przed pierwszą migawką z trasy (render strony bez window) — wartości z propsów", () => {
+    expect(snapshotRefreshWindow(snapshot(T0, { poll: null }), rendered)).toEqual({ ...rendered, pollOpen: false });
+  });
+
+  it("karta otwarta przed „live”: po przełączeniu wydarzenia migawka przestawia rytm na 10 s", () => {
+    const noTimes = { ...rendered, startsAt: null, endsAt: null };
+    const before = snapshot(T0, { poll: null });
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(before, noTimes))).toBe(LIVE_IDLE_REFRESH_MS);
+    const after = snapshot(T1, { poll: null, window: { ...noTimes, eventLive: true } });
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(after, noTimes))).toBe(LIVE_REFRESH_MS);
+  });
+
+  it("przesunięta sesja: godziny z migawki; otwarta ankieta z migawki", () => {
+    const moved = { eventLive: true, startsAt: "2026-12-15T14:00:00.000Z", endsAt: "2026-12-15T15:00:00.000Z" };
+    const s = snapshot(T1, { poll: null, window: moved });
+    expect(snapshotRefreshWindow(s, { ...rendered, eventLive: true })).toEqual({ ...moved, pollOpen: false });
+    expect(refreshBase(START + 30 * 60_000, snapshotRefreshWindow(s, rendered))).toBe(LIVE_IDLE_REFRESH_MS);
+    expect(snapshotRefreshWindow(snapshot(T1, { window: moved }), rendered).pollOpen).toBe(true);
+  });
+
+  it("304 (touchSnapshot) zachowuje okno z ostatniej migawki", () => {
+    const s = snapshot(T0, { window: { ...rendered, eventLive: true } });
+    expect(touchSnapshot(s, T1)?.window).toEqual({ ...rendered, eventLive: true });
+  });
+});
+
+describe("etagMatches", () => {
+  it("dokładny, z listy, słaby (W/) i *", () => {
+    expect(etagMatches('"abc"', '"abc"')).toBe(true);
+    expect(etagMatches('"x", "abc"', '"abc"')).toBe(true);
+    expect(etagMatches('W/"abc"', '"abc"')).toBe(true);
+    expect(etagMatches("*", '"abc"')).toBe(true);
+  });
+  it("brak nagłówka albo inny ETag — nie pasuje", () => {
+    expect(etagMatches(null, '"abc"')).toBe(false);
+    expect(etagMatches("", '"abc"')).toBe(false);
+    expect(etagMatches('"abd"', '"abc"')).toBe(false);
+  });
+});
+
+describe("touchSnapshot — 304: ta sama treść z nowszą chwilą odczytu", () => {
+  it("przesuwa asOf, treść bez zmian", () => {
+    const s = snapshot(T0);
+    const t = touchSnapshot(s, T1);
+    expect(t).toEqual({ ...s, asOf: T1 });
+  });
+  it("starszy, równy, brak albo niepoprawny nagłówek — null (bez zmiany stanu)", () => {
+    const s = snapshot(T1);
+    expect(touchSnapshot(s, T0)).toBeNull();
+    expect(touchSnapshot(s, T1)).toBeNull();
+    expect(touchSnapshot(s, null)).toBeNull();
+    expect(touchSnapshot(s, "zzzz")).toBeNull();
+  });
+  it("po 304 lokalne kliknięcie sprzed odczytu wygasa jak przy pełnej migawce", () => {
+    const local: LocalChanges = { ...NO_LOCAL_CHANGES, votes: { q1: { voted: true, vote_count: 4, at: T1 } } };
+    const touched = touchSnapshot(snapshot(T0), T2)!;
+    expect(pruneLocalChanges(touched.asOf, local).votes).toEqual({});
   });
 });
 

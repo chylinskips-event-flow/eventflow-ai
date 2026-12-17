@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { invalidatePublicEvent } from "@/lib/public-event-tags";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { stripImageMetadata } from "@/lib/image-sanitize";
+import { IMMUTABLE_CACHE_CONTROL, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
 import { getOwnEvent } from "@/lib/events";
 import { PARTNER_TIERS } from "@/lib/partner-options";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
@@ -74,15 +74,15 @@ async function uploadPartnerLogoAndUpdateRecord(
     return "too_large";
   }
 
-  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(logo);
+  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS), zmniejszoną do rozmiaru logo.
+  const clean = await stripImageMetadata(logo, logo.type, PUBLIC_IMAGE_SIZES.logo);
   if (!clean) return "invalid_type";
 
   const path = `${eventId}/${partnerId}-${Date.now()}.${clean.ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("partner-logos")
-    .upload(path, clean.body, { contentType: clean.contentType, upsert: true });
+    .upload(path, clean.body, { contentType: clean.contentType, upsert: true, cacheControl: IMMUTABLE_CACHE_CONTROL });
 
   if (uploadError) {
     return "upload_error";

@@ -166,6 +166,7 @@ export default async function SessionPage({
           questionsEnabled={session.questions_enabled !== false}
           canRate={canRateSession(session, status, now)}
           autoRefresh={status === "live" || status === "published"}
+          refreshWindow={{ eventLive: status === "live", startsAt: session.starts_at, endsAt: session.ends_at }}
           speakers={session.speakers.map(({ speaker }) => ({
             id: speaker.id,
             name: [speaker.first_name, speaker.last_name].filter(Boolean).join(" ") || "Prelegent",

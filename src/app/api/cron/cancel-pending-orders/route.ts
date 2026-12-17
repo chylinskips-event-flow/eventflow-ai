@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { purgeClosedInquiries } from "@/lib/sales-inquiry-retention";
 import { purgeOldUsageCounters } from "@/lib/usage-limits";
 import { purgeOldRateLimitHits } from "@/lib/registration-rate-limit";
+import { purgeOldAccessLinkRequests } from "@/lib/access-link";
 import { processOutbox, purgeOldEmailOutbox, type OutboxRunResult } from "@/lib/email/outbox";
 
 export const runtime = "nodejs";
@@ -17,7 +18,8 @@ export const maxDuration = 300;
 // This daily sweep just keeps the orders table tidy and quantity_sold accurate.
 // Przy okazji: usuwa zapytania z /kontakt zamknięte ponad 12 miesięcy temu (osobny cron
 // nie jest potrzebny — limit zadań cyklicznych w Vercel). Czyści też liczniki limitu prób
-// rejestracji starsze niż doba (rate_limit_hits). Dosyła zaległe maile z kolejki (email_outbox)
+// rejestracji starsze niż doba (rate_limit_hits) i wiersze limitu „Wejdź ponownie”
+// (attendee_access_link_requests). Dosyła zaległe maile z kolejki (email_outbox)
 // i usuwa stare wpisy kolejki.
 const TTL_MINUTES = 20;
 
@@ -45,6 +47,7 @@ export async function GET(request: NextRequest) {
   const inquiriesDeleted = await purgeClosedInquiries();
   await purgeOldUsageCounters();
   await purgeOldRateLimitHits();
+  await purgeOldAccessLinkRequests();
 
   // Kolejka maili: błąd tu nie może zatrzymać sprzątania zamówień.
   let emailOutbox: OutboxRunResult | { error: string };
