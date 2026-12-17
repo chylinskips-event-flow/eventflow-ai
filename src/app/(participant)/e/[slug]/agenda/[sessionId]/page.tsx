@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarDays, Clock, LogIn, MapPin, Tag } from "lucide-react";
 import { getRegistrationUnavailableReason } from "@/lib/events";
 import { getPublicEventBySlug, getPublicSessionById } from "@/lib/public-event-cache";
-import { getSessionLiveCached, LIVE_TTL_S } from "@/lib/engagement-live";
+import { getSessionLiveCached, isSessionLiveFresh } from "@/lib/engagement-live";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { isProgramVisible } from "@/lib/event-stages";
 import { getOrigin } from "@/lib/request-origin";
@@ -117,8 +117,7 @@ export default async function SessionPage({
   const access = live?.access?.event.id === event.id ? live.access : null;
   // unstable_cache po wygaśnięciu oddaje stary wpis i odświeża go w tle — po przerwie w ruchu mógłby
   // być sprzed wielu minut (np. z pytaniem już ukrytym przez moderatora). Za stary wpis = świeży odczyt.
-  const liveAgeMs = live ? Date.now() - Date.parse(live.asOf) : Infinity;
-  const sharedFresh = access && liveAgeMs <= 2 * LIVE_TTL_S * 1000 ? (live?.shared ?? null) : null;
+  const sharedFresh = access && live && isSessionLiveFresh(live.asOf) ? (live.shared ?? null) : null;
   const liveQa = access ? access.liveQa : await hasFeature(event.organization_id, "live_qa");
   const engagement = liveQa
     ? await getParticipantEngagement(session.id, attendee.id, sharedFresh)

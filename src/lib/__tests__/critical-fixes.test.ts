@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Poprawki z raportu testów (20.11): właściciel przy akcjach wydarzenia, usuwanie zdjęć galerii,
 // ponawianie weryfikacji P24, treść strony powitalnej jako tekst. Bez bazy: atrapy klientów.
 
-const calls = { vercel: [] as string[], storageRemove: [] as string[][], orderUpdates: [] as unknown[], userClient: 0 };
+const calls = { vercel: [] as string[], storageRemove: [] as string[][], orderUpdates: [] as unknown[], rpc: [] as string[], userClient: 0 };
+/** Wynik RPC w atrapie klienta admina (domyślnie: brak funkcji — ścieżka sprzed migracji). */
+const rpcResult = { value: { data: null, error: { code: "PGRST202" } } as { data: unknown; error: unknown } };
 const own = { event: null as null | Record<string, unknown> };
 const vercel = {
   add: { ok: true } as Record<string, unknown>,
@@ -55,7 +57,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       return b;
     },
     storage: { from: () => ({ remove: async (paths: string[]) => (calls.storageRemove.push(paths), {}) }) },
-    rpc: async () => ({ data: null, error: null }),
+    rpc: async (fn: string) => (calls.rpc.push(fn), rpcResult.value),
   }),
 }));
 
@@ -77,6 +79,8 @@ beforeEach(() => {
   calls.vercel = [];
   calls.storageRemove = [];
   calls.orderUpdates = [];
+  calls.rpc = [];
+  rpcResult.value = { data: null, error: { code: "PGRST202" } };
   calls.userClient = 0;
   own.event = null;
   vercel.add = { ok: true };
@@ -161,7 +165,16 @@ describe("webhook P24", () => {
     expect(calls.orderUpdates).toEqual([]);
   });
 
-  it("odmowa P24 (płatność nieudana): zamówienie anulowane jak dotąd", async () => {
+  it("odmowa P24 (płatność nieudana): anulowanie i zwolnienie miejsc jedną funkcją SQL", async () => {
+    verify.result = { ok: true, data: { status: "failed" } };
+    rpcResult.value = { data: 1, error: null };
+    const res = await notify();
+    expect(res.status).toBe(200);
+    expect(calls.rpc).toEqual(["cancel_pending_order_release"]);
+    expect(calls.orderUpdates).toEqual([]);
+  });
+
+  it("odmowa P24 przed migracją (brak funkcji): zamówienie anulowane jak dotąd", async () => {
     verify.result = { ok: true, data: { status: "failed" } };
     const res = await notify();
     expect(res.status).toBe(200);

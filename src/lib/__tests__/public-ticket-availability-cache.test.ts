@@ -90,7 +90,7 @@ describe("getPublicTicketTypesCached", () => {
     const first = await mod.getPublicTicketTypesCached("ev1");
     expect(first.map((t) => [t.id, t.effective_sold])).toEqual([["a", 4]]);
     expect(cacheOpts[0]).toEqual({
-      key: "public-ticket-availability-v1|ev1",
+      key: "public-ticket-availability-v2|ev1",
       tags: [eventTag("ev1")],
       revalidate: mod.PUBLIC_TICKET_AVAILABILITY_TTL_S,
     });
@@ -111,13 +111,42 @@ describe("getPublicTicketTypesCached", () => {
     });
     const before = await mod.getPublicTicketTypesCached("ev1", new Date("2026-12-20T09:00:00Z"));
     expect(before.map((t) => t.id)).toEqual(["now"]);
-    expect((store.get("public-ticket-availability-v1|ev1") as { id: string }[]).map((t) => t.id)).toEqual([
+    expect((store.get("public-ticket-availability-v2|ev1") as { rows: { id: string }[] }).rows.map((t) => t.id)).toEqual([
       "now",
       "soon",
     ]);
     const after = await mod.getPublicTicketTypesCached("ev1", new Date("2026-12-20T10:00:01Z"));
     expect(after.map((t) => t.id)).toEqual(["now", "soon"]);
     expect(db.calls).toHaveLength(1);
+  });
+
+  it("wpis starszy niż 2 × TTL (po dłuższej ciszy, stale-while-revalidate): świeży odczyt zamiast starych miejsc", async () => {
+    const t0 = Date.parse("2026-12-20T09:00:00Z");
+    const now = vi.spyOn(Date, "now").mockReturnValue(t0);
+    try {
+      db.rpc.get_public_ticket_availability = () => ({ data: [row({ id: "a", effective_sold: 1 })], error: null });
+      await mod.getPublicTicketTypesCached("ev1");
+      db.rpc.get_public_ticket_availability = () => ({ data: [row({ id: "a", effective_sold: 10 })], error: null });
+
+      // Do 2 × TTL wpis z cache jest jeszcze pokazywany.
+      now.mockReturnValue(t0 + 2 * mod.PUBLIC_TICKET_AVAILABILITY_TTL_S * 1000);
+      db.calls = [];
+      expect((await mod.getPublicTicketTypesCached("ev1"))[0].effective_sold).toBe(1);
+      expect(db.calls).toEqual([]);
+
+      // Później atrapa (jak Next po ciszy) oddaje stary wpis — strona czyta świeżo.
+      now.mockReturnValue(t0 + 2 * mod.PUBLIC_TICKET_AVAILABILITY_TTL_S * 1000 + 1);
+      expect((await mod.getPublicTicketTypesCached("ev1"))[0].effective_sold).toBe(10);
+      expect(db.calls).toEqual(["get_public_ticket_availability"]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("wpis w starym kształcie (same wiersze, bez fetchedAt): świeży odczyt", async () => {
+    store.set("public-ticket-availability-v2|ev1", [row({ id: "stary" })]);
+    db.rpc.get_public_ticket_availability = () => ({ data: [row({ id: "a" })], error: null });
+    expect((await mod.getPublicTicketTypesCached("ev1")).map((t) => t.id)).toEqual(["a"]);
   });
 
   it("błąd ścisłego odczytu nie trafia do cache; świeży odczyt ratuje wyświetlenie", async () => {
@@ -134,6 +163,12 @@ describe("getPublicTicketTypesCached", () => {
     db.rpc.get_public_ticket_availability = () => ({ data: null, error: { code: "57014" } });
     const err = await mod.getPublicTicketTypesCached("ev1").catch((e) => e);
     expect(isTransientDbError(err)).toBe(true);
+  });
+
+  it("stary wpis i baza nie odpowiada przy świeżym odczycie: pokazujemy stary wpis zamiast błędu", async () => {
+    store.set("public-ticket-availability-v2|ev1", { fetchedAt: 0, rows: [row({ id: "stary" })] });
+    db.rpc.get_public_ticket_availability = () => ({ data: null, error: { code: "57014" } });
+    expect((await mod.getPublicTicketTypesCached("ev1")).map((t) => t.id)).toEqual(["stary"]);
   });
 
   it("bez migracji: stare RPC (paid + active_pending), także w cache", async () => {

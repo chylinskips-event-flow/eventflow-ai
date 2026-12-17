@@ -35,6 +35,8 @@ const NEW_FUNCTIONS: [string, string][] = [
   ["ticket_pool_events_to_reconcile", ""],
   ["expire_pending_orders", "int"],
   ["get_public_ticket_availability", "uuid"],
+  ["cancel_pending_order_release", "uuid, text"],
+  ["mark_paid_order_overbooked", "uuid"],
 ];
 
 describe("migracja: licznik puli biletów", () => {
@@ -130,6 +132,35 @@ describe("migracja: licznik puli biletów", () => {
     expect(b).toContain("set status = 'cancelled'");
     expect(b).toContain("quantity_sold = greatest(0, tt.quantity_sold - s.qty)");
     expect(b).toContain("least(coalesce(p_limit, 500), 5000)");
+  });
+
+  it("cancel_pending_order_release: tylko pending, blokady zamówienie → typy po id, anulowanie i zwolnienie w jednej funkcji", () => {
+    const b = body("cancel_pending_order_release");
+    expect(header("cancel_pending_order_release")).toContain("p_order_id uuid, p_p24_order_id text default null");
+    expect(header("cancel_pending_order_release")).toContain("returns int");
+    expect(b).toContain("where o.id = p_order_id for update;");
+    expect(b).toContain("if not found or v_status <> 'pending' then return -1; end if;");
+    expect(b).toMatch(/order by tt\.id for update of tt;/);
+    // Kolejność blokad jak w expire_pending_orders / confirm_paid_order: zamówienie, potem typy.
+    expect(b.indexOf("for update;")).toBeLessThan(b.indexOf("for update of tt"));
+    expect(b.indexOf("for update of tt")).toBeLessThan(b.indexOf("update public.orders"));
+    expect(b).toContain("set status = 'cancelled', p24_order_id = coalesce(p_p24_order_id, o.p24_order_id)");
+    expect(b).toContain("quantity_sold = greatest(0, tt.quantity_sold - s.qty)");
+    // Wszystkie pozycje (także typy bez limitu) — jak dotychczasowa pętla unreserve w webhooku.
+    expect(b).not.toContain("quantity_total");
+  });
+
+  it("mark_paid_order_overbooked: tylko paid bez biletów, status i zwolnienie miejsc w jednej funkcji", () => {
+    const b = body("mark_paid_order_overbooked");
+    expect(header("mark_paid_order_overbooked")).toContain("returns int");
+    expect(b).toContain("where o.id = p_order_id for update;");
+    expect(b).toContain(
+      "if not found or v_status <> 'paid' or exists (select 1 from public.tickets t where t.order_id = p_order_id) then return -1; end if;",
+    );
+    expect(b.indexOf("for update;")).toBeLessThan(b.indexOf("for update of tt"));
+    expect(b.indexOf("for update of tt")).toBeLessThan(b.indexOf("update public.orders"));
+    expect(b).toContain("set status = 'paid_overbooked'");
+    expect(b).toContain("quantity_sold = greatest(0, tt.quantity_sold - s.qty)");
   });
 
   it("dostępność publiczna: effective_sold = quantity_sold − wygasłe pending (warunek z try_reserve), NULL bez limitu", () => {

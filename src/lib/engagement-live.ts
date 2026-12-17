@@ -22,6 +22,15 @@ import type { EventStatus } from "@/lib/engagement-core";
 export const LIVE_TTL_S = 5;
 
 /**
+ * Czy wpis cache sali jest dość świeży do pełnego renderu strony (najwyżej 2 × LIVE_TTL_S).
+ * unstable_cache po ciszy oddaje stary wpis i odświeża go w tle — taki wpis pomijamy.
+ */
+export function isSessionLiveFresh(asOf: string, now: number = Date.now()): boolean {
+  const age = now - Date.parse(asOf);
+  return Number.isFinite(age) && age <= 2 * LIVE_TTL_S * 1000;
+}
+
+/**
  * Wydarzenie i sesja potrzebne do sprawdzenia, czy uczestnik może zadawać pytania i głosować.
  * Wspólne dla wszystkich uczestników: odświeżanie bierze je z cache (razem z pytaniami), akcje czytają świeżo.
  * Tożsamości uczestnika NIE ma tutaj: cookie sprawdza zawsze świeżo getCurrentAttendee().

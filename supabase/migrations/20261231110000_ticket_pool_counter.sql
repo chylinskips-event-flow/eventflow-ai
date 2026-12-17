@@ -22,6 +22,10 @@
 -- 7. expire_pending_orders(p_limit) — atomowe anulowanie porzuconych zamówień (pending, starsze niż
 --    20 min, p24_session_id LIKE 'p24_%' — jak dotychczasowy cron) i zwolnienie ich miejsc w jednej
 --    transakcji. Blokady: najpierw zamówienia, potem typy biletów w stałej kolejności (jak confirm_paid_order).
+-- 7a. cancel_pending_order_release(p_order_id, p_p24_order_id) — płatność nieudana (webhook P24):
+--    anulowanie oczekującego zamówienia i zwolnienie jego miejsc w jednej transakcji (bez okna dla korekty).
+-- 7b. mark_paid_order_overbooked(p_order_id) — opłacone zamówienie bez biletu (adres już zarejestrowany):
+--    'paid' → 'paid_overbooked' i zwolnienie miejsc w jednej transakcji.
 -- 8. get_public_ticket_availability(p_event_id) — typy biletów z effective_sold = quantity_sold minus
 --    wygasłe rezerwacje, czyli dokładnie warunek z try_reserve_ticket_quantity (NULL dla typów bez limitu).
 --    Koszt zależy od liczby oczekujących zamówień, a nie od liczby sprzedanych biletów.
@@ -295,6 +299,129 @@ $$;
 
 REVOKE ALL ON FUNCTION public.expire_pending_orders(int) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.expire_pending_orders(int) TO service_role;
+
+-- ── 7a. Płatność nieudana: anulowanie i zwolnienie miejsc w jednej transakcji ──
+-- Webhook P24 robił to w osobnych wywołaniach (UPDATE zamówienia, potem unreserve_ticket_quantity
+-- dla każdej pozycji). Nocna korekta między nimi obniżała licznik (zamówienie już 'cancelled'),
+-- a zwolnienie obniżało go drugi raz — licznik za niski, kasa sprzedaje ponad pulę.
+-- Blokady jak w expire_pending_orders: zamówienie, potem typy biletów po id.
+-- Miejsca wracają dla każdej pozycji, także typów bez limitu (jak dotychczasowa pętla w webhooku).
+-- p24_order_id: zapisywany jak dotąd (NULL = bez zmiany).
+-- Zwraca liczbę zwolnionych miejsc albo -1, gdy zamówienia nie ma lub nie jest 'pending' (bez zmian).
+CREATE OR REPLACE FUNCTION public.cancel_pending_order_release(
+  p_order_id     uuid,
+  p_p24_order_id text DEFAULT NULL
+)
+RETURNS int
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_status   text;
+  v_released int;
+BEGIN
+  SELECT o.status
+    INTO v_status
+    FROM public.orders o
+   WHERE o.id = p_order_id
+     FOR UPDATE;
+
+  IF NOT FOUND OR v_status <> 'pending' THEN
+    RETURN -1;
+  END IF;
+
+  PERFORM 1
+     FROM public.ticket_types tt
+    WHERE tt.id IN (SELECT oi.ticket_type_id FROM public.order_items oi WHERE oi.order_id = p_order_id)
+    ORDER BY tt.id
+      FOR UPDATE OF tt;
+
+  UPDATE public.orders o
+     SET status       = 'cancelled',
+         p24_order_id = COALESCE(p_p24_order_id, o.p24_order_id)
+   WHERE o.id = p_order_id;
+
+  WITH s AS (
+    SELECT oi.ticket_type_id AS tt_id, SUM(oi.quantity)::int AS qty
+      FROM public.order_items oi
+     WHERE oi.order_id = p_order_id
+     GROUP BY oi.ticket_type_id
+  ), u AS (
+    UPDATE public.ticket_types tt
+       SET quantity_sold = GREATEST(0, tt.quantity_sold - s.qty),
+           updated_at    = now()
+      FROM s
+     WHERE tt.id = s.tt_id
+    RETURNING s.qty
+  )
+  SELECT COALESCE(SUM(u.qty), 0)::int INTO v_released FROM u;
+
+  RETURN v_released;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cancel_pending_order_release(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_pending_order_release(uuid, text) TO service_role;
+
+-- ── 7b. Opłacone zamówienie bez biletu (adres już zarejestrowany) ─────────
+-- Webhook po confirm_paid_order: żaden bilet nie powstał, bo kupujący zarejestrował się w międzyczasie.
+-- Dawniej najpierw zwalniał miejsca, potem zmieniał status — gdy zmiana statusu zawiodła, zamówienie
+-- zostawało 'paid' z pozycją i bez biletu: przeliczenie liczy je jako sprzedane, więc nocna korekta
+-- co noc dokładała zwolnione miejsce z powrotem. Tu status i zwolnienie są jedną transakcją.
+-- Tylko zamówienie 'paid' bez żadnego biletu; zwalnia wszystkie pozycje (zamówienie 'paid_overbooked'
+-- nie zajmuje puli — tak liczy ticket_pool_recount). Blokady: zamówienie, potem typy biletów po id.
+-- Zwraca liczbę zwolnionych miejsc albo -1 (zamówienia nie ma, nie jest 'paid' albo ma bilet — bez zmian).
+CREATE OR REPLACE FUNCTION public.mark_paid_order_overbooked(p_order_id uuid)
+RETURNS int
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_status   text;
+  v_released int;
+BEGIN
+  SELECT o.status
+    INTO v_status
+    FROM public.orders o
+   WHERE o.id = p_order_id
+     FOR UPDATE;
+
+  IF NOT FOUND OR v_status <> 'paid'
+     OR EXISTS (SELECT 1 FROM public.tickets t WHERE t.order_id = p_order_id) THEN
+    RETURN -1;
+  END IF;
+
+  PERFORM 1
+     FROM public.ticket_types tt
+    WHERE tt.id IN (SELECT oi.ticket_type_id FROM public.order_items oi WHERE oi.order_id = p_order_id)
+    ORDER BY tt.id
+      FOR UPDATE OF tt;
+
+  UPDATE public.orders o
+     SET status = 'paid_overbooked'
+   WHERE o.id = p_order_id;
+
+  WITH s AS (
+    SELECT oi.ticket_type_id AS tt_id, SUM(oi.quantity)::int AS qty
+      FROM public.order_items oi
+     WHERE oi.order_id = p_order_id
+     GROUP BY oi.ticket_type_id
+  ), u AS (
+    UPDATE public.ticket_types tt
+       SET quantity_sold = GREATEST(0, tt.quantity_sold - s.qty),
+           updated_at    = now()
+      FROM s
+     WHERE tt.id = s.tt_id
+    RETURNING s.qty
+  )
+  SELECT COALESCE(SUM(u.qty), 0)::int INTO v_released FROM u;
+
+  RETURN v_released;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.mark_paid_order_overbooked(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_paid_order_overbooked(uuid) TO service_role;
 
 -- ── 8. Dostępność do wyświetlenia ──────────────────────────────────────────
 -- Wszystkie typy wydarzenia (także wyłączone — filtruje wywołujący), kolejność jak na stronie.

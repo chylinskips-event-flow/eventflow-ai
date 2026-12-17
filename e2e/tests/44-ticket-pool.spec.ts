@@ -3,7 +3,8 @@ import { admin, anon } from "../helpers";
 
 // Licznik puli biletów (migracja 20261231110000_ticket_pool_counter.sql) na lokalnym Supabase:
 // równoległe rezerwacje przy limicie, przeliczenie przy włączeniu limitu, kontrola spójności
-// (raport, korekta, osłona świeżej rezerwacji), atomowe wygaszanie porzuconych zamówień i zgodność
+// (raport, korekta, osłona świeżej rezerwacji), atomowe wygaszanie porzuconych zamówień, atomowe anulowanie
+// po nieudanej płatności i oznaczenie opłaconego zamówienia bez biletu, oraz zgodność
 // effective_sold z dotychczasowym get_ticket_types_with_availability (paid + active_pending).
 //
 // Bez przeglądarki — tylko baza (klient service_role). Plik jest niezależny od innych: tworzy własne
@@ -197,6 +198,8 @@ test("funkcje puli niedostępne dla klucza publicznego (anon)", async () => {
     ["unreserve_ticket_quantity", { p_ticket_type_id: id, p_quantity: 1 }],
     ["reconcile_ticket_pools", { p_event_id: null, p_fix: true }],
     ["expire_pending_orders", { p_limit: 1 }],
+    ["cancel_pending_order_release", { p_order_id: "00000000-0000-0000-0000-000000000000", p_p24_order_id: null }],
+    ["mark_paid_order_overbooked", { p_order_id: "00000000-0000-0000-0000-000000000000" }],
     ["get_public_ticket_availability", { p_event_id: (await ensureEvent()).eventId }],
   ] as const) {
     const { error } = await client.rpc(fn, args);
@@ -287,6 +290,78 @@ test("expire_pending_orders: porzucone zamówienia P24 anulowane i miejsca zwoln
   expect((await ticketType(id)).quantity_sold).toBe(3);
 });
 
+test("cancel_pending_order_release: pending → cancelled i miejsca zwolnione raz; ponowne wywołanie i inne statusy bez zmian", async () => {
+  const db = admin();
+  const id = await insertTicketType({ name: "E2E44 Płatność nieudana", quantity_total: 10 });
+  const mine = async () => (await reconcile(false)).filter((r) => r.ticket_type_id === id);
+
+  expect(await reserve(id, 2)).toBe(true);
+  const failed = await insertOrder(id, { status: "pending", ageMinutes: 2, quantity: 2 });
+  expect(await reserve(id)).toBe(true);
+  const paid = await insertOrder(id, { status: "paid", prefix: "free" });
+  expect((await ticketType(id)).quantity_sold).toBe(3);
+
+  const first = await db.rpc("cancel_pending_order_release", { p_order_id: failed, p_p24_order_id: "e2e44-fail" });
+  expect(first.error).toBeNull();
+  expect(first.data, "zwolnione 2 miejsca").toBe(2);
+  const { data: row } = await db.from("orders").select("status, p24_order_id").eq("id", failed).single();
+  expect(row).toEqual({ status: "cancelled", p24_order_id: "e2e44-fail" });
+  expect((await ticketType(id)).quantity_sold).toBe(1);
+  expect(await mine(), "licznik zgodny z przeliczeniem").toEqual([]);
+
+  // Ponowne powiadomienie: zamówienie już anulowane — bez drugiego zwolnienia.
+  const second = await db.rpc("cancel_pending_order_release", { p_order_id: failed, p_p24_order_id: "e2e44-fail-2" });
+  expect(second.error).toBeNull();
+  expect(second.data).toBe(-1);
+  expect((await ticketType(id)).quantity_sold).toBe(1);
+  const { data: again } = await db.from("orders").select("p24_order_id").eq("id", failed).single();
+  expect(again?.p24_order_id, "p24_order_id bez zmiany").toBe("e2e44-fail");
+
+  // Zamówienie opłacone: bez zmian.
+  const onPaid = await db.rpc("cancel_pending_order_release", { p_order_id: paid, p_p24_order_id: null });
+  expect(onPaid.data).toBe(-1);
+  const { data: paidRow } = await db.from("orders").select("status").eq("id", paid).single();
+  expect(paidRow?.status).toBe("paid");
+  expect((await ticketType(id)).quantity_sold).toBe(1);
+
+  // Nieistniejące zamówienie: -1.
+  const missing = await db.rpc("cancel_pending_order_release", { p_order_id: "00000000-0000-0000-0000-000000000000" });
+  expect(missing.data).toBe(-1);
+
+  // Typ bez limitu: zwolnienie jak w dotychczasowej pętli unreserve w webhooku.
+  const unlimited = await insertTicketType({ name: "E2E44 Płatność nieudana (bez limitu)", quantity_total: null });
+  expect(await reserve(unlimited)).toBe(true);
+  const failedUnlimited = await insertOrder(unlimited, { status: "pending", ageMinutes: 1 });
+  const u = await db.rpc("cancel_pending_order_release", { p_order_id: failedUnlimited });
+  expect(u.data).toBe(1);
+  expect((await ticketType(unlimited)).quantity_sold).toBe(0);
+});
+
+test("mark_paid_order_overbooked: paid bez biletu → paid_overbooked i miejsca zwolnione raz; z biletem bez zmian", async () => {
+  const db = admin();
+  const id = await insertTicketType({ name: "E2E44 Opłacone bez biletu", quantity_total: 10 });
+  expect(await reserve(id, 2)).toBe(true);
+  const noTicket = await insertOrder(id, { status: "paid", total: 2000, quantity: 2 });
+  expect(await reserve(id)).toBe(true);
+  const withTicket = await insertOrder(id, { status: "paid", total: 1000 });
+  await insertTicket(withTicket, id, await insertAttendee("zbiletem"));
+  expect((await ticketType(id)).quantity_sold).toBe(3);
+
+  const first = await db.rpc("mark_paid_order_overbooked", { p_order_id: noTicket });
+  expect(first.error).toBeNull();
+  expect(first.data).toBe(2);
+  const { data: row } = await db.from("orders").select("status").eq("id", noTicket).single();
+  expect(row?.status).toBe("paid_overbooked");
+  expect((await ticketType(id)).quantity_sold).toBe(1);
+  expect((await reconcile(false)).filter((r) => r.ticket_type_id === id), "bez dryfu licznika").toEqual([]);
+
+  expect((await db.rpc("mark_paid_order_overbooked", { p_order_id: noTicket })).data, "drugie wywołanie").toBe(-1);
+  expect((await db.rpc("mark_paid_order_overbooked", { p_order_id: withTicket })).data, "zamówienie z biletem").toBe(-1);
+  const { data: kept } = await db.from("orders").select("status").eq("id", withTicket).single();
+  expect(kept?.status).toBe("paid");
+  expect((await ticketType(id)).quantity_sold).toBe(1);
+});
+
 test("zgodność: effective_sold = paid + active_pending ze starego RPC w kolejnych scenariuszach", async () => {
   const { eventId } = await ensureEvent();
   const db = admin();
@@ -315,11 +390,11 @@ test("zgodność: effective_sold = paid + active_pending ze starego RPC w kolejn
   await insertOrder(id, { status: "pending", ageMinutes: 30 });
   await check("wygasła rezerwacja");
 
-  // Płatność nieudana (webhook: anulowanie, potem zwolnienie miejsca).
+  // Płatność nieudana (webhook: anulowanie i zwolnienie miejsca w jednej funkcji).
   expect(await reserve(id)).toBe(true);
   const failedPay = await insertOrder(id, { status: "pending", ageMinutes: 2 });
-  await db.from("orders").update({ status: "cancelled" }).eq("id", failedPay);
-  await db.rpc("unreserve_ticket_quantity", { p_ticket_type_id: id, p_quantity: 1 });
+  const { data: releasedFailed } = await db.rpc("cancel_pending_order_release", { p_order_id: failedPay, p_p24_order_id: "e2e44-f" });
+  expect(releasedFailed).toBe(1);
   await check("anulowana płatność");
 
   // Opłacone bez miejsca (paid_overbooked).
