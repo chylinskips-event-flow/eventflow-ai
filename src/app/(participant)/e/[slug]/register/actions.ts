@@ -29,6 +29,10 @@ import {
   parseRequiredFields,
   profileFromForm,
 } from "@/lib/attendee-fields";
+import {
+  checkRegistrationRateLimit,
+  REGISTRATION_RATE_LIMITED_MESSAGE,
+} from "@/lib/registration-rate-limit";
 
 export type RegisterAttendeeState = {
   status: "idle" | "error" | "already_registered";
@@ -128,6 +132,12 @@ async function registerAttendeeUnsafe(
   );
   if (missing) return { status: "error", message: missing };
   if (await eventUsesTickets(event.id)) return { status: "error", message: TICKETS_ONLY_MESSAGE };
+
+  // Limit prób (e-mail i IP) przed sprawdzeniem duplikatu, zapisem i mailem: po przekroczeniu
+  // odpowiedź jest taka sama dla adresu nowego i już zarejestrowanego.
+  if (!(await checkRegistrationRateLimit({ eventId: event.id, email: trimmedEmail, headers: await headers() }))) {
+    return { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true };
+  }
 
   // Ten sam adres już zarejestrowany w tym wydarzeniu → bez nowego rekordu, link do panelu.
   const duplicateMessage = await handleDuplicateRegistration({

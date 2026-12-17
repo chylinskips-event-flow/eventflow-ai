@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { BadgeLabelResult } from "@/lib/badge-label-core";
 import { isEventOpenForStaff } from "@/lib/staff-link";
 import { buildEventApexUrl } from "@/lib/event-url";
+import { selectAllById } from "@/lib/paginate";
 
 
 export type ReceptionAttendee = {
@@ -39,18 +40,38 @@ export async function getEventByReceptionToken(
 
 // ─── Listy uczestników (tylko approved, tylko pola recepcji) ─────────────────
 
+const plCollator = new Intl.Collator("pl");
+
+/** Nazwisko, imię (polska kolejność liter), na końcu id — ta sama kolejność przy każdym odczycie. */
+function byName(a: ReceptionAttendee, b: ReceptionAttendee): number {
+  return (
+    plCollator.compare(a.last_name ?? "", b.last_name ?? "") ||
+    plCollator.compare(a.first_name ?? "", b.first_name ?? "") ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
+/**
+ * Komplet zatwierdzonych: PostgREST oddaje najwyżej 1000 wierszy na zapytanie, więc stronami po id,
+ * potem alfabetycznie w JS. Liczniki panelu („X / N przyszło”) liczą się z tej listy, więc musi być
+ * pełna. Błąd bazy rzuca TransientDbError — niepełna lista wyglądałaby jak „tej osoby nie ma”.
+ */
 export async function getReceptionList(
   eventId: string,
 ): Promise<ReceptionAttendee[]> {
   const db = createAdminClient();
-  const { data } = await db
-    .from("attendees")
-    .select("id, first_name, last_name, company, checked_in_at")
-    .eq("event_id", eventId)
-    .eq("status", "approved")
-    .order("last_name", { ascending: true })
-    .order("first_name", { ascending: true });
-  return data ?? [];
+  const rows = await selectAllById<ReceptionAttendee>("reception list", (after, size) => {
+    let q = db
+      .from("attendees")
+      .select("id, first_name, last_name, company, checked_in_at")
+      .eq("event_id", eventId)
+      .eq("status", "approved")
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+  return rows.sort(byName);
 }
 
 // ─── Etykieta identyfikatora (druk na recepcji) ──────────────────────────────

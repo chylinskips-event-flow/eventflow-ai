@@ -7,6 +7,7 @@ import {
   type PlanRow,
 } from "@/lib/entitlements-core";
 import type { PlatformSelection } from "@/lib/platform-selection";
+import { fetchAllByKey } from "@/lib/paginate";
 
 export type { PlatformSelection };
 
@@ -103,15 +104,36 @@ type SelectionRow = {
 
 /** Wybory pakietów na czas testów. Błąd (np. migracja niezastosowana) = brak wyborów, panel działa dalej. */
 async function planSelections(): Promise<SelectionRow[]> {
-  const { data, error } = await createAdminClient()
-    .from("plan_selections")
-    .select("organization_id, plan_key, selected_by, created_at, updated_at")
-    .range(0, 4999);
+  const admin = createAdminClient();
+  const { data, error } = await allByOrg<SelectionRow>((after, size) => {
+    let q = admin.from("plan_selections").select("organization_id, plan_key, selected_by, created_at, updated_at");
+    if (after != null) q = q.gt("organization_id", after);
+    return q.order("organization_id", { ascending: true }).limit(size);
+  });
   if (error) {
-    console.error("[platform] plan_selections read failed:", error.message);
+    console.error("[platform] plan_selections read failed:", errorCode(error));
     return [];
   }
-  return (data ?? []) as SelectionRow[];
+  return data;
+}
+
+type KeyPage<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
+
+/**
+ * Komplet wierszy tabeli kluczowanej organization_id (keyset). PostgREST ucina każdy select do 1000
+ * wierszy — także `.range(0, 4999)` — więc dawne odczyty „do 5000” po cichu gubiły organizacje.
+ */
+function allByOrg<T extends { organization_id: string }>(page: (after: string | null, size: number) => KeyPage<T>) {
+  return fetchAllByKey<T, "organization_id">(page, { key: "organization_id" });
+}
+
+function errorMessage(error: unknown): string {
+  return (error as { message?: string } | null)?.message ?? "unknown";
+}
+
+/** Do logów tylko kod błędu (bez treści zapytania). */
+function errorCode(error: unknown): string {
+  return (error as { code?: string } | null)?.code ?? "unknown";
 }
 
 /** E-maile właścicieli z Supabase Auth (stronicowane). */
@@ -156,42 +178,76 @@ async function getEventCounts(
 
 export async function listOrganizations(): Promise<PlatformOrganization[]> {
   const admin = createAdminClient();
+  type OrgRow = {
+    id: string;
+    name: string;
+    slug: string;
+    owner_user_id: string;
+    billing_email: string | null;
+    created_at: string;
+  };
+  type SubRow = PlatformSubscription & { organization_id: string };
+  type OverrideDbRow = PlatformOverride & { organization_id: string };
+  type SuspensionRow = { organization_id: string; reason: string | null; created_at: string };
   const [orgs, events, subs, overrides, suspensions, plans, emails, selections] = await Promise.all([
-    admin
-      .from("organizations")
-      .select("id, name, slug, owner_user_id, billing_email, created_at")
-      .order("created_at", { ascending: false })
-      .range(0, 4999),
-    admin.rpc("platform_org_event_counts"),
-    admin
-      .from("subscriptions")
-      .select("organization_id, plan_key, status, current_period_end, stripe_subscription_id")
-      .range(0, 4999),
-    admin
-      .from("entitlement_overrides")
-      .select("organization_id, plan_key, features, limits, reason, expires_at, updated_at")
-      .range(0, 4999),
-    admin.from("organization_suspensions").select("organization_id, reason, created_at").range(0, 4999),
+    // Komplet organizacji stronami po id; kolejność (najnowsze na górze) ustawiamy niżej.
+    fetchAllByKey<OrgRow>((after, size) => {
+      let q = admin.from("organizations").select("id, name, slug, owner_user_id, billing_email, created_at");
+      if (after != null) q = q.gt("id", after);
+      return q.order("id", { ascending: true }).limit(size);
+    }),
+    // Funkcja zwraca wiersz na organizację — też podlega limitowi 1000, więc stronami po organization_id.
+    allByOrg<{ organization_id: string; events: number }>((after, size) => {
+      let q = admin.rpc("platform_org_event_counts").select("organization_id, events");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size) as unknown as KeyPage<{
+        organization_id: string;
+        events: number;
+      }>;
+    }),
+    allByOrg<SubRow>((after, size) => {
+      let q = admin
+        .from("subscriptions")
+        .select("organization_id, plan_key, status, current_period_end, stripe_subscription_id");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size);
+    }),
+    allByOrg<OverrideDbRow>((after, size) => {
+      let q = admin
+        .from("entitlement_overrides")
+        .select("organization_id, plan_key, features, limits, reason, expires_at, updated_at");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size);
+    }),
+    allByOrg<SuspensionRow>((after, size) => {
+      let q = admin.from("organization_suspensions").select("organization_id, reason, created_at");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size);
+    }),
     getPlans(),
     ownerEmails(),
     planSelections(),
   ]);
   for (const res of [orgs, events, subs, overrides, suspensions]) {
-    if (res.error) throw new Error(`platform read failed: ${res.error.message}`);
+    if (res.error) throw new Error(`platform read failed: ${errorMessage(res.error)}`);
   }
 
   const eventCount = new Map<string, number>();
-  for (const row of (events.data ?? []) as { organization_id: string; events: number }[]) {
+  for (const row of events.data) {
     eventCount.set(row.organization_id, Number(row.events));
   }
-  const subBy = new Map((subs.data ?? []).map((s) => [s.organization_id as string, s]));
-  const ovBy = new Map((overrides.data ?? []).map((o) => [o.organization_id as string, o]));
-  const susBy = new Map((suspensions.data ?? []).map((s) => [s.organization_id as string, s]));
+  const subBy = new Map(subs.data.map((s) => [s.organization_id, s]));
+  const ovBy = new Map(overrides.data.map((o) => [o.organization_id, o]));
+  const susBy = new Map(suspensions.data.map((s) => [s.organization_id, s]));
   const selBy = new Map(selections.map((s) => [s.organization_id, s]));
   const planBy = new Map(plans.map((p) => [p.key, p]));
   const now = new Date();
+  // Najnowsze organizacje na górze (jak dawne ORDER BY created_at DESC), remis po id.
+  const orgRows = [...orgs.data].sort((a, b) =>
+    a.created_at !== b.created_at ? (a.created_at < b.created_at ? 1 : -1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
 
-  return (orgs.data ?? []).map((o) => {
+  return orgRows.map((o) => {
     const subscription = (subBy.get(o.id) ?? null) as PlatformSubscription | null;
     const override = (ovBy.get(o.id) ?? null) as PlatformOverride | null;
     const suspension = susBy.get(o.id) ?? null;
@@ -243,16 +299,29 @@ export async function listEvents(organizationId?: string): Promise<PlatformEvent
 
   const [events, eventSus, orgSus] = await Promise.all([
     query,
-    admin.from("event_suspensions").select("event_id, reason, created_at").range(0, 9999),
-    admin.from("organization_suspensions").select("organization_id").range(0, 4999),
+    // Zawieszenia: komplet stronami po kluczu (pojedynczy select ucina się na 1000 wierszach).
+    fetchAllByKey<{ event_id: string; reason: string | null; created_at: string }, "event_id">(
+      (after, size) => {
+        let q = admin.from("event_suspensions").select("event_id, reason, created_at");
+        if (after != null) q = q.gt("event_id", after);
+        return q.order("event_id", { ascending: true }).limit(size);
+      },
+      { key: "event_id" },
+    ),
+    allByOrg<{ organization_id: string }>((after, size) => {
+      let q = admin.from("organization_suspensions").select("organization_id");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size);
+    }),
   ]);
-  for (const res of [events, eventSus, orgSus]) {
-    if (res.error) throw new Error(`platform read failed: ${res.error.message}`);
+  if (events.error) throw new Error(`platform read failed: ${events.error.message}`);
+  for (const res of [eventSus, orgSus]) {
+    if (res.error) throw new Error(`platform read failed: ${errorMessage(res.error)}`);
   }
 
   const counts = await getEventCounts((events.data ?? []).map((e) => e.id as string));
-  const susBy = new Map((eventSus.data ?? []).map((s) => [s.event_id as string, s]));
-  const suspendedOrgs = new Set((orgSus.data ?? []).map((s) => s.organization_id as string));
+  const susBy = new Map(eventSus.data.map((s) => [s.event_id, s]));
+  const suspendedOrgs = new Set(orgSus.data.map((s) => s.organization_id));
 
   return (events.data ?? []).map((e) => {
     const org = e.organizations as unknown as { name: string } | null;
@@ -354,10 +423,16 @@ export async function listExternalSiteEvents(organizationId?: string): Promise<E
   if (organizationId) query = query.eq("organization_id", organizationId);
   const [events, trust] = await Promise.all([
     query,
-    admin.from("organization_redirect_trust").select("organization_id").range(0, 4999),
+    allByOrg<{ organization_id: string }>((after, size) => {
+      let q = admin.from("organization_redirect_trust").select("organization_id");
+      if (after != null) q = q.gt("organization_id", after);
+      return q.order("organization_id", { ascending: true }).limit(size);
+    }),
   ]);
   if (events.error) throw new Error(`platform read failed: ${events.error.message}`);
-  const trusted = new Set((trust.data ?? []).map((t) => t.organization_id as string));
+  // Jak dotąd: błąd odczytu zaufania = brak zatwierdzeń (lista działa dalej), ale bez cichego ucinania.
+  if (trust.error) console.error("[platform] redirect trust read failed:", errorCode(trust.error));
+  const trusted = new Set(trust.data.map((t) => t.organization_id));
   return (events.data ?? []).map((e) => ({
     id: e.id as string,
     name: e.name as string,

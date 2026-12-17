@@ -34,11 +34,15 @@ function builder(table: string) {
 }
 
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }));
+const recipientsRead = { fail: false };
 vi.mock("@/lib/contact-requests", () => ({
-  getEventFollowupRecipients: async (eventId: string) => [
+  getEventFollowupRecipients: async (eventId: string) => {
+    if (recipientsRead.fail) throw Object.assign(new Error("[db] followup recipients read failed: 57014"), { code: "57014" });
+    return [
     { email: `a@${eventId}.pl`, first_name: "Ala", contacts: [{ name: "Jan" }] },
     { email: `b@${eventId}.pl`, first_name: "Ola", contacts: [] },
-  ],
+    ];
+  },
 }));
 const sent: { to: string; eventName: string }[] = [];
 const mail = { fail: false };
@@ -67,6 +71,7 @@ const ev = (id: string, over: Row = {}): Row => ({
 beforeEach(() => {
   sent.length = 0;
   mail.fail = false;
+  recipientsRead.fail = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
   db.tables = { events: [], event_suspensions: [], organization_suspensions: [] };
 });
@@ -147,5 +152,17 @@ describe("jednokrotność", () => {
     db.tables.events = [ev("x")];
     expect(await runPostEventFollowup(NOW)).toEqual({ events: 1, emails: 0, failed: 1 });
     expect(db.tables.events[0].followup_sent_at).not.toBeNull();
+  });
+});
+
+describe("błąd odczytu adresatów", () => {
+  it("event zostaje bez stempla (adresaci czytani przed rezerwacją), następne uruchomienie wysyła", async () => {
+    db.tables.events = [ev("x")];
+    recipientsRead.fail = true;
+    expect(await runPostEventFollowup(NOW)).toEqual({ events: 0, emails: 0, failed: 0 });
+    expect(db.tables.events[0].followup_sent_at).toBeNull();
+    recipientsRead.fail = false;
+    expect(await runPostEventFollowup(NOW + 3600_000)).toEqual({ events: 1, emails: 1, failed: 0 });
+    expect(sent).toHaveLength(1);
   });
 });

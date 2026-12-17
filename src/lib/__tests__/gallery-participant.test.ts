@@ -30,7 +30,7 @@ function builder(table: string) {
     maybeSingle: run,
     then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => run().then(res, rej),
   };
-  for (const m of ["eq", "in", "lt", "gte", "is", "not", "order"]) {
+  for (const m of ["eq", "neq", "in", "lt", "gt", "gte", "is", "not", "order", "limit"]) {
     b[m] = (...args: unknown[]) => (q.filters.push([m, ...args]), b);
   }
   return b;
@@ -128,8 +128,21 @@ function seed(opts: { settings?: unknown; photos?: Photo[]; reports?: Report[]; 
       const v = eqv(q, col);
       if (v !== undefined) rows = rows.filter((r) => r[col as keyof Report] === v);
     }
+    const neqStatus = q.filters.find((f) => f[0] === "neq" && f[1] === "status")?.[2];
+    if (neqStatus !== undefined) rows = rows.filter((r) => r.status !== neqStatus);
     if ((q.opts as { head?: boolean } | undefined)?.head) return { count: rows.length };
-    return { data: eqv(q, "id") ? rows[0] ?? null : rows };
+    if (eqv(q, "id")) return { data: rows[0] ?? null };
+    // Jak PostgREST: keyset (gt id), porządek, limit i ciche ucięcie do 1000 wierszy.
+    const after = q.filters.find((f) => f[0] === "gt" && f[1] === "id")?.[2] as string | undefined;
+    if (after !== undefined) rows = rows.filter((r) => r.id > after);
+    const order = q.filters.find((f) => f[0] === "order")?.[1];
+    if (order === "id") rows = [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (order === "created_at") {
+      const at = (r: Report) => String((r as Report & { created_at?: string }).created_at ?? "");
+      rows = [...rows].sort((a, b) => at(b).localeCompare(at(a)));
+    }
+    const limit = q.filters.find((f) => f[0] === "limit")?.[1] as number | undefined;
+    return { data: rows.slice(0, Math.min(limit ?? Infinity, 1000)) };
   };
   db.tables.event_photo_tags = (q) => {
     if (q.op !== "select") return {};
@@ -528,5 +541,36 @@ describe("chwilowy błąd bazy ≠ „galeria niedostępna”", () => {
     const res = await participant.reportParticipantPhoto("next-stop-lodz", P1, "remove_me", "");
     expect(res).toEqual({ ok: false, error: TRANSIENT_MESSAGE });
     expect(inserts("event_photo_reports")).toHaveLength(0);
+  });
+});
+
+describe("zgłoszenia powyżej limitu 1000 wierszy", () => {
+  const rid = (n: number) => `r-${String(n).padStart(6, "0")}`;
+  const many = (count: number, status: string): Report[] =>
+    Array.from({ length: count }, (_, n) => ({
+      id: rid(n),
+      event_id: EVENT_A,
+      photo_id: null,
+      attendee_id: ATT_B,
+      status,
+      created_at: new Date(Date.UTC(2026, 9, 1) + n * 1000).toISOString(),
+    }));
+
+  it("1200 otwartych zgłoszeń: zdjęcie zgłoszone jako ostatnie (poza pierwszą stroną) dalej ukryte", async () => {
+    const reports = many(1200, "pending");
+    reports.push({ id: "r-zzz", event_id: EVENT_A, photo_id: P2, attendee_id: ATT_B, status: "pending" });
+    seed({ reports });
+    const page = await lib.listParticipantPhotos(EVENT_A, ATT_A);
+    expect(page.photos.map((p) => p.id).sort()).toEqual([P1, P3].sort());
+  });
+
+  it("organizator: stare otwarte zgłoszenie nie znika za 1100 rozpatrzonymi; historia to 30 ostatnich", async () => {
+    const reports = many(1100, "kept");
+    reports.unshift({ id: "r-old", event_id: EVENT_A, photo_id: P1, attendee_id: ATT_B, status: "pending" });
+    seed({ reports });
+    const res = await lib.listPhotoReports(EVENT_A);
+    expect(res.pending.map((r) => r.id)).toEqual(["r-old"]);
+    expect(res.resolved).toHaveLength(30);
+    expect(res.resolved[0].id).toBe(rid(1099));
   });
 });

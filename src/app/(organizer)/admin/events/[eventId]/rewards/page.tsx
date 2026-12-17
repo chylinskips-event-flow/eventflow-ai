@@ -11,6 +11,20 @@ import { RewardCard } from "./reward-card";
 import { RedeemSection } from "./redeem-section";
 import { featureGate } from "@/lib/entitlements";
 import { FeatureLockedPage } from "@/components/upgrade-notice";
+import { fetchAllByKey, selectAllById } from "@/lib/paginate";
+import { throwIfDbError } from "@/lib/db-errors";
+
+type PickerAttendee = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  company: string | null;
+  points: number;
+};
+
+type Redemption = { reward_id: string; attendee_id: string };
+
+const plCollator = new Intl.Collator("pl");
 
 export default async function RewardsPage({
   params,
@@ -26,30 +40,25 @@ export default async function RewardsPage({
 
   const supabase = createAdminClient();
 
-  const [
-    { data: rawRewards },
-    { data: rawRedemptions },
-    { data: rawAttendees },
-  ] = await Promise.all([
+  // PostgREST oddaje najwyżej 1000 wierszy na zapytanie: uczestników (lista do wydania nagrody)
+  // czytamy stronami po id i sortujemy w JS; nagród jest kilka, więc zwykły select.
+  const [{ data: rawRewards }, rawAttendees] = await Promise.all([
     supabase
       .from("rewards")
       .select("id, name, description, points_required, stock, image_url, badge_label")
       .eq("event_id", eventId)
       .order("points_required", { ascending: true }),
-    supabase
-      .from("reward_redemptions")
-      .select("reward_id, attendee_id")
-      .in(
-        "reward_id",
-        // placeholder — pobrany poniżej po rewards
-        ["00000000-0000-0000-0000-000000000000"],
-      ),
-    supabase
-      .from("attendees")
-      .select("id, first_name, last_name, company, points")
-      .eq("event_id", eventId)
-      .eq("status", "approved")
-      .order("last_name", { ascending: true }),
+    selectAllById<PickerAttendee>("rewards picker attendees", (after, size) => {
+      let q = supabase
+        .from("attendees")
+        .select("id, first_name, last_name, company, points")
+        .eq("event_id", eventId)
+        .eq("status", "approved")
+        .order("id", { ascending: true })
+        .limit(size);
+      if (after !== null) q = q.gt("id", after);
+      return q;
+    }),
   ]);
 
   const rewards: RewardForEdit[] = (rawRewards ?? []).map((r) => ({
@@ -62,30 +71,41 @@ export default async function RewardsPage({
     badge_label: (r.badge_label as string | null) ?? null,
   }));
 
-  // Pobierz redempcje dla rzeczywistych ID nagród
-  const rewardIds = rewards.map((r) => r.id);
-  const { data: redemptionsData } = rewardIds.length > 0
-    ? await supabase
-        .from("reward_redemptions")
-        .select("reward_id, attendee_id")
-        .in("reward_id", rewardIds)
-    : { data: [] };
-  void rawRedemptions; // unused placeholder
-
-  const redemptions = (redemptionsData ?? []) as { reward_id: string; attendee_id: string }[];
+  // Wydania w komplecie: licznik „Wydane nagrody” i to, kto już odebrał (dialog wydania).
+  // reward_redemptions nie ma kolumny id (klucz: reward_id + attendee_id), więc stronami po
+  // attendee_id osobno dla każdej nagrody.
+  const perReward = await Promise.all(
+    rewards.map(async (reward) => {
+      const { data, error } = await fetchAllByKey<Redemption, "attendee_id">(
+        (after, size) => {
+          let q = supabase
+            .from("reward_redemptions")
+            .select("reward_id, attendee_id")
+            .eq("reward_id", reward.id)
+            .order("attendee_id", { ascending: true })
+            .limit(size);
+          if (after !== null) q = q.gt("attendee_id", after);
+          return q;
+        },
+        { key: "attendee_id" },
+      );
+      throwIfDbError("reward redemptions", error as { code?: string } | null);
+      return data;
+    }),
+  );
+  const redemptions = perReward.flat();
 
   const redemptionCountMap: Record<string, number> = {};
   for (const r of redemptions) {
     redemptionCountMap[r.reward_id] = (redemptionCountMap[r.reward_id] ?? 0) + 1;
   }
 
-  const attendees = (rawAttendees ?? []) as {
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-    company: string | null;
-    points: number;
-  }[];
+  const attendees = rawAttendees.sort(
+    (a, b) =>
+      plCollator.compare(a.last_name ?? "", b.last_name ?? "") ||
+      plCollator.compare(a.first_name ?? "", b.first_name ?? "") ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
 
   const lowStock = rewards.filter((r) => r.stock !== null && r.stock <= 3).length;
 

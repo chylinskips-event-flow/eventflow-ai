@@ -27,6 +27,7 @@ import {
 } from "@/lib/gallery-core";
 import { DEFAULT_GALLERY_SETTINGS, isUuid, signedUrls, type GallerySettings } from "@/lib/gallery";
 import { isTransientDbError, throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 
 // ── Kontekst i dostęp ──────────────────────────────────────────────────────
 
@@ -105,7 +106,8 @@ type VisibleRow = { id: string; thumb_path: string; width: number | null; height
 /** Gotowe, nieukryte, bez otwartego zgłoszenia — od najnowszych. */
 async function visiblePhotoRows(eventId: string): Promise<VisibleRow[]> {
   const admin = createAdminClient();
-  const [{ data: photos, error: photosError }, { data: pending, error: pendingError }] = await Promise.all([
+  const [{ data: photos, error: photosError }, pending] = await Promise.all([
+    // Zdjęć jest najwyżej MAX_PHOTOS_PER_EVENT (500) — mieści się w jednym odczycie.
     admin
       .from("event_photos")
       .select("id, thumb_path, width, height, created_at")
@@ -113,12 +115,17 @@ async function visiblePhotoRows(eventId: string): Promise<VisibleRow[]> {
       .eq("status", "ready")
       .eq("hidden", false)
       .order("created_at", { ascending: false }),
-    admin.from("event_photo_reports").select("photo_id").eq("event_id", eventId).eq("status", "pending"),
+    // Otwarte zgłoszenia — komplet stronami po id: obcięta lista (limit 1000 wierszy PostgREST)
+    // odsłoniłaby zgłoszone zdjęcia. Błąd rzuca TransientDbError.
+    selectAllById<{ id: string; photo_id: string | null }>("gallery pending reports", (after, size) => {
+      let q = admin.from("event_photo_reports").select("id, photo_id").eq("event_id", eventId).eq("status", "pending");
+      if (after != null) q = q.gt("id", after);
+      return q.order("id").limit(size);
+    }),
   ]);
   // Błąd ≠ „brak zdjęć”; bez listy zgłoszeń pokazalibyśmy też zdjęcia ukryte przez zgłoszenie.
   throwIfDbError("gallery photos", photosError);
-  throwIfDbError("gallery pending reports", pendingError);
-  const blocked = new Set(((pending ?? []) as { photo_id: string | null }[]).map((r) => r.photo_id));
+  const blocked = new Set(pending.map((r) => r.photo_id));
   return ((photos ?? []) as VisibleRow[]).filter((p) => !blocked.has(p.id));
 }
 
@@ -315,11 +322,25 @@ const RESOLVED_HISTORY_LIMIT = 30;
 /** Otwarte zgłoszenia (wszystkie) + ostatnie rozpatrzone. Wywołujący autoryzuje organizatora. */
 export async function listPhotoReports(eventId: string): Promise<{ pending: PhotoReport[]; resolved: PhotoReport[] }> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("event_photo_reports")
-    .select("id, photo_id, kind, message, status, created_at, resolved_at, attendees(first_name, last_name)")
-    .eq("event_id", eventId)
-    .order("created_at", { ascending: false });
+  const REPORT_FIELDS = "id, photo_id, kind, message, status, created_at, resolved_at, attendees(first_name, last_name)";
+  // Otwarte — komplet stronami po id (dawniej jedno zapytanie o wszystkie: po 1000 rozpatrzonych
+  // stare otwarte znikały z kolejki, a zdjęcie zostawało zablokowane). Rozpatrzone — tylko ostatnie.
+  const [pendingAll, resolvedRes] = await Promise.all([
+    selectAllById<Row>("photo reports", (after, size) => {
+      let q = admin.from("event_photo_reports").select(REPORT_FIELDS).eq("event_id", eventId).eq("status", "pending");
+      if (after != null) q = q.gt("id", after);
+      return q.order("id").limit(size) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>;
+    }),
+    admin
+      .from("event_photo_reports")
+      .select(REPORT_FIELDS)
+      .eq("event_id", eventId)
+      .neq("status", "pending")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(RESOLVED_HISTORY_LIMIT),
+  ]);
+  throwIfDbError("resolved photo reports", resolvedRes.error);
   type Row = {
     id: string;
     photo_id: string | null;
@@ -330,9 +351,11 @@ export async function listPhotoReports(eventId: string): Promise<{ pending: Phot
     resolved_at: string | null;
     attendees: { first_name: string | null; last_name: string | null } | null;
   };
-  const rows = (data ?? []) as unknown as Row[];
-  const pendingRows = rows.filter((r) => r.status === "pending");
-  const resolvedRows = rows.filter((r) => r.status !== "pending").slice(0, RESOLVED_HISTORY_LIMIT);
+  // Najnowsze pierwsze, jak dawniej.
+  const pendingRows = pendingAll.sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+  );
+  const resolvedRows = (resolvedRes.data ?? []) as unknown as Row[];
 
   const photoIds = [...new Set(pendingRows.map((r) => r.photo_id).filter((id): id is string => !!id))];
   const thumbs = new Map<string, string>();

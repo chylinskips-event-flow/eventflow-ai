@@ -1,5 +1,7 @@
 "use server";
 
+import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
+
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPartnerContext } from "@/lib/partner-portal";
@@ -182,7 +184,14 @@ export async function loadPartnerLeads(
   const ctx = await getPartnerContext(partnerId);
   if (!ctx) return { status: "error", message: NO_ACCESS };
 
-  const leads = await getPartnerLeads(partnerId);
+  let leads: PartnerLead[];
+  try {
+    leads = await getPartnerLeads(partnerId);
+  } catch (e) {
+    if (!isTransientDbError(e)) throw e;
+    console.error("[leads] " + e.message);
+    return { status: "error", message: TRANSIENT_MESSAGE };
+  }
   const logged = await logLeadAudit({
     eventId: ctx.event.id,
     partnerId,

@@ -89,6 +89,13 @@ vi.mock("@/lib/email/attendee-confirmation", () => ({
   sendAttendeePendingApprovalEmail: () => mail.pending(),
 }));
 vi.mock("@/lib/entitlements", () => ({ ATTENDEE_LIMIT_MESSAGE: "limit", isAttendeeLimitReached: async () => false }));
+// Limit prób rejestracji: domyślnie przepuszcza; w testach limitu zwraca false.
+type RateLimitArgs = { eventId: string; email: string; headers: Pick<Headers, "get"> };
+const rateLimitCheck = vi.fn(async (_p: RateLimitArgs) => true);
+vi.mock("@/lib/registration-rate-limit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/registration-rate-limit")>()),
+  checkRegistrationRateLimit: (p: RateLimitArgs) => rateLimitCheck(p),
+}));
 
 const { registerAttendee } = await import("../actions");
 const {
@@ -98,19 +105,21 @@ const {
   DUPLICATE_REGISTRATION_ERROR_MESSAGE,
 } = await import("@/lib/duplicate-registration");
 const { TRANSIENT_MESSAGE } = await import("@/lib/db-errors");
+const { REGISTRATION_RATE_LIMITED_MESSAGE } = await import("@/lib/registration-rate-limit");
 
-function form(email: string) {
+function form(email: string, extra: Record<string, string> = {}) {
   const fd = new FormData();
   fd.set("first_name", "Ania");
   fd.set("last_name", "Nowak");
   fd.set("email", email);
   fd.set("gdpr_consent", "on");
+  for (const [k, v] of Object.entries(extra)) fd.set(k, v);
   return fd;
 }
 
-async function register(eventId: string, slug: string, email: string) {
+async function register(eventId: string, slug: string, email: string, extra: Record<string, string> = {}) {
   try {
-    return await registerAttendee(eventId, slug, { status: "idle" }, form(email));
+    return await registerAttendee(eventId, slug, { status: "idle" }, form(email, extra));
   } catch (e) {
     if ((e as Error).message === "NEXT_REDIRECT") return { status: "redirect" as const };
     throw e;
@@ -131,6 +140,8 @@ beforeEach(() => {
   mail.confirmation.mockClear();
   mail.pending.mockClear();
   requestAccessLinkForEmail.mockClear();
+  rateLimitCheck.mockReset();
+  rateLimitCheck.mockImplementation(async () => true);
 });
 
 describe("rejestracja — duplikaty adresu w jednym wydarzeniu", () => {
@@ -307,5 +318,63 @@ describe("rejestracja — wydarzenie z biletami", () => {
   it("wyłączone typy biletów i bilety innego wydarzenia nie blokują", async () => {
     db.ticket_types = [{ event_id: "ev1", enabled: false }, { event_id: "ev2", enabled: true }];
     expect((await register("ev1", "expo", "jan@example.com")).status).toBe("redirect");
+  });
+});
+
+describe("rejestracja — limit prób (e-mail i IP)", () => {
+  const RATE_LIMITED = { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true };
+
+  it("po przekroczeniu: komunikat, bez rekordu, maila, cookie, linku i sprawdzenia duplikatu", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    const res = await register("ev1", "expo", "jan@example.com");
+    expect(res).toEqual(RATE_LIMITED);
+    expect(inserted).toHaveLength(0);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+    expect(rateLimitCheck).toHaveBeenCalledTimes(1);
+    expect(rateLimitCheck.mock.calls[0][0]).toMatchObject({ eventId: "ev1", email: "jan@example.com" });
+    expect(rateLimitCheck.mock.calls[0][0].headers.get("x-forwarded-for")).toBe("1.2.3.4");
+  });
+
+  it("wydarzenie z zatwierdzaniem: bez maila o oczekiwaniu", async () => {
+    db.events[0].requires_approval = true;
+    rateLimitCheck.mockImplementation(async () => false);
+    expect(await register("ev1", "expo", "jan@example.com")).toEqual(RATE_LIMITED);
+    expect(mail.pending).not.toHaveBeenCalled();
+  });
+
+  it("ta sama odpowiedź dla adresu zatwierdzonego, oczekującego i nowego (bez wyroczni)", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    db.attendees = [
+      { id: "a0", event_id: "ev1", email: "ania@example.com", status: "approved" },
+      { id: "a1", event_id: "ev1", email: "ola@example.com", status: "pending" },
+    ];
+    for (const email of ["ania@example.com", "ola@example.com", "nowy@example.com"]) {
+      expect(await register("ev1", "expo", email)).toEqual(RATE_LIMITED);
+    }
+    expect(requestAccessLinkForEmail).not.toHaveBeenCalled();
+  });
+
+  it("formularz osadzony: komunikat w ramce, bez przekierowania", async () => {
+    rateLimitCheck.mockImplementation(async () => false);
+    expect(await register("ev1", "expo", "jan@example.com", { embed: "1" })).toEqual(RATE_LIMITED);
+  });
+
+  it("błędny formularz i wydarzenie zamknięte/nieistniejące nie zużywają limitu", async () => {
+    await register("ev1", "expo", "zly-adres");
+    await register("ev1", "expo", "jan@example.com", { first_name: "x".repeat(101) });
+    await register("brak", "brak", "jan@example.com");
+    db.events[0].registration_open = false;
+    await register("ev1", "expo", "jan@example.com");
+    expect(rateLimitCheck).not.toHaveBeenCalled();
+  });
+
+  it("poniżej limitu duplikat działa jak dotąd (limiter wołany raz, przed sprawdzeniem duplikatu)", async () => {
+    const res = await register("ev1", "expo", "ania@example.com");
+    expect(res).toEqual({ status: "already_registered", message: DUPLICATE_REGISTRATION_MESSAGE });
+    expect(rateLimitCheck).toHaveBeenCalledTimes(1);
+    expect(requestAccessLinkForEmail).toHaveBeenCalledTimes(1);
   });
 });

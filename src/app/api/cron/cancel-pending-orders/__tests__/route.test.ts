@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const purge = vi.fn(async () => 3);
 vi.mock("@/lib/sales-inquiry-retention", () => ({ purgeClosedInquiries: () => purge() }));
 vi.mock("@/lib/usage-limits", () => ({ purgeOldUsageCounters: async () => {} }));
+const purgeRateLimit = vi.fn(async () => {});
+vi.mock("@/lib/registration-rate-limit", () => ({ purgeOldRateLimitHits: () => purgeRateLimit() }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const q = {
@@ -23,6 +25,7 @@ const req = (auth?: string) =>
 
 beforeEach(() => {
   purge.mockClear();
+  purgeRateLimit.mockClear();
   vi.stubEnv("CRON_SECRET", "s3cret");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -32,6 +35,7 @@ describe("cron cancel-pending-orders", () => {
     const res = await GET(req("Bearer zly"));
     expect(res.status).toBe(401);
     expect(purge).not.toHaveBeenCalled();
+    expect(purgeRateLimit).not.toHaveBeenCalled();
   });
 
   it("usuwa stare zamknięte zapytania także, gdy nie ma zamówień do anulowania", async () => {
@@ -39,5 +43,6 @@ describe("cron cancel-pending-orders", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ cancelled: 0, inquiriesDeleted: 3 });
     expect(purge).toHaveBeenCalledTimes(1);
+    expect(purgeRateLimit).toHaveBeenCalledTimes(1);
   });
 });

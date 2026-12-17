@@ -49,7 +49,9 @@ function builder(table: string) {
     in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), b),
     is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b),
     not: (c: string, _op: string, v: unknown) => (filters.push((r) => (r[c] ?? null) !== v), b),
+    gt: (c: string, v: unknown) => (filters.push((r) => String(r[c]) > String(v)), b),
     order: () => b,
+    limit: () => b,
     maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
     then: (done: (v: unknown) => unknown) => Promise.resolve(run()).then(done),
   };

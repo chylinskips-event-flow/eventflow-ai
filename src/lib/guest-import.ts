@@ -12,6 +12,11 @@ const SEND_PAUSE_MS = 600;
 const MAX_EXISTING = 200_000;
 // Ile razy próbujemy zapisać partię, gdy równoległa rejestracja zajmie adres z listy.
 const MAX_INSERT_ATTEMPTS = 3;
+// Lista pominięć przychodzi od klienta (nieudane wysyłki w tym przebiegu) — bezpiecznik rozmiaru.
+// Nadmiar najwyżej dostanie jeszcze jedną próbę wysyłki, nic się nie gubi.
+const MAX_SKIP_IDS = 10_000;
+// PostgREST oddaje najwyżej 1000 wierszy na zapytanie.
+const QUEUE_PAGE_MAX = 1000;
 
 /**
  * Powód porażki importu (dla API, bez dopasowywania treści komunikatu):
@@ -132,6 +137,53 @@ export async function countTicketQueue(eventId: string): Promise<number> {
   return count ?? 0;
 }
 
+type QueuedGuest = {
+  id: string;
+  email: string;
+  first_name: string | null;
+  qr_code_token: string;
+  check_in_token: string;
+};
+
+/**
+ * Następna partia z kolejki z pominięciem `skip`. Stronami po id: dawniej jedno zapytanie
+ * z limit(10 + pominięte) — przy ~990 nieudanych limit 1000 wierszy PostgREST zjadał całą stronę
+ * na pominięte i partia była pusta, choć kolejka nie.
+ */
+async function readTicketBatch(
+  db: ReturnType<typeof createAdminClient>,
+  eventId: string,
+  skip: Set<string>,
+): Promise<QueuedGuest[]> {
+  const pageSize = Math.min(QUEUE_PAGE_MAX, TICKET_BATCH_SIZE + skip.size);
+  const batch: QueuedGuest[] = [];
+  let after: string | null = null;
+  for (;;) {
+    let q = db
+      .from("attendees")
+      .select("id, email, first_name, qr_code_token, check_in_token")
+      .eq("event_id", eventId)
+      .eq("status", "approved")
+      .not("imported_at", "is", null)
+      .is("ticket_sent_at", null)
+      .order("id", { ascending: true })
+      .limit(pageSize);
+    if (after !== null) q = q.gt("id", after);
+    const { data, error } = await q;
+    if (error) {
+      console.error("[guest-import] ticket queue read failed:", error.code ?? "unknown");
+      return batch;
+    }
+    const rows = (data ?? []) as QueuedGuest[];
+    for (const row of rows) {
+      if (batch.length === TICKET_BATCH_SIZE) return batch;
+      if (!skip.has(row.id)) batch.push(row);
+    }
+    if (batch.length === TICKET_BATCH_SIZE || rows.length < pageSize) return batch;
+    after = rows[rows.length - 1].id;
+  }
+}
+
 /**
  * Jedna partia wysyłki. Wiersz jest zajmowany przed wysyłką (warunek ticket_sent_at IS NULL),
  * więc druga karta z tym samym przyciskiem nie wyśle biletu podwójnie. Po błędzie zajęcie jest
@@ -143,17 +195,7 @@ export async function sendTicketBatch(
   skipIds: string[],
 ): Promise<TicketBatchResult> {
   const db = createAdminClient();
-  const { data } = await db
-    .from("attendees")
-    .select("id, email, first_name, qr_code_token, check_in_token")
-    .eq("event_id", event.id)
-    .eq("status", "approved")
-    .not("imported_at", "is", null)
-    .is("ticket_sent_at", null)
-    .order("created_at", { ascending: true })
-    .limit(TICKET_BATCH_SIZE + skipIds.length);
-
-  const batch = (data ?? []).filter((a) => !skipIds.includes(a.id)).slice(0, TICKET_BATCH_SIZE);
+  const batch = await readTicketBatch(db, event.id, new Set(skipIds.slice(0, MAX_SKIP_IDS)));
   const failed: string[] = [];
   let sent = 0;
 

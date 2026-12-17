@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { throwIfDbError } from "@/lib/db-errors";
+import { selectAllById } from "@/lib/paginate";
 
 export type Partner = {
   id: string;
@@ -70,41 +71,32 @@ export async function getPartnerByTokenAndEventSlug(
 }
 
 /**
- * Liczba check-inów per partner. checkins ma RLS deny-all (service_role), więc
- * czytamy adminem; zawężamy do partnerów TEGO eventu przez embed (checkins nie
- * ma własnego event_id). Zwraca mapę partnerId → liczba.
- */
-export async function getPartnerCheckinCounts(
-  eventId: string,
-): Promise<Record<string, number>> {
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("checkins")
-    .select("partner_id, partners!inner(event_id)")
-    .eq("partners.event_id", eventId);
-
-  const counts: Record<string, number> = {};
-  for (const row of (data ?? []) as { partner_id: string }[]) {
-    counts[row.partner_id] = (counts[row.partner_id] ?? 0) + 1;
-  }
-  return counts;
-}
-
-/**
  * Liczba check-inów i leadów (lead_consent_given=true) per partner.
  * Zwraca mapę partnerId → { checkins, leads }.
+ *
+ * checkins ma RLS deny-all (service_role), więc czytamy adminem; zawężamy do partnerów TEGO eventu przez
+ * embed (checkins nie ma własnego event_id). Komplet wierszy stronami po id (keyset, wąskie kolumny) —
+ * pojedynczy select ucina się na 1000 wierszach, a wizyt na stoiskach bywa wielokrotnie więcej.
+ * Błąd bazy → TransientDbError (zaniżone liczby po cichu byłyby gorsze niż „spróbuj ponownie”).
  */
 export async function getPartnerStats(
   eventId: string,
 ): Promise<Record<string, { checkins: number; leads: number }>> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("checkins")
-    .select("partner_id, lead_consent_given, partners!inner(event_id)")
-    .eq("partners.event_id", eventId);
+  const rows = await selectAllById<{ id: string; partner_id: string; lead_consent_given: boolean | null }>(
+    "partner stats",
+    (after, size) => {
+      let q = admin
+        .from("checkins")
+        .select("id, partner_id, lead_consent_given, partners!inner(event_id)")
+        .eq("partners.event_id", eventId);
+      if (after != null) q = q.gt("id", after);
+      return q.order("id", { ascending: true }).limit(size);
+    },
+  );
 
   const stats: Record<string, { checkins: number; leads: number }> = {};
-  for (const row of (data ?? []) as { partner_id: string; lead_consent_given: boolean }[]) {
+  for (const row of rows) {
     if (!stats[row.partner_id]) stats[row.partner_id] = { checkins: 0, leads: 0 };
     stats[row.partner_id].checkins += 1;
     if (row.lead_consent_given) stats[row.partner_id].leads += 1;

@@ -6,6 +6,7 @@ import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { throwIfDbError } from "@/lib/db-errors";
 import { computeLevel, LEVEL_LABELS } from "@/lib/gamification";
 import type { GamificationLevel } from "@/lib/gamification";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -19,6 +20,57 @@ const LEVEL_BADGE: Record<GamificationLevel, string> = {
   networker:  "bg-aqua text-[#171A2B]",
   ambassador: "bg-amber-400 text-[#171A2B]",
 };
+
+const TOP_LIMIT = 10;
+
+type RankingRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  company: string | null;
+  avatar_url: string | null;
+  points: number;
+  created_at: string;
+};
+
+type RankKey = { id: string; points: number; created_at: string };
+
+/** Porządek rankingu: więcej punktów, potem wcześniejsza rejestracja, potem id (bez remisów). */
+function ranksBefore(a: RankKey, b: RankKey): boolean {
+  if (a.points !== b.points) return a.points > b.points;
+  if (a.created_at !== b.created_at) return a.created_at < b.created_at;
+  return a.id < b.id;
+}
+
+/**
+ * Ilu zatwierdzonych uczestników jest w rankingu przed danym (porządek jak w ranksBefore). Trzy
+ * zliczenia count head — bez wierszy (PostgREST i tak ciąłby odczyt listy do 1000).
+ */
+async function countAhead(
+  supabase: ReturnType<typeof createAdminClient>,
+  eventId: string,
+  me: RankKey,
+): Promise<number> {
+  const base = () =>
+    supabase
+      .from("attendees")
+      .select("id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("status", "approved");
+  const [more, sameEarlier, sameTime] = await Promise.all([
+    base().gt("points", me.points),
+    base().eq("points", me.points).lt("created_at", me.created_at),
+    // Ta sama chwila rejestracji (np. import gości jednym zapytaniem) — rozstrzyga id.
+    base().eq("points", me.points).eq("created_at", me.created_at).lt("id", me.id),
+  ]);
+  throwIfDbError("ranking position", more.error);
+  throwIfDbError("ranking position", sameEarlier.error);
+  throwIfDbError("ranking position", sameTime.error);
+  return (more.count ?? 0) + (sameEarlier.count ?? 0) + (sameTime.count ?? 0);
+}
+
+/** Bezpiecznik: ukrytych przed dziesiątym widocznym bywa kilku; powyżej limitu — miejsca bez przesunięcia. */
+const HIDDEN_AHEAD_MAX = 500;
 
 function RankBadge({ rank }: { rank: number }) {
   if (rank === 1)
@@ -46,32 +98,55 @@ export default async function RankingPage({
   if (!event.gamification_enabled) redirect(eventRoot);
 
   const supabase = createAdminClient();
-
-  const { data: allRows } = await supabase
-    .from("attendees")
-    .select("id, first_name, last_name, company, avatar_url, points, networking_visible")
-    .eq("event_id", event.id)
-    .eq("status", "approved")
-    .order("points", { ascending: false })
-    .order("created_at", { ascending: true });
-
-  const rows = (allRows ?? []) as {
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-    company: string | null;
-    avatar_url: string | null;
-    points: number;
-    networking_visible: boolean;
-  }[];
-
-  const globalRankMap = new Map<string, number>();
-  rows.forEach((r, i) => globalRankMap.set(r.id, i + 1));
-
-  const top10 = rows.filter((r) => r.networking_visible).slice(0, 10);
-
-  const myRank = globalRankMap.get(attendee.id) ?? null;
   const myPoints = attendee.points ?? 0;
+
+  // Miejsce liczymy wśród WSZYSTKICH zatwierdzonych (także ukrytych w networkingu), a Top 10
+  // pokazuje tylko widocznych — z ich miejscem globalnym. Bez czytania całej listy: PostgREST
+  // i tak tnie odczyt do 1000 wierszy (dalsi uczestnicy widzieli „—”).
+  const [topRes, myRank] = await Promise.all([
+    supabase
+      .from("attendees")
+      .select("id, first_name, last_name, company, avatar_url, points, created_at")
+      .eq("event_id", event.id)
+      .eq("status", "approved")
+      .eq("networking_visible", true)
+      .order("points", { ascending: false })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(TOP_LIMIT),
+    // getCurrentAttendee zwraca tylko zatwierdzonego, więc należy do rankingu.
+    countAhead(supabase, event.id, { id: attendee.id, points: myPoints, created_at: attendee.created_at }).then(
+      (n) => n + 1,
+    ),
+  ]);
+  throwIfDbError("ranking top", topRes.error);
+  const top10 = (topRes.data ?? []) as RankingRow[];
+
+  // Miejsce globalne wierszy Top 10 = pozycja wśród widocznych + ukryci przed nim. Jedno zapytanie:
+  // ukryci z co najmniej tyloma punktami co dziesiąty widoczny (zwykle nikt albo kilka osób).
+  const globalRankMap = new Map<string, number>();
+  const last = top10[top10.length - 1];
+  let hidden: RankKey[] = [];
+  if (last) {
+    const hiddenRes = await supabase
+      .from("attendees")
+      .select("id, points, created_at")
+      .eq("event_id", event.id)
+      .eq("status", "approved")
+      .eq("networking_visible", false)
+      .gte("points", last.points)
+      .order("points", { ascending: false })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(HIDDEN_AHEAD_MAX);
+    throwIfDbError("ranking hidden", hiddenRes.error);
+    hidden = (hiddenRes.data ?? []) as RankKey[];
+  }
+  top10.forEach((r, i) => {
+    const hiddenAhead = hidden.filter((h) => ranksBefore(h, r)).length;
+    globalRankMap.set(r.id, i + 1 + hiddenAhead);
+  });
+
   const myLevel = computeLevel(myPoints);
 
   const inTop10 = top10.some((r) => r.id === attendee.id);

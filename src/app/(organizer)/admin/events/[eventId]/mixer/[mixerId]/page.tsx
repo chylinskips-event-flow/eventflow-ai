@@ -7,6 +7,7 @@ import {
   getMixerRounds,
 } from "@/lib/mixer/getters";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { selectAllById } from "@/lib/paginate";
 import { MixerDetail } from "./mixer-detail";
 import { featureGate } from "@/lib/entitlements";
 import { FeatureLockedPage } from "@/components/upgrade-notice";
@@ -35,21 +36,34 @@ export default async function MixerDetailPage({
   const gate = await featureGate(event.organization_id, "business_mixer");
   if (!gate.ok) return <FeatureLockedPage title="Business Mixer" message={gate.message} />;
 
-  // Fetch approved attendees for "add from list" dialog
+  // Zatwierdzeni uczestnicy do „Dodaj z listy”: komplet stronami po id (PostgREST oddaje najwyżej
+  // 1000 wierszy na zapytanie), alfabetycznie w JS.
   const supabase = createAdminClient();
-  const { data: rawAttendees } = await supabase
-    .from("attendees")
-    .select("id, first_name, last_name, company")
-    .eq("event_id", eventId)
-    .eq("status", "approved")
-    .order("last_name", { ascending: true });
-
-  const attendees = ((rawAttendees ?? []) as {
+  const rawAttendees = await selectAllById<{
     id: string;
     first_name: string | null;
     last_name: string | null;
     company: string | null;
-  }[]).map((a) => ({
+  }>("mixer picker attendees", (after, size) => {
+    let q = supabase
+      .from("attendees")
+      .select("id, first_name, last_name, company")
+      .eq("event_id", eventId)
+      .eq("status", "approved")
+      .order("id", { ascending: true })
+      .limit(size);
+    if (after !== null) q = q.gt("id", after);
+    return q;
+  });
+  const plCollator = new Intl.Collator("pl");
+  rawAttendees.sort(
+    (a, b) =>
+      plCollator.compare(a.last_name ?? "", b.last_name ?? "") ||
+      plCollator.compare(a.first_name ?? "", b.first_name ?? "") ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+
+  const attendees = rawAttendees.map((a) => ({
     id: a.id,
     name: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim(),
     company: a.company ?? null,

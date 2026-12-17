@@ -19,6 +19,7 @@ vi.mock("@/lib/tickets", async (orig) => ({
   getTicketTypes: async () => [],
   getDiscountCodes: async () => [],
   getEventOrdersWithItems: async () => [],
+  getEventOrderStats: async () => (await orig<typeof import("@/lib/tickets")>()).summarizeOrders([]),
 }));
 vi.mock("../tickets/ticket-type-form", () => ({
   CreateTicketTypeButton: () => <button>Dodaj typ</button>,

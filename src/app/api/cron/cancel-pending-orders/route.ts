@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { purgeClosedInquiries } from "@/lib/sales-inquiry-retention";
 import { purgeOldUsageCounters } from "@/lib/usage-limits";
+import { purgeOldRateLimitHits } from "@/lib/registration-rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +13,8 @@ export const dynamic = "force-dynamic";
 // is called immediately on explicit P24 failures via the webhook.
 // This daily sweep just keeps the orders table tidy and quantity_sold accurate.
 // Przy okazji: usuwa zapytania z /kontakt zamknięte ponad 12 miesięcy temu (osobny cron
-// nie jest potrzebny — limit zadań cyklicznych w Vercel).
+// nie jest potrzebny — limit zadań cyklicznych w Vercel). Czyści też liczniki limitu prób
+// rejestracji starsze niż doba (rate_limit_hits).
 const TTL_MINUTES = 20;
 
 export async function GET(request: NextRequest) {
@@ -38,6 +40,7 @@ export async function GET(request: NextRequest) {
 
   const inquiriesDeleted = await purgeClosedInquiries();
   await purgeOldUsageCounters();
+  await purgeOldRateLimitHits();
 
   if (!orders || orders.length === 0) {
     return NextResponse.json({ cancelled: 0, inquiriesDeleted });

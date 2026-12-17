@@ -34,7 +34,20 @@ function builder() {
   let head = false;
   let returning = false;
   let max = Infinity;
+  const orderCols: string[] = [];
   const rows = () => db.attendees.filter((r) => filters.every((f) => f(r)));
+  // Jak PostgREST: porządek z .order(), najwyżej 1000 wierszy na zapytanie (max_rows).
+  const sorted = () =>
+    orderCols.length === 0
+      ? rows()
+      : [...rows()].sort((a, b) => {
+          for (const c of orderCols) {
+            const x = String(a[c] ?? "");
+            const y = String(b[c] ?? "");
+            if (x !== y) return x < y ? -1 : 1;
+          }
+          return 0;
+        });
 
   const run = () => {
     if (action === "insert") {
@@ -56,7 +69,7 @@ function builder() {
       hit.forEach((r) => Object.assign(r, payload));
       return { data: returning ? hit : null, error: null };
     }
-    return head ? { count: rows().length, error: null } : { data: rows().slice(0, max), error: null };
+    return head ? { count: rows().length, error: null } : { data: sorted().slice(0, Math.min(max, 1000)), error: null };
   };
 
   const b: Record<string, unknown> = {
@@ -71,7 +84,8 @@ function builder() {
     in: (c: string, v: unknown[]) => (filters.push((r) => v.includes(r[c])), b),
     is: (c: string) => (filters.push((r) => r[c] == null), b),
     not: (c: string) => (filters.push((r) => r[c] != null), b),
-    order: () => b,
+    gt: (c: string, v: unknown) => (filters.push((r) => String(r[c]) > String(v)), b),
+    order: (c: string) => (orderCols.push(c), b),
     limit: (n: number) => ((max = n), b),
     range: () => b,
     maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
@@ -304,6 +318,13 @@ describe("wysyłka biletów", () => {
     expect(first).toEqual({ sent: 1, failed: ["a"], remaining: 1 });
     expect(db.attendees[0].ticket_sent_at).toBeNull();
     expect(await lib.sendTicketBatch(ev, "https://x", ["a"])).toEqual({ sent: 0, failed: [], remaining: 1 });
+  });
+
+  it("ponad 990 nieudanych w przebiegu nie zatrzymuje kolejki (limit 1000 wierszy na zapytanie)", async () => {
+    const failed = Array.from({ length: 995 }, (_, i) => `f${String(i).padStart(4, "0")}`);
+    db.attendees = [...failed.map((id) => queued(id)), queued("z1"), queued("z2"), queued("z3")];
+    expect(await lib.sendTicketBatch(ev, "https://x", failed)).toEqual({ sent: 3, failed: [], remaining: 995 });
+    expect(mail.sent).toEqual(["z1@x.pl", "z2@x.pl", "z3@x.pl"]);
   });
 
   it("wiersz zajęty przez drugą kartę nie dostaje drugiego maila", async () => {
