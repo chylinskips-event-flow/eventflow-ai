@@ -73,7 +73,12 @@ vi.mock("@/lib/supabase/admin", () => ({
 const own = { event: null as null | Row };
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => own.event }));
 const revalidatePath = vi.fn();
-vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
+const updateTag = vi.fn();
+vi.mock("next/cache", () => ({
+  revalidatePath: (...args: unknown[]) => revalidatePath(...args),
+  updateTag: (tag: string) => updateTag(tag),
+  revalidateTag: () => {},
+}));
 
 const access = await import("@/lib/access-levels");
 const shared = await import("@/lib/access-levels-shared");
@@ -353,5 +358,13 @@ describe("dostęp do akcji", () => {
     expect((await organizer.addAccessLevel("event-a", "Bankiet", "abc")).ok).toBe(false);
     expect(await organizer.addAccessLevel("event-a", " Gala ", "120")).toEqual({ ok: true });
     expect(db.tables.event_access_levels.at(-1)).toMatchObject({ event_id: "event-a", name: "Gala", capacity: 120 });
+  });
+
+  it("dodanie wejścia czyści cache wydarzenia (flaga „ma wejścia” w panelu uczestnika); błąd walidacji — nie", async () => {
+    updateTag.mockClear();
+    expect((await organizer.addAccessLevel("event-a", "  ", "")).ok).toBe(false);
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(await organizer.addAccessLevel("event-a", "Gala", "")).toEqual({ ok: true });
+    expect(updateTag).toHaveBeenCalledWith("public-event:event-a");
   });
 });

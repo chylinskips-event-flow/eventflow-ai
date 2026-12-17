@@ -1,8 +1,14 @@
 "use server";
 
+import { after } from "next/server";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import type { Attendee } from "@/lib/attendees";
-import { getSessionLiveCached, readSessionAccess, type SessionAccess } from "@/lib/engagement-live";
+import {
+  getSessionLiveCached,
+  invalidateSessionLive,
+  readSessionAccess,
+  type SessionAccess,
+} from "@/lib/engagement-live";
 import type { ParticipantQuestion } from "@/lib/engagement";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -17,6 +23,8 @@ import {
 
 // Akcje NIE przeliczają strony (bez revalidatePath): zwracają nowy stan, a klient pokazuje go od razu.
 // Pozostali uczestnicy zobaczą zmianę przy najbliższym odświeżeniu (trasa …/state, co ok. 10 s).
+// Wyjątek: nowe pytanie wygasza wspólny cache sali (po odpowiedzi, przez after) — przeładowana strona
+// pokazuje je autorowi. Głosy i odpowiedzi w ankiecie cache nie ruszają (klika cała sala naraz).
 // `at` = chwila po zapisie (czas serwera); klient trzyma swój stan, dopóki nie dostanie nowszej migawki.
 
 export type EngagementActionState = {
@@ -151,6 +159,11 @@ export async function askQuestion(
     console.error("[qa] question insert failed:", error?.code ?? "");
     return { status: "error", message: "Nie udało się wysłać pytania. Spróbuj ponownie." };
   }
+
+  // Strona sesji bierze pytania ze wspólnego cache sali — autor po przeładowaniu musi widzieć swoje pytanie,
+  // więc wpis sali wygasa od razu. W after(), czyli tuż po wysłaniu odpowiedzi: updateTag wprost w akcji
+  // kazałby Next.js przeliczyć w odpowiedzi akcji całą stronę (pełny render przy każdym pytaniu).
+  after(() => invalidateSessionLive(sessionId));
 
   return {
     status: "success",

@@ -19,25 +19,27 @@ import {
   isCurrentUserEventOwner,
   DEFAULT_INTEREST_OPTIONS,
 } from "@/lib/events";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
 import { displaySiteUrl, hostVariants, shouldSendToExternalSite, validExternalSiteUrl } from "@/lib/external-site";
 import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
-import { hasActiveMixerForAttendee } from "@/lib/mixer/participant";
 import { canSeeGallery } from "@/lib/gallery-participant";
 import {
+  attendeeHasVisibleMixer,
   getPublicActiveCustomDomain,
   getPublicContentSections,
   getPublicEventBySlug,
+  getPublicEventFlags,
   getPublicEventSections,
   getPublicOrgFlags,
   getPublicPartners,
+  getPublicRewardCount,
   getPublicSessions,
   getPublicSpeakers,
   getPublicUsesTickets,
 } from "@/lib/public-event-cache";
+import { isTransientDbError } from "@/lib/db-errors";
 import { getAttendeeAgendaSessionIds } from "@/lib/agenda-items";
 import { visibleLayout } from "@/lib/event-page-layout";
 import type { BuiltinBlockType } from "@/lib/event-sections";
@@ -143,6 +145,11 @@ export default async function ParticipantEventPage({
         Twoje dane zostały usunięte.
       </div>
     ) : null;
+  // Uczestnik równolegle z wydarzeniem (ten sam odczyt co w layoucie — cache() na żądanie).
+  // W podglądzie organizatora wynik jest pomijany niżej.
+  const attendeePromise = getCurrentAttendee(slug);
+  // Obsłużone niżej (await) — tu tylko, żeby odrzucenie przy 404 nie było „nieobsłużone”.
+  attendeePromise.catch(() => {});
   const event = await getPublicEventBySlug(slug);
 
   // Nieistniejący slug → HTTP 404 (komunikat w not-found.tsx tego segmentu).
@@ -164,7 +171,7 @@ export default async function ParticipantEventPage({
   // listę poznanych osób i rekomendacje kontaktów (moduł post-event/networking,
   // patrz plan produktu) - to wymaga zachowania dostępu po zakończeniu eventu,
   // nie tylko w trakcie.
-  const attendee = previewMode ? null : await getCurrentAttendee(slug);
+  const attendee = previewMode ? null : await attendeePromise;
 
   if (attendee) {
     const fullName = [attendee.first_name, attendee.last_name]
@@ -176,28 +183,34 @@ export default async function ParticipantEventPage({
 
     // Dane grywalizacji — tylko gdy włączona
     let gamificationBar: React.ReactNode = null;
-    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp, rewardCount] = await Promise.all([
-      hasActiveMixerForAttendee(attendee.id),
-      canSeeGallery(event, attendee),
-      // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez kafelka.
-      isPartnersVisible(event)
-        ? createAdminClient()
-            .from("partners")
-            .select("id", { count: "exact", head: true })
-            .eq("event_id", event.id)
-            .then((r) => r.count ?? 0)
-        : Promise.resolve(0),
-      getAttendeeAccessNames(attendee.id),
-      countContactsToFollowUp(event.id, attendee.id),
-      // Nagrody — tylko przy włączonej grywalizacji, równolegle z resztą.
-      event.gamification_enabled
-        ? createAdminClient()
-            .from("rewards")
-            .select("id", { count: "exact", head: true })
-            .eq("event_id", event.id)
-            .then((r) => r.count ?? 0)
-        : Promise.resolve(0),
-    ]);
+    // Liczniki i flagi wspólne dla wydarzenia — ze wspólnego cache (public-event-cache.ts); per uczestnik
+    // pytamy tylko o to, co może coś pokazać (mixer, wejścia — gdy wydarzenie je ma).
+    const isLive = event.status === "live";
+    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp, rewardCount, sessions, agendaSessionIds] =
+      await Promise.all([
+        attendeeHasVisibleMixer(event.id, attendee.id),
+        canSeeGallery(event, attendee),
+        // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez kafelka. Chwilowy błąd bazy = bez kafelka.
+        isPartnersVisible(event)
+          ? getPublicPartners(event.id).then(
+              (partners) => partners.length,
+              (e) => {
+                if (!isTransientDbError(e)) throw e;
+                return 0;
+              },
+            )
+          : Promise.resolve(0),
+        getPublicEventFlags(event.id).then((flags) =>
+          flags.hasAccessLevels ? getAttendeeAccessNames(attendee.id) : [],
+        ),
+        countContactsToFollowUp(event.id, attendee.id),
+        // Nagrody — tylko przy włączonej grywalizacji, równolegle z resztą.
+        event.gamification_enabled ? getPublicRewardCount(event.id) : Promise.resolve(0),
+        // „Teraz trwa” (tylko trwające wydarzenie): sesje i moja agenda od razu, razem z resztą.
+        // Program ukryty do premiery etapu — „Teraz trwa” bez sesji.
+        isLive && isProgramVisible(event) ? getPublicSessions(event.id) : Promise.resolve([]),
+        isLive ? getAttendeeAgendaSessionIds(attendee.id) : Promise.resolve(new Set<string>()),
+      ]);
     const hasRewards = rewardCount > 0;
     if (event.gamification_enabled) {
 
@@ -454,14 +467,8 @@ export default async function ParticipantEventPage({
       </nav>
     );
 
-    if (event.status === "live") {
-      // Prelegenci przychodzą razem z sesjami (nested select).
-      const [sessions, agendaSessionIds] = await Promise.all([
-        // Program ukryty do premiery etapu — „Teraz trwa” bez sesji.
-        isProgramVisible(event) ? getPublicSessions(event.id) : Promise.resolve([]),
-        getAttendeeAgendaSessionIds(attendee.id),
-      ]);
-
+    if (isLive) {
+      // Prelegenci przychodzą razem z sesjami (nested select); sesje i agenda pobrane wyżej.
       return (
         <main className="flex flex-col">
           {panelHeader}

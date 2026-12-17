@@ -17,6 +17,7 @@ import {
   undoCheckIn,
   type AccessActionResult,
 } from "@/lib/access-levels";
+import { invalidatePublicEvent } from "@/lib/public-event-tags";
 
 /** Wejście wydarzenia organizatora — ta sama weryfikacja co w trasie /api/staff-presence. */
 async function verifyLevel(eventId: string, levelId: string) {
@@ -40,6 +41,8 @@ export async function addAccessLevel(eventId: string, name: string, capacity: st
   if (!event) return { ok: false, error: "Brak dostępu do wydarzenia." };
   const result = await createAccessLevel(eventId, name, capacity);
   refresh(eventId);
+  // Flaga „wydarzenie ma dodatkowe wejścia” (getPublicEventFlags) jest we wspólnym cache wydarzenia.
+  if (result.ok) invalidatePublicEvent(eventId);
   return result;
 }
 
@@ -63,6 +66,7 @@ export async function removeAccessLevel(eventId: string, levelId: string): Promi
   const level = await verifyLevel(eventId, levelId);
   const result = await deleteAccessLevel(level);
   refresh(eventId);
+  if (result.ok) invalidatePublicEvent(eventId);
   return result;
 }
 

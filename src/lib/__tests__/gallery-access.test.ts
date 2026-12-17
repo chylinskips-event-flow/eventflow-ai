@@ -67,7 +67,13 @@ vi.mock("@/lib/events", () => ({ getOwnEvent: async () => own.event }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "user-1" } } }) } }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const updateTag = vi.fn();
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  unstable_cache: (fn: () => Promise<unknown>) => fn,
+  updateTag: (tag: string) => updateTag(tag),
+  revalidateTag: () => {},
+}));
 
 const gallery = await import("@/lib/gallery");
 const photographer = await import("@/app/g/[token]/actions");
@@ -482,6 +488,24 @@ describe("panel organizatora — tylko właściciel eventu", () => {
     expect(db.storage.remove).toHaveBeenCalledWith(["p/d.jpg", "p/t.jpg"]);
     const del = db.queries.find((q) => q.op === "delete");
     expect(del?.filters).toContainEqual(["eq", "event_id", EVENT]);
+  });
+
+  it("ustawienia i publikacja czyszczą cache wydarzenia (pozycja „Zdjęcia” w menu uczestnika)", async () => {
+    updateTag.mockClear();
+    expect((await organizer.setGalleryPublished(EVENT, true)).status).toBe("success");
+    expect(updateTag).toHaveBeenCalledWith(`public-event:${EVENT}`);
+    updateTag.mockClear();
+    const form = new FormData();
+    form.set("enabled", "on");
+    expect((await organizer.saveGallerySettingsAction(EVENT, { status: "idle" }, form)).status).toBe("success");
+    expect(updateTag).toHaveBeenCalledWith(`public-event:${EVENT}`);
+  });
+
+  it("nieudany zapis ustawień nie czyści cache", async () => {
+    updateTag.mockClear();
+    db.tables.event_gallery_settings = () => ({ error: { code: "57014" } });
+    expect((await organizer.setGalleryPublished(EVENT, true)).status).toBe("error");
+    expect(updateTag).not.toHaveBeenCalled();
   });
 });
 

@@ -39,6 +39,19 @@ export type Session = {
 export const SESSION_COLUMNS = "id, event_id, title, description, track, room, starts_at, ends_at, questions_enabled, created_at, updated_at";
 export const SESSION_SELECT = `${SESSION_COLUMNS}, session_speakers(role, position, speakers(*))`;
 
+/**
+ * Kolumny prelegenta w publicznym cache sesji (public-event-cache.ts, getPublicSessions): tylko to, co
+ * pokazują agenda, strona sesji, „Teraz trwa” i strona wydarzenia. Bez bio i reszty wiersza — wpis w cache
+ * jest parsowany przy każdym wyświetleniu. W tych sesjach speaker ma TYLKO te pola (pozostałe pola typu
+ * Speaker są undefined); pełne dane prelegentów: getPublicSpeakers / getEventSpeakersForParticipant.
+ * Dodając tu kolumnę, podbij wersję klucza getPublicSessions.
+ */
+export const PUBLIC_SESSION_SPEAKER_COLUMNS = "id, first_name, last_name, photo_url, company";
+export const PUBLIC_SESSION_SELECT = `${SESSION_COLUMNS}, session_speakers(role, position, speakers(${PUBLIC_SESSION_SPEAKER_COLUMNS}))`;
+
+/** Prelegent sesji z publicznego cache (PUBLIC_SESSION_SPEAKER_COLUMNS). */
+export type PublicSessionSpeaker = Pick<Speaker, "id" | "first_name" | "last_name" | "photo_url" | "company">;
+
 type SessionRow = Omit<Session, "speakers"> & {
   session_speakers: {
     role: SessionSpeakerRole;

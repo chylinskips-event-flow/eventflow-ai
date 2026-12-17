@@ -14,15 +14,27 @@ import { DaySelector } from "./day-selector";
 import type { DayOption } from "./day-selector";
 import { AgendaSessionList } from "./agenda-session-list";
 
+// Jeden formatter na strefę czasową (tworzenie Intl.DateTimeFormat jest kosztowne, a dni jest kilka
+// na każde wyświetlenie agendy).
+const shortDayFormatters = new Map<string, Intl.DateTimeFormat>();
+
 function shortDayLabel(
   startsAt: string,
   timezone: string | null,
 ): string {
-  return new Intl.DateTimeFormat("pl-PL", {
-    day: "numeric",
-    month: "short",
-    ...(timezone ? { timeZone: timezone } : {}),
-  }).format(new Date(startsAt));
+  const key = timezone ?? "";
+  let formatter = shortDayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("pl-PL", {
+      day: "numeric",
+      month: "short",
+      ...(timezone ? { timeZone: timezone } : {}),
+    });
+    // Ograniczenie: strefy pochodzą z danych wydarzeń, więc zbiór jest mały — na wszelki wypadek limit.
+    if (shortDayFormatters.size >= 100) shortDayFormatters.clear();
+    shortDayFormatters.set(key, formatter);
+  }
+  return formatter.format(new Date(startsAt));
 }
 
 export default async function AgendaPage({
@@ -37,18 +49,28 @@ export default async function AgendaPage({
   const origin = getOrigin(await headers());
   const eventRoot = buildEventInternalPath(slug, "", origin) || "/";
 
-  const attendee = await getCurrentAttendee(slug);
+  // Uczestnik, wydarzenie i „moja agenda” równolegle: agenda startuje, gdy tylko znany jest uczestnik.
+  // Kolejność decyzji bez zmian: najpierw brak uczestnika, potem brak wydarzenia, potem błąd agendy.
+  const attendeePromise = getCurrentAttendee(slug);
+  const eventPromise = getPublicEventBySlug(slug);
+  const agendaPromise = attendeePromise.then((a) => (a ? getAttendeeAgendaSessionIds(a.id) : null));
+  // Obsłużone niżej (await) — tu tylko, żeby odrzucenie przy wcześniejszym przekierowaniu nie było „nieobsłużone”.
+  eventPromise.catch(() => {});
+  agendaPromise.catch(() => {});
+
+  const attendee = await attendeePromise;
   if (!attendee) redirect(eventRoot);
 
-  const event = await getPublicEventBySlug(slug);
+  const event = await eventPromise;
   if (!event) redirect(eventRoot);
 
   // Program ukryty do premiery etapu (event-stages.ts) — bez sesji, z komunikatem „wkrótce”.
   const programVisible = isProgramVisible(event);
-  const [sessions, agendaSessionIds] = await Promise.all([
+  const [sessions, agendaIds] = await Promise.all([
     programVisible ? getPublicSessions(event.id) : Promise.resolve([]),
-    getAttendeeAgendaSessionIds(attendee.id),
+    agendaPromise,
   ]);
+  const agendaSessionIds = agendaIds ?? new Set<string>();
 
   // Build ordered unique-day list (server-side, no client state needed)
   const dayKeys: string[] = [];

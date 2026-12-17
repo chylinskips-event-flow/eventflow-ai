@@ -32,7 +32,8 @@ export type MyMixerData = {
   isFinished: boolean;
 };
 
-const VISIBLE_MIXER_STATUSES = ["generated", "locked", "running", "finished"] as const;
+/** Statusy mixera widoczne dla uczestnika (też flaga wydarzenia w getPublicEventFlags). */
+export const VISIBLE_MIXER_STATUSES = ["generated", "locked", "running", "finished"] as const;
 
 type MixerCandidate = {
   id: string;

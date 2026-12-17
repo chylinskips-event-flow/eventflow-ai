@@ -1,10 +1,11 @@
 // Stan sesji na żywo dla zalogowanego uczestnika (pytania, głosy, ankieta) jako JSON.
 // Strona sesji odpytuje tę trasę co ok. 10 s zamiast router.refresh() całej strony.
-// Uczestnik zawsze z cookie (świeżo), dane wspólne sali z krótkiego cache (engagement-live.ts).
+// Uczestnik zawsze z cookie (świeżo), dane wspólne sali z krótkiego cache (engagement-live.ts), a jego
+// głosy i odpowiedź w ankiecie jednym wywołaniem bazy (readMySessionState).
 // ETag z treści (bez chwili odczytu): gdy nic się nie zmieniło, 304 bez ciała i tylko nowe `asOf` w nagłówku.
 import { createHash } from "node:crypto";
 import { getCurrentAttendee } from "@/lib/attendee-session";
-import { buildParticipantEngagement, readMyPollAnswer, readMyQuestionVotes } from "@/lib/engagement";
+import { buildParticipantEngagement, readMySessionState } from "@/lib/engagement";
 import { getSessionLiveCached } from "@/lib/engagement-live";
 import { canAskQuestions, canRateSession } from "@/lib/engagement-core";
 import { SNAPSHOT_AS_OF_HEADER, etagMatches, type LiveSnapshot } from "@/lib/engagement-live-core";
@@ -22,21 +23,19 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   if (!UUID.test(sessionId)) return status(404, "not_found");
 
   try {
+    // Wspólny stan sali nie zależy od uczestnika — startuje razem z odczytem cookie (jeden krok sieciowy mniej).
+    // Bez cookie wynik przepada (wspólny cache, tani); jego błąd liczy się dopiero po sprawdzeniu uczestnika.
+    const livePromise = getSessionLiveCached(slug, sessionId);
+    livePromise.catch(() => {});
     const attendee = await getCurrentAttendee(slug);
     if (!attendee) return status(401, "unauthorized");
-    const [{ access, shared }, votedQuestionIds] = await Promise.all([
-      getSessionLiveCached(slug, sessionId),
-      readMyQuestionVotes(sessionId, attendee.id),
-    ]);
+    const { access, shared } = await livePromise;
     if (!access || !shared || access.event.id !== attendee.event_id || !access.liveQa) {
       return status(404, "not_found");
     }
-    const myOptionId = shared.poll ? await readMyPollAnswer(shared.poll.id, attendee.id) : null;
-    const { myFeedback, ...engagement } = buildParticipantEngagement(
-      shared,
-      { votedQuestionIds, myOptionId, myFeedback: null },
-      attendee.id,
-    );
+    // Głosy i odpowiedź w ankiecie (ze wspólnego stanu) jednym wywołaniem bazy; uczestnik tylko z cookie.
+    const mine = await readMySessionState(sessionId, attendee.id, shared.poll?.id ?? null, { withFeedback: false });
+    const { myFeedback, ...engagement } = buildParticipantEngagement(shared, { ...mine, myFeedback: null }, attendee.id);
     void myFeedback;
     const body: LiveSnapshot = {
       ...engagement,

@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/middleware", () => ({
 
 const { default: robots } = await import("../../app/robots");
 const { default: sitemap } = await import("../../app/sitemap");
-const { middleware } = await import("../../../middleware");
+const { proxy: middleware } = await import("../../proxy");
 const { NextRequest } = await import("next/server");
 
 // Uproszczone dopasowanie jak u Google: prefiks, * = dowolny ciąg, $ = koniec.

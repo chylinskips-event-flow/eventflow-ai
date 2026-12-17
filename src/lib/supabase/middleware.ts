@@ -136,10 +136,13 @@ const REDIRECT_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const ROUTE_CACHE_TTL_MS = 30_000;
 const ROUTE_CACHE_MAX = 500;
 const routeCache = new Map<string, { value: EventRouteStatus; expires: number }>();
+// Trwające zapytania o stan trasy (po jednym na adres) — wpis żyje tylko do odpowiedzi bazy.
+const routeInFlight = new Map<string, Promise<EventRouteStatus>>();
 
 /** Tylko testy: czyści pamięć stanu tras między przypadkami. */
 export function __resetEventRouteCacheForTests(): void {
   routeCache.clear();
+  routeInFlight.clear();
 }
 
 function rememberRoute(slug: string, value: EventRouteStatus): EventRouteStatus {
@@ -164,12 +167,26 @@ function rememberRoute(slug: string, value: EventRouteStatus): EventRouteStatus 
  * rzadki ruch) nie pamiętamy — szybka zmiana adresu tam i z powrotem nie może zapętlić przekierowań.
  * Adres zapamiętany jako „ok”, który właśnie przestał istnieć, obsługuje strona: przy braku wydarzenia
  * pyta świeżo (readEventRouteStatus) i przekierowuje. Wyniku awaryjnego (błąd bazy) nie pamiętamy.
+ *
+ * Równoczesne chybienia dla tego samego adresu (fala żądań na zimnej instancji, wygaśnięcie wpisu)
+ * czekają na jedno zapytanie zamiast wysyłać każde własne. Wspólny jest tylko wynik tego jednego
+ * zapytania — po jego zakończeniu wpis znika, więc błąd ani przekierowanie nie zostają na dłużej.
  */
-export async function getEventRouteStatus(slug: string): Promise<EventRouteStatus> {
+export function getEventRouteStatus(slug: string): Promise<EventRouteStatus> {
   const cached = routeCache.get(slug);
-  if (cached && cached.expires > Date.now()) return cached.value;
-  const { status, remember } = await queryEventRouteStatus(slug);
-  return remember && status.kind !== "redirect" ? rememberRoute(slug, status) : status;
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.value);
+  const pending = routeInFlight.get(slug);
+  if (pending) return pending;
+  const request = (async () => {
+    try {
+      const { status, remember } = await queryEventRouteStatus(slug);
+      return remember && status.kind !== "redirect" ? rememberRoute(slug, status) : status;
+    } finally {
+      routeInFlight.delete(slug);
+    }
+  })();
+  routeInFlight.set(slug, request);
+  return request;
 }
 
 /** Ten sam stan trasy bez pamięci — dla stron, gdy wydarzenia o tym adresie nie ma. */
