@@ -149,7 +149,7 @@ describe("middleware: dawny adres", async () => {
     getEventRouteStatus: async () => route.status,
     updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
   }));
-  const { proxy: middleware } = await import("../../../proxy");
+  const { proxy: middleware } = await import("../../proxy");
   const { NextRequest } = await import("next/server");
 
   it("przekierowuje /e/{stary}/… na /e/{nowy}/… z parametrami (307)", async () => {

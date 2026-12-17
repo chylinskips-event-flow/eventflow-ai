@@ -11,7 +11,7 @@ vi.mock("@/lib/supabase/middleware", () => ({
   updateSession: async () => new Response(null, { headers: { "x-session": "1" } }),
 }));
 
-const { proxy: middleware } = await import("../../../proxy");
+const { proxy: middleware } = await import("../../proxy");
 const { NextRequest } = await import("next/server");
 
 const req = (url: string) => new NextRequest(url, { headers: { host: new URL(url).host } });
@@ -61,11 +61,22 @@ describe("middleware — krótki adres wydarzenia", () => {
 
 describe("plik proxy (Next 16)", () => {
   it("ten sam matcher co dawny middleware i bez runtime (proxy działa zawsze na Node.js, runtime = błąd buildu)", async () => {
-    const mod = await import("../../../proxy");
+    const mod = await import("../../proxy");
     expect(mod.config).toEqual({
       matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
     });
     expect("runtime" in mod).toBe(false);
     expect("middleware" in mod).toBe(false);
+  });
+
+  it("leży obok katalogu app (src/proxy.ts) — Next szuka go tylko tam; plik w katalogu głównym nie zostałby zarejestrowany", async () => {
+    const { existsSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const root = resolve(__dirname, "../../..");
+    expect(existsSync(resolve(root, "src/app"))).toBe(true);
+    expect(existsSync(resolve(root, "src/proxy.ts"))).toBe(true);
+    for (const stray of ["proxy.ts", "middleware.ts", "src/middleware.ts"]) {
+      expect(existsSync(resolve(root, stray)), stray).toBe(false);
+    }
   });
 });

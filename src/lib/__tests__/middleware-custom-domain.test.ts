@@ -15,7 +15,7 @@ vi.mock("@/lib/supabase/middleware", () => ({
   },
 }));
 
-const { proxy: middleware } = await import("../../../proxy");
+const { proxy: middleware } = await import("../../proxy");
 const { NextRequest } = await import("next/server");
 
 const req = (url: string) => new NextRequest(url, { headers: { host: new URL(url).host } });
