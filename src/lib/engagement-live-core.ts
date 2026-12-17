@@ -15,8 +15,16 @@ import type { ParticipantEngagement, ParticipantQuestion } from "@/lib/engagemen
  */
 export type LiveFlags = { canAsk: boolean; canRate: boolean; questionsEnabled: boolean };
 
-/** Migawka z serwera; `asOf` = chwila odczytu części wspólnej (ISO, czas serwera). */
-export type LiveSnapshot = Omit<ParticipantEngagement, "myFeedback"> & { asOf: string; flags: LiveFlags };
+/**
+ * Migawka z serwera; `asOf` = chwila odczytu części wspólnej (ISO, czas serwera).
+ * `window` = aktualny status wydarzenia i godziny sesji (rytm odświeżania, refreshBase). Trasa …/state
+ * dokłada go zawsze; brak tylko w migawce z renderu strony — wtedy klient bierze wartości z propsów.
+ */
+export type LiveSnapshot = Omit<ParticipantEngagement, "myFeedback"> & {
+  asOf: string;
+  flags: LiveFlags;
+  window?: SessionWindow;
+};
 
 /** Zapis w toku: jeszcze bez chwili zapisu z serwera — trzymany do odpowiedzi akcji. */
 export const PENDING_AT = "9999-12-31T23:59:59.999Z";
@@ -126,6 +134,17 @@ export type RefreshWindow = {
   /** Trwa otwarta ankieta — wyniki zmieniają się co chwilę. */
   pollOpen: boolean;
 };
+
+/** Status wydarzenia i godziny sesji (bez ankiety — ta wynika z samej migawki). */
+export type SessionWindow = Omit<RefreshWindow, "pollOpen">;
+
+/**
+ * Okno odświeżania dla pokazywanej migawki: najnowsze wartości z trasy …/state (organizator przełączył
+ * wydarzenie na „live”, sesję przesunięto), a przed pierwszą migawką — te z renderu strony (`fallback`).
+ */
+export function snapshotRefreshWindow(snapshot: LiveSnapshot, fallback: SessionWindow): RefreshWindow {
+  return { ...(snapshot.window ?? fallback), pollOpen: snapshot.poll !== null };
+}
 
 /**
  * Podstawowy odstęp odświeżania (przed rozrzutem i backoffem z nextRefreshDelay): co ok. 10 s, gdy trwa

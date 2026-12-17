@@ -7,8 +7,10 @@ import { normalizeEmail } from "@/lib/access-link-core";
 // z linkiem/listą linków). Oczekujący: link do panelu jeszcze nie istnieje (wysyłamy go dopiero
 // po zatwierdzeniu), więc tylko informujemy, że zgłoszenie czeka na organizatora — bez maila.
 // Odrzucony uczestnik może zarejestrować się ponownie, jak dotąd.
-// Zatwierdzony rekord sprzed chwili (podwójne kliknięcie, druga karta): mail z potwierdzeniem
-// i linkiem właśnie poszedł, więc nie wysyłamy drugiego — komunikat jak przy wysłanym linku.
+// Zatwierdzony rekord sprzed chwili (podwójne kliknięcie, druga karta), dla którego mail
+// z potwierdzeniem i linkiem jest w kolejce (email_outbox): nie wysyłamy drugiego — komunikat jak
+// przy wysłanym linku. Świeży rekord bez takiego maila (import gości, API, dodanie przez
+// organizatora) dostaje link jak każdy inny.
 
 export const DUPLICATE_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie. Wysłaliśmy link do Twojego panelu. Sprawdź skrzynkę (także spam).";
@@ -39,7 +41,7 @@ export const ACTIVE_REGISTRATION_STATUSES = ["pending", "approved"] as const;
 
 /**
  * Zatwierdzony rekord młodszy niż tyle ms to „świeża” rejestracja (podwójne kliknięcie, druga karta):
- * mail z potwierdzeniem i linkiem właśnie poszedł — drugiego nie wysyłamy.
+ * jeśli mail z potwierdzeniem i linkiem jest w kolejce, drugiego nie wysyłamy.
  */
 export const RECENT_REGISTRATION_MS = 60_000;
 
@@ -47,6 +49,8 @@ export type ActiveRegistration = {
   status: "approved" | "pending";
   /** created_at najnowszego zatwierdzonego rekordu (null, gdy brak zatwierdzonego albo daty). */
   approvedCreatedAt: string | null;
+  /** id najnowszego zatwierdzonego rekordu (null/brak, gdy nieznany). */
+  approvedAttendeeId?: string | null;
 };
 
 /** Czy zatwierdzony rekord powstał przed chwilą (mniej niż RECENT_REGISTRATION_MS temu). */
@@ -67,7 +71,7 @@ export async function getActiveRegistration(eventId: string, email: string): Pro
   if (!normalized) return null;
   const { data, error } = await createAdminClient()
     .from("attendees")
-    .select("status, created_at")
+    .select("id, status, created_at")
     .eq("event_id", eventId)
     .in("status", [...ACTIVE_REGISTRATION_STATUSES])
     .ilike("email", escapeLike(normalized));
@@ -78,18 +82,50 @@ export async function getActiveRegistration(eventId: string, email: string): Pro
     console.error("[registration] duplicate check failed:", error.code ?? "unknown");
     return null;
   }
-  const rows = (data ?? []) as { status: string; created_at?: string | null }[];
+  const rows = (data ?? []) as { id?: string | null; status: string; created_at?: string | null }[];
   const approved = rows.filter((r) => r.status === "approved");
   if (approved.length > 0) {
-    const dates = approved.map((r) => r.created_at).filter((d): d is string => typeof d === "string" && d !== "");
-    const newest = dates.reduce<string | null>(
-      (max, d) => (max === null || Date.parse(d) > Date.parse(max) ? d : max),
+    const dated = approved.filter(
+      (r): r is typeof r & { created_at: string } => typeof r.created_at === "string" && r.created_at !== "",
+    );
+    const newest = dated.reduce<(typeof dated)[number] | null>(
+      (max, r) => (max === null || Date.parse(r.created_at) > Date.parse(max.created_at) ? r : max),
       null,
     );
-    return { status: "approved", approvedCreatedAt: newest };
+    return {
+      status: "approved",
+      approvedCreatedAt: newest?.created_at ?? null,
+      approvedAttendeeId: newest?.id ?? null,
+    };
   }
   if (rows.some((r) => r.status === "pending")) return { status: "pending", approvedCreatedAt: null };
   return null;
+}
+
+/** Statusy wiersza email_outbox, przy których mail jest w drodze albo już wysłany. */
+const CONFIRMATION_QUEUED_STATUSES = ["pending", "sending", "sent"] as const;
+
+/**
+ * Czy dla tego uczestnika mail z potwierdzeniem (z linkiem do panelu) jest w kolejce albo już
+ * poszedł. Brak wiersza, brak tabeli (42P01/PGRST205) i błąd zapytania → false: wtedy wysyłamy link,
+ * bo nie wiemy, czy uczestnik cokolwiek dostał.
+ */
+async function hasQueuedConfirmation(attendeeId: string): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("email_outbox")
+    .select("id")
+    .eq("attendee_id", attendeeId)
+    .eq("kind", "attendee_confirmation")
+    .in("status", [...CONFIRMATION_QUEUED_STATUSES])
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    if (error.code !== "42P01" && error.code !== "PGRST205") {
+      console.error("[registration] confirmation lookup failed:", error.code ?? "unknown");
+    }
+    return false;
+  }
+  return data !== null && data !== undefined;
 }
 
 /**
@@ -124,10 +160,17 @@ export async function handleDuplicateRegistration(params: {
     params.active !== undefined ? params.active : await getActiveRegistration(params.eventId, params.email);
   if (active === null) return null;
   if (active.status === "pending") return DUPLICATE_PENDING_REGISTRATION_MESSAGE;
-  // Rejestracja sprzed chwili: mail z potwierdzeniem (z linkiem do panelu) właśnie poszedł —
-  // nie wysyłamy drugiego. Komunikat ten sam co po wysłaniu linku, więc obca osoba wpisująca ten
-  // adres widzi to samo co właściciel (bez wyroczni; nie ustawiamy cookie ani przekierowania).
-  if (isRecentRegistration(active)) return DUPLICATE_REGISTRATION_MESSAGE;
+  // Rejestracja sprzed chwili, dla której mail z potwierdzeniem (z linkiem do panelu) jest
+  // w kolejce albo poszedł — nie wysyłamy drugiego. Komunikat ten sam co po wysłaniu linku, więc
+  // obca osoba wpisująca ten adres widzi to samo co właściciel (bez wyroczni; nie ustawiamy cookie
+  // ani przekierowania). Bez potwierdzenia w kolejce (import gości itp.) — wysyłamy link.
+  if (
+    isRecentRegistration(active) &&
+    active.approvedAttendeeId &&
+    (await hasQueuedConfirmation(active.approvedAttendeeId))
+  ) {
+    return DUPLICATE_REGISTRATION_MESSAGE;
+  }
   const result = await requestAccessLinkForEmail({
     slug: params.slug,
     email: params.email,

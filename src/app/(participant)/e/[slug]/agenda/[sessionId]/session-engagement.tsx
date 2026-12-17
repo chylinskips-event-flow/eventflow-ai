@@ -22,10 +22,11 @@ import {
   optimisticPollResults,
   pruneLocalChanges,
   refreshBase,
+  snapshotRefreshWindow,
   touchSnapshot,
   type LiveSnapshot,
   type LocalChanges,
-  type RefreshWindow,
+  type SessionWindow,
 } from "@/lib/engagement-live-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,9 +48,6 @@ const idle: EngagementActionState = { status: "idle" };
 type Question = ParticipantEngagement["questions"][number];
 type Poll = NonNullable<ParticipantEngagement["poll"]>;
 type SetLocal = Dispatch<SetStateAction<LocalChanges>>;
-/** Godziny sesji i status wydarzenia (bez ankiety — ta przychodzi z migawki). */
-type SessionWindow = Omit<RefreshWindow, "pollOpen">;
-
 /**
  * Stan sesji na żywo: migawka z serwera + własne kliknięcia uczestnika pokazane od razu.
  * Co ok. 10 s w czasie sesji albo przy otwartej ankiecie, a poza tym co ok. 60 s (refreshBase; z rozrzutem,
@@ -62,7 +60,8 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
   const [server, setServer] = useState(initial);
   const [local, setLocal] = useState<LocalChanges>(NO_LOCAL_CHANGES);
   const serverRef = useRef(initial);
-  // Odczytywane w timerze — bez restartu odświeżania przy każdym renderze strony.
+  // Odczytywane w timerze — bez restartu odświeżania przy każdym renderze strony. Tylko do pierwszej
+  // migawki z trasy: potem status wydarzenia i godziny sesji bierzemy z niej (snapshotRefreshWindow).
   const windowRef = useRef(sessionWindow);
   useEffect(() => {
     windowRef.current = sessionWindow;
@@ -88,7 +87,7 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
     /** ETag ostatniej PRZYJĘTEJ migawki z trasy (render strony go nie ma — pierwsze żądanie dostaje 200). */
     let etag: string | null = null;
 
-    const base = () => refreshBase(Date.now(), { ...windowRef.current, pollOpen: serverRef.current.poll !== null });
+    const base = () => refreshBase(Date.now(), snapshotRefreshWindow(serverRef.current, windowRef.current));
     const schedule = () => {
       clearTimeout(timer);
       if (!stopped) timer = setTimeout(tick, nextRefreshDelay(failures, Math.random(), base()));
@@ -188,7 +187,10 @@ export function SessionEngagement({
   questionsEnabled?: boolean;
   canRate: boolean;
   autoRefresh: boolean;
-  /** Status wydarzenia i godziny sesji — od nich zależy, jak często odświeżamy (refreshBase). */
+  /**
+   * Status wydarzenia i godziny sesji z renderu strony — od nich zależy, jak często odświeżamy (refreshBase),
+   * dopóki nie przyjdzie pierwsza migawka z trasy …/state (ta niesie aktualne wartości).
+   */
   refreshWindow: SessionWindow;
 }) {
   const { myFeedback, ...rest } = engagement;

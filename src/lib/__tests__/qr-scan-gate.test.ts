@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { analysisSize, createScanGate, QR_FRAMES_TO_FORGET, QR_REPEAT_MS } from "@/lib/qr-scan-gate";
+import {
+  analysisSize,
+  createScanGate,
+  QR_FORGET_AFTER_MS,
+  QR_MIN_BLOCK_MS,
+  QR_REPEAT_MS,
+} from "@/lib/qr-scan-gate";
 
 // Skaner QR: bez równoległych wywołań i bez ponawiania tego samego kodu trzymanego w kadrze.
 
@@ -22,7 +28,11 @@ describe("createScanGate", () => {
     const g = createScanGate();
     g.onFrame("tok-a", 0);
     g.done(200);
-    expect(g.onFrame("tok-a", 3_500)).toBeNull();
+    // Kod cały czas w kadrze (odczyt co ~100 ms, z pojedynczymi zgubionymi klatkami).
+    for (let t = 300; t < QR_REPEAT_MS - 1; t += 100) {
+      expect(g.onFrame("tok-a", t)).toBeNull();
+      g.onFrame(null, t + 50);
+    }
     expect(g.onFrame("tok-a", QR_REPEAT_MS - 1)).toBeNull();
     expect(g.onFrame("tok-a", QR_REPEAT_MS)).toBe("tok-a");
   });
@@ -34,14 +44,44 @@ describe("createScanGate", () => {
     expect(g.onFrame("tok-b", 300)).toBe("tok-b");
   });
 
-  it("kod, który zniknął z kadru (kilka klatek bez kodu), można zeskanować ponownie od razu", () => {
+  it("kod, który zniknął z kadru (>= 1,5 s bez odczytu), można zeskanować ponownie", () => {
     const g = createScanGate();
     g.onFrame("tok-a", 0);
     g.done(200);
-    for (let i = 0; i < QR_FRAMES_TO_FORGET - 1; i++) g.onFrame(null, 300 + i);
-    expect(g.onFrame("tok-a", 400)).toBeNull(); // pojedyncze zgubione klatki to nie „zniknął”
-    for (let i = 0; i < QR_FRAMES_TO_FORGET; i++) g.onFrame(null, 500 + i);
-    expect(g.onFrame("tok-a", 600)).toBe("tok-a");
+    for (let t = 300; t < 3_500; t += 17) g.onFrame(null, t);
+    expect(g.onFrame("tok-a", 3_500)).toBe("tok-a");
+  });
+
+  it("krótka przerwa w dekodowaniu tuż po sukcesie nie wysyła kodu ponownie", () => {
+    const g = createScanGate();
+    g.onFrame("tok-a", 0);
+    g.done(150);
+    // ~10 klatek bez kodu (ok. 170 ms) — dawniej wystarczało, by „zapomnieć” kod.
+    for (let t = 160; t <= 330; t += 17) g.onFrame(null, t);
+    expect(g.onFrame("tok-a", 340)).toBeNull();
+    expect(g.onFrame("tok-a", 2_000)).toBeNull();
+  });
+
+  it("ten sam kod zablokowany min. 3 s od wysłania, nawet po dłuższej nieobecności", () => {
+    const g = createScanGate();
+    g.onFrame("tok-a", 0);
+    g.done(100);
+    // 2,8 s bez kodu (> 1,5 s), ale od wysłania nie minęły 3 s.
+    expect(g.onFrame("tok-a", QR_MIN_BLOCK_MS - 100)).toBeNull();
+    // Kod był właśnie w kadrze — nie zniknął, więc dalej blokada do 15 s.
+    expect(g.onFrame("tok-a", QR_MIN_BLOCK_MS + 100)).toBeNull();
+  });
+
+  it("czas trwania wywołania nie liczy się jako nieobecność kodu w kadrze", () => {
+    const g = createScanGate();
+    g.onFrame("tok-a", 0);
+    // Długie wywołanie (4 s) bez odczytów kodu.
+    for (let t = 17; t < 4_000; t += 17) g.onFrame(null, t);
+    g.done(4_000);
+    expect(g.onFrame("tok-a", 4_000 + QR_FORGET_AFTER_MS - 1)).toBeNull();
+    for (let t = 5_510; t < 6_999; t += 17) g.onFrame(null, t);
+    // Ostatni odczyt był o 5499 — 1,5 s później kod uznajemy za nowy.
+    expect(g.onFrame("tok-a", 5_499 + QR_FORGET_AFTER_MS)).toBe("tok-a");
   });
 
   it("po błędzie sieci/serwera ten sam kod można ponowić po 3 s", () => {

@@ -45,6 +45,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         canRate: canRateSession(access.session, access.event.status, new Date()),
         questionsEnabled: access.session.questions_enabled,
       },
+      // Rytm odświeżania z bieżących danych (wspólny cache sali, bez dodatkowego odczytu): karta otwarta
+      // przed startem wydarzenia przechodzi na częste odświeżanie po przełączeniu na „live”, a przesunięcie
+      // sesji też dociera. Jest w treści, więc jego zmiana zmienia ETag.
+      window: {
+        eventLive: access.event.status === "live",
+        startsAt: access.session.starts_at,
+        endsAt: access.session.ends_at,
+      },
     };
     // Treść bez asOf: wspólny cache odświeża się co kilka sekund, a sama nowa chwila odczytu to nie zmiana.
     const { asOf, ...content } = body;

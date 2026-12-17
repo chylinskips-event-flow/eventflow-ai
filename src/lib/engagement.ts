@@ -259,8 +259,8 @@ export async function readSessionSharedState(
   const admin = createAdminClient();
   const [rows, hiddenRes, pollRes] = await Promise.all([
     readSessionQuestionRows(sessionId, "questions", { excludeHidden: true }),
-    // Tylko autorzy ukrytych pytań (bez treści i joinów) — do limitu „moich” pytań uczestnika.
-    admin.from("questions").select("attendee_id").eq("session_id", sessionId).eq("status", "hidden"),
+    // Tylko id i autorzy ukrytych pytań (bez treści i joinów) — do limitu „moich” pytań uczestnika.
+    admin.from("questions").select("id, attendee_id").eq("session_id", sessionId).eq("status", "hidden"),
     admin
       .from("polls")
       .select("id, session_id, question, options, status, created_at")
@@ -280,8 +280,12 @@ export async function readSessionSharedState(
     // Bez tego uczestnik z ukrytymi pytaniami widziałby formularz mimo wyczerpanego limitu.
     throw new TransientDbError("hidden questions", hiddenRes.error.code);
   }
+  // Oba odczyty idą równolegle: pytanie ukryte między nimi bywa w obu (najpierw widoczne, potem ukryte).
+  // Liczymy je raz — jako widoczne, bo jest na liście.
+  const visibleIds = new Set(rows.map((q) => q.id));
   const hiddenByAuthor: Record<string, number> = {};
-  for (const r of (hiddenRes.data ?? []) as { attendee_id: string }[]) {
+  for (const r of (hiddenRes.data ?? []) as { id: string; attendee_id: string }[]) {
+    if (visibleIds.has(r.id)) continue;
     hiddenByAuthor[r.attendee_id] = (hiddenByAuthor[r.attendee_id] ?? 0) + 1;
   }
 

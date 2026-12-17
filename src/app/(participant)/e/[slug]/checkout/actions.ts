@@ -55,6 +55,14 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const TRANSIENT_STATE = { status: "error", message: TRANSIENT_MESSAGE, retryable: true } as const;
 
+/**
+ * Stany zwrócone przez issueFreeTicket, gdy nie udało się usunąć zamówienia przy sprzątaniu:
+ * zamówienie (opłacone na 0 zł, z kodem rabatowym) zostaje w bazie, więc miejsce w puli, uczestnik
+ * i użycie kodu też zostają — inaczej licznik kodu i sprzedaży rozjechałby się z zamówieniami.
+ * Wewnętrzny znacznik (WeakSet), nie pole stanu — nie trafia do przeglądarki.
+ */
+const orderCleanupFailedStates = new WeakSet<FreeCheckoutState>();
+
 const RATE_LIMITED_STATE = { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true } as const;
 
 const TOO_LONG_MESSAGE = "Imię, nazwisko albo e-mail są za długie.";
@@ -328,7 +336,15 @@ async function issueFreeTicket(params: {
     // sprzątamy wszystko i prosimy o ponowienie. Usunięcie zamówienia kasuje też order_items
     // i tickets (ON DELETE CASCADE). Wywołujący (rabat 100%) oddaje użycie kodu. Bez maila i cookie.
     console.error("[checkout] free ticket write failed:", (itemError ?? ticketError)?.code ?? "unknown");
-    await supabase.from("orders").delete().eq("id", order.id);
+    const { error: orderDeleteError } = await supabase.from("orders").delete().eq("id", order.id);
+    if (orderDeleteError) {
+      // Zamówienie zostało w bazie: nie oddajemy miejsca ani użycia kodu i nie usuwamy uczestnika
+      // (zamówienie na niego wskazuje). Tylko kod błędu w logu.
+      console.error("[checkout] free order cleanup failed:", orderDeleteError.code ?? "unknown");
+      const state: FreeCheckoutState = { ...TRANSIENT_STATE };
+      orderCleanupFailedStates.add(state);
+      return state;
+    }
     if (tt.quantity_total !== null) {
       await supabase.rpc("unreserve_ticket_quantity", {
         p_ticket_type_id: ticketTypeId,
@@ -553,7 +569,10 @@ async function startPaidCheckoutUnsafe(
       discountCodeId,
       profile,
     });
-    await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
+    // Zamówienie z kodem zostało w bazie (nieudane sprzątanie) — użycie kodu zostaje.
+    if (!orderCleanupFailedStates.has(failed)) {
+      await supabase.rpc("release_discount_code_use", { p_code_id: discountCodeId });
+    }
     return failed.status === "already_registered"
       ? failed
       : { status: "error", message: failed.message, ...(failed.retryable ? { retryable: true } : {}) };

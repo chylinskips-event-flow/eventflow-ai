@@ -48,7 +48,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * błąd bazy ≠ „sesja wygasła”.
  * `cachedAccess` (głos na pytanie — klika cała sala): dostęp z cache sali, jak w answerPoll, równolegle
  * z cookie; świeży odczyt tylko wtedy, gdy cache mówi „nie ma sesji”, „bez live_qa” albo „pytania
- * wyłączone” (np. organizator właśnie je włączył). Odwrotna zmiana działa najpóźniej po LIVE_TTL_S.
+ * wyłączone” (np. organizator właśnie je włączył) albo gdy odczyt cache się nie udał (chwilowy błąd —
+ * głos idzie wtedy przez świeży odczyt, zamiast przepaść). Odwrotna zmiana (wyłączenie pytań, odebranie
+ * live_qa) działa z opóźnieniem cache: LIVE_TTL_S plus odświeżanie wpisu w tle (stale-while-revalidate —
+ * pierwsze żądanie po TTL dostaje jeszcze stary wpis), czyli kilka sekund, dopóki sala odpytuje …/state.
  */
 async function participantContext(
   slug: string,
@@ -63,9 +66,13 @@ async function participantContext(
   let access: SessionAccess | null;
   try {
     if (cachedAccess) {
-      const [current, live] = await Promise.all([getCurrentAttendee(slug), getSessionLiveCached(slug, sessionId)]);
+      const [current, live] = await Promise.all([
+        getCurrentAttendee(slug),
+        // Chwilowy błąd odczytu wspólnego cache to nie powód, żeby głos przepadł — wtedy świeży odczyt niżej.
+        getSessionLiveCached(slug, sessionId).catch(() => null),
+      ]);
       attendee = current;
-      access = live.access;
+      access = live?.access ?? null; // null także po błędzie cache → świeży odczyt
       if (attendee && (!access || !access.liveQa || !access.session.questions_enabled)) {
         access = await readSessionAccess(slug, sessionId);
       }

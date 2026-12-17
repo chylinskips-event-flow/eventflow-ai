@@ -5,7 +5,7 @@ const ctx = {
   attendee: { id: "att1", event_id: "ev1" } as null | { id: string; event_id: string },
   access: null as null | {
     event: { id: string; status: string };
-    session: { starts_at: string | null; questions_enabled: boolean };
+    session: { starts_at: string | null; ends_at: string | null; questions_enabled: boolean };
     liveQa: boolean;
   },
   fail: null as null | "attendee" | "live" | "votes",
@@ -50,10 +50,16 @@ vi.mock("@/lib/engagement", async (importOriginal) => ({
 }));
 
 const { GET } = await import("../state/route");
-function access(over: { status?: string; starts_at?: string | null; questions_enabled?: boolean; liveQa?: boolean } = {}) {
+function access(
+  over: { status?: string; starts_at?: string | null; ends_at?: string | null; questions_enabled?: boolean; liveQa?: boolean } = {},
+) {
   return {
     event: { id: "ev1", status: over.status ?? "live" },
-    session: { starts_at: over.starts_at ?? "2020-01-01T10:00:00Z", questions_enabled: over.questions_enabled ?? true },
+    session: {
+      starts_at: over.starts_at ?? "2020-01-01T10:00:00Z",
+      ends_at: over.ends_at === undefined ? "2020-01-01T11:00:00Z" : over.ends_at,
+      questions_enabled: over.questions_enabled ?? true,
+    },
     liveQa: over.liveQa ?? true,
   };
 }
@@ -129,6 +135,29 @@ describe("GET …/agenda/[sessionId]/state", () => {
     expect((await (await call()).json()).flags).toEqual({ canAsk: true, canRate: false, questionsEnabled: false });
     ctx.access = access({ status: "completed" });
     expect((await (await call()).json()).flags).toEqual({ canAsk: false, canRate: true, questionsEnabled: true });
+  });
+
+  it("okno odświeżania (status wydarzenia, godziny sesji) w każdej migawce; jego zmiana zmienia ETag", async () => {
+    ctx.access = access({ status: "published" });
+    const before = await call();
+    expect((await before.clone().json()).window).toEqual({
+      eventLive: false,
+      startsAt: "2020-01-01T10:00:00Z",
+      endsAt: "2020-01-01T11:00:00Z",
+    });
+    const etag = before.headers.get("etag")!;
+
+    // Organizator przełączył wydarzenie na „live” — karta otwarta wcześniej dostaje nowe okno.
+    ctx.access = access({ status: "live" });
+    const live = await call(SID, { "If-None-Match": etag });
+    expect(live.status).toBe(200);
+    expect((await live.json()).window).toMatchObject({ eventLive: true });
+
+    // Przesunięcie sesji też zmienia treść (i ETag).
+    ctx.access = access({ status: "published", starts_at: "2020-01-01T12:00:00Z", ends_at: null });
+    const moved = await call(SID, { "If-None-Match": etag });
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).window).toEqual({ eventLive: false, startsAt: "2020-01-01T12:00:00Z", endsAt: null });
   });
 
   it("bez cookie uczestnika: 401", async () => {

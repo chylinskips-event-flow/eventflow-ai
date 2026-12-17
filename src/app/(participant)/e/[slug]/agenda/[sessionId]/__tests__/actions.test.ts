@@ -18,6 +18,8 @@ const ctx = {
   },
   liveQa: true,
   accessError: false,
+  /** Błąd tylko odczytu wspólnego cache sali (getSessionLiveCached), świeży odczyt działa. */
+  liveError: false,
   /** Wspólny dostęp z cache sali (answerPoll); undefined = jak świeży odczyt. */
   cachedAccess: undefined as undefined | null | { event: unknown; session: unknown; liveQa: boolean },
   freshReads: 0,
@@ -45,7 +47,7 @@ vi.mock("@/lib/engagement-live", () => ({
     return freshAccess();
   },
   getSessionLiveCached: async () => {
-    if (ctx.accessError) throw new Error("db down");
+    if (ctx.accessError || ctx.liveError) throw new Error("db down");
     return { asOf: "2026-12-16T10:00:00.000Z", access: ctx.cachedAccess === undefined ? freshAccess() : ctx.cachedAccess, shared: null };
   },
 }));
@@ -116,6 +118,7 @@ beforeEach(() => {
   ctx.session = { id: S1, starts_at: "2020-01-01T10:00:00Z", questions_enabled: true, speakers: [] };
   ctx.liveQa = true;
   ctx.accessError = false;
+  ctx.liveError = false;
   ctx.cachedAccess = undefined;
   ctx.freshReads = 0;
   ctx.attendeeError = false;
@@ -307,6 +310,20 @@ describe("głosy na pytania", () => {
       message: "Ta funkcja nie jest dostępna dla tego wydarzenia.",
     });
     expect(ctx.freshReads).toBe(3);
+    expect(ops).toHaveLength(0);
+  });
+
+  it("chwilowy błąd odczytu cache sali: głos idzie przez świeży odczyt dostępu, a nie przepada", async () => {
+    rows.questions = { id: Q1, attendee_id: "att2", status: "pending", vote_count: 4 };
+    ctx.liveError = true;
+    expect(await a.setQuestionVote("ev", S1, Q1, true)).toMatchObject({ status: "success", vote_count: 5 });
+    expect(ctx.freshReads).toBe(1);
+
+    // Świeży odczyt też zawodzi: „spróbuj za chwilę”, bez zapisu.
+    ops.length = 0;
+    ctx.accessError = true;
+    const res = await a.setQuestionVote("ev", S1, Q1, true);
+    expect(res.status === "error" && res.message).toMatch(/Spróbuj ponownie za chwilę/);
     expect(ops).toHaveLength(0);
   });
 

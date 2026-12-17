@@ -212,6 +212,23 @@ describe("bilet darmowy", () => {
     errorLog.mockRestore();
   });
 
+  it("nieudane usunięcie zamówienia przy sprzątaniu: miejsce i uczestnik zostają, komunikat przejściowy", async () => {
+    db.results["tickets:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    db.results["orders:delete"] = () => ({ data: null, error: { code: "57014", message: "timeout anna@example.com" } });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(db.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["orders"]);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_reserve_ticket_quantity"]);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    // W logu tylko kod błędu, bez treści komunikatu (która może zawierać adres).
+    expect(errorLog.mock.calls).toContainEqual(["[checkout] free order cleanup failed:", "57014"]);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("anna@example.com");
+    errorLog.mockRestore();
+  });
+
   it("błąd zapisu biletu przy puli bez limitu: bez oddawania miejsca, reszta sprzątnięta", async () => {
     ticketType = { ...ticketType, quantity_total: null };
     db.results["tickets:insert"] = () => ({ data: null, error: DB_TIMEOUT });
@@ -282,6 +299,22 @@ describe("bilet płatny z kodem rabatowym 100%", () => {
       "release_discount_code_use",
     ]);
     expect(db.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["orders", "attendees"]);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    errorLog.mockRestore();
+  });
+
+  it("nieudane usunięcie zamówienia: użycie kodu, miejsce i uczestnik zostają, komunikat przejściowy", async () => {
+    db.results["order_items:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    db.results["orders:delete"] = () => ({ data: null, error: DB_TIMEOUT });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_use_discount_code", "try_reserve_ticket_quantity"]);
+    expect(db.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["orders"]);
     expect(mail.confirmation).not.toHaveBeenCalled();
     expect(cookieSets).toHaveLength(0);
     errorLog.mockRestore();

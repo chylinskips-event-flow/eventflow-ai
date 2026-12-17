@@ -7,6 +7,7 @@ import {
   nextRefreshDelay,
   etagMatches,
   refreshBase,
+  snapshotRefreshWindow,
   touchSnapshot,
   LIVE_IDLE_REFRESH_MS,
   LIVE_REFRESH_MS,
@@ -236,6 +237,35 @@ describe("refreshBase — co 10 s tylko w czasie sesji albo przy otwartej ankiec
   it("z nextRefreshDelay: 60 s z rozrzutem, backoff nie przekracza 60 s", () => {
     expect(nextRefreshDelay(0, 0.5, LIVE_IDLE_REFRESH_MS)).toBe(60_000);
     expect(nextRefreshDelay(3, 0.5, LIVE_IDLE_REFRESH_MS)).toBe(60_000);
+  });
+});
+
+describe("snapshotRefreshWindow — rytm z najnowszej migawki, a nie z renderu strony", () => {
+  const START = Date.parse("2026-12-15T10:00:00.000Z");
+  const rendered = { eventLive: false, startsAt: "2026-12-15T10:00:00.000Z", endsAt: "2026-12-15T11:00:00.000Z" };
+
+  it("przed pierwszą migawką z trasy (render strony bez window) — wartości z propsów", () => {
+    expect(snapshotRefreshWindow(snapshot(T0, { poll: null }), rendered)).toEqual({ ...rendered, pollOpen: false });
+  });
+
+  it("karta otwarta przed „live”: po przełączeniu wydarzenia migawka przestawia rytm na 10 s", () => {
+    const before = snapshot(T0, { poll: null });
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(before, rendered))).toBe(LIVE_IDLE_REFRESH_MS);
+    const after = snapshot(T1, { poll: null, window: { ...rendered, eventLive: true } });
+    expect(refreshBase(START + 60_000, snapshotRefreshWindow(after, rendered))).toBe(LIVE_REFRESH_MS);
+  });
+
+  it("przesunięta sesja: godziny z migawki; otwarta ankieta z migawki", () => {
+    const moved = { eventLive: true, startsAt: "2026-12-15T14:00:00.000Z", endsAt: "2026-12-15T15:00:00.000Z" };
+    const s = snapshot(T1, { poll: null, window: moved });
+    expect(snapshotRefreshWindow(s, { ...rendered, eventLive: true })).toEqual({ ...moved, pollOpen: false });
+    expect(refreshBase(START + 30 * 60_000, snapshotRefreshWindow(s, rendered))).toBe(LIVE_IDLE_REFRESH_MS);
+    expect(snapshotRefreshWindow(snapshot(T1, { window: moved }), rendered).pollOpen).toBe(true);
+  });
+
+  it("304 (touchSnapshot) zachowuje okno z ostatniej migawki", () => {
+    const s = snapshot(T0, { window: { ...rendered, eventLive: true } });
+    expect(touchSnapshot(s, T1)?.window).toEqual({ ...rendered, eventLive: true });
   });
 });
 

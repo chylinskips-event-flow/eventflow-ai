@@ -31,6 +31,8 @@ export type SessionAccess = {
   session: {
     id: string;
     starts_at: string | null;
+    /** Koniec sesji — trafia do migawki …/state (rytm odświeżania), więc przesunięcie sesji dociera bez przeładowania. */
+    ends_at: string | null;
     questions_enabled: boolean;
     speakers: { id: string; name: string }[];
   };
@@ -40,6 +42,7 @@ export type SessionAccess = {
 type SessionAccessRow = {
   id: string;
   starts_at: string | null;
+  ends_at: string | null;
   questions_enabled: boolean | null;
   session_speakers: { speakers: { id: string; first_name: string | null; last_name: string | null } | null }[] | null;
 };
@@ -60,7 +63,7 @@ export async function readSessionAccess(slug: string, sessionId: string): Promis
   const [sessionRes, liveQa] = await Promise.all([
     admin
       .from("sessions")
-      .select("id, starts_at, questions_enabled, session_speakers(speakers(id, first_name, last_name))")
+      .select("id, starts_at, ends_at, questions_enabled, session_speakers(speakers(id, first_name, last_name))")
       .eq("event_id", event.id)
       .eq("id", sessionId)
       .maybeSingle(),
@@ -75,6 +78,7 @@ export async function readSessionAccess(slug: string, sessionId: string): Promis
     session: {
       id: row.id,
       starts_at: row.starts_at,
+      ends_at: row.ends_at ?? null,
       questions_enabled: row.questions_enabled !== false,
       speakers: (row.session_speakers ?? []).flatMap(({ speakers: sp }) =>
         sp ? [{ id: sp.id, name: [sp.first_name, sp.last_name].filter(Boolean).join(" ") }] : [],
@@ -100,5 +104,6 @@ export async function readSessionLive(slug: string, sessionId: string): Promise<
   return { asOf, access, shared: await readSessionSharedState(sessionId, asOf) };
 }
 
-// v2: wspólny stan bez pytań ukrytych, z ich liczbą na autora (hiddenByAuthor) — stare wpisy pomijamy.
-export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v2"], { revalidate: LIVE_TTL_S });
+// v2: wspólny stan bez pytań ukrytych, z ich liczbą na autora (hiddenByAuthor).
+// v3: dostęp z końcem sesji (ends_at) do rytmu odświeżania w migawce …/state — stare wpisy pomijamy.
+export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v3"], { revalidate: LIVE_TTL_S });
