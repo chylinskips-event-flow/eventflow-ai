@@ -70,6 +70,47 @@ test.describe("zalogowany organizator", () => {
     void page;
   });
 
+  test("recepcja: stanowiska widzą zameldowania z innych stanowisk bez przeładowania", async ({ page, browser }) => {
+    const { events } = state();
+    const ola = await addAttendee(events.open.id, "Ola", "approved");
+    const token = crypto.randomUUID();
+    await admin().from("events").update({ reception_token: token }).eq("id", events.open.id);
+    const staff = await browser.newContext(NO_SESSION);
+    const s = await staff.newPage();
+    await s.goto(`/e/${events.open.slug}/recepcja/${token}`);
+    await page.goto(`/admin/events/${events.open.id}/reception`);
+    const staffRow = s.locator("div.rounded-lg.border", { hasText: "Ola Testowy" });
+    const orgRow = page.locator("div.rounded-lg.border", { hasText: "Ola Testowy" });
+    await expect(staffRow.getByRole("button", { name: "Zamelduj" })).toBeVisible();
+    await expect(orgRow.getByRole("button", { name: "Zamelduj" })).toBeVisible();
+
+    // Zameldowanie na innym stanowisku (zapis w bazie), potem cykl synchronizacji (powrót do karty).
+    await admin().from("attendees").update({ checked_in_at: new Date().toISOString() }).eq("id", ola.id);
+    for (const p of [s, page]) await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(staffRow.getByRole("button", { name: "Cofnij zameldowanie" })).toBeVisible();
+    await expect(orgRow.getByRole("button", { name: "Cofnij zameldowanie" })).toBeVisible();
+
+    // Trasa w ścieżce wydarzenia: tylko token; żądanie organizatora odrzucone.
+    const ok = await s.request.post(`/e/${events.open.slug}/staff-presence`, { data: { scope: "reception", token } });
+    expect(ok.status()).toBe(200);
+    const body = (await ok.json()) as { ok: boolean; present: Array<[string, string]> };
+    expect(body.ok).toBe(true);
+    expect(body.present.map(([id]) => id)).toContain(ola.id);
+    const org = await s.request.post(`/e/${events.open.slug}/staff-presence`, {
+      data: { scope: "reception", eventId: events.open.id },
+    });
+    expect(org.status()).toBe(400);
+    // Bez sesji organizatora panel organizatora nie dostanie danych.
+    const anon = await s.request.post("/api/staff-presence", { data: { scope: "reception", eventId: events.open.id } });
+    expect(anon.status()).toBe(403);
+
+    await admin().from("events").update({ reception_token: null }).eq("id", events.open.id);
+    const off = await s.request.post("/api/staff-presence", { data: { scope: "reception", token } });
+    expect(await off.json()).toEqual({ ok: false, error: "link_inactive" });
+    await admin().from("attendees").update({ checked_in_at: null }).eq("id", ola.id);
+    await staff.close();
+  });
+
   test("zaproszenie partnera: mail z linkiem i panel partnera", async ({ page, browser }) => {
     const { events, partnerId, partnerEmail } = state();
     await page.goto(`/admin/events/${events.open.id}/partners/${partnerId}?tab=dostep`);

@@ -91,6 +91,31 @@ describe("recepcja", () => {
     const err = await reception.getReceptionList(EVENT).catch((e) => e);
     expect(isTransientDbError(err)).toBe(true);
   });
+
+  it("stan obecności: komplet ponad 1000 obecnych, tylko obecni zatwierdzeni z tego wydarzenia", async () => {
+    const M = 2 * N; // co druga osoba obecna → 2500 obecnych
+    fake.tables.attendees = [
+      ...people(M),
+      person(M + 1, { status: "pending", checked_in_at: "2026-12-10T08:00:00.000Z" }),
+      person(M + 2, { event_id: "event-b", checked_in_at: "2026-12-10T08:00:00.000Z" }),
+    ];
+    const present = await reception.getReceptionPresence(EVENT);
+    expect(present).toHaveLength(M / 2);
+    expect(new Set(present.map(([id]) => id)).size).toBe(M / 2);
+    expect(present.every(([, at]) => at === "2026-12-10T08:00:00.000Z")).toBe(true);
+    const reads = fake.calls.filter((c) => c.table === "attendees");
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    expect(reads.every((c) => c.limit !== null && c.limit <= MAX_ROWS)).toBe(true);
+    // Filtr obecnych po stronie bazy — nie ciągniemy całej listy.
+    expect(reads.every((c) => c.filters.some(([op, col]) => op === "not" && col === "checked_in_at"))).toBe(true);
+  });
+
+  it("stan obecności: błąd bazy rzuca TransientDbError", async () => {
+    fake.tables.attendees = people(5);
+    fake.failOn.add("attendees");
+    const err = await reception.getReceptionPresence(EVENT).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
+  });
 });
 
 describe("dodatkowe wejścia", () => {
@@ -123,6 +148,19 @@ describe("dodatkowe wejścia", () => {
     expect(candidates.filter((c) => c.granted)).toHaveLength(1200);
     expect(candidates.find((c) => c.id === uuid(1799))).toMatchObject({ granted: true });
     expect(candidates.find((c) => c.id === uuid(0))).toMatchObject({ granted: false });
+  });
+
+  it("stan wejść do synchronizacji panelu: komplet ponad 1000, tylko osoby, które weszły", async () => {
+    fake.tables.attendee_access = Array.from({ length: 2500 }, (_, i) => grant(i, { checked_in_at: i < 2100 ? "2026-12-10T19:00:00.000Z" : null }));
+    const present = await access.getAccessPresence(level);
+    expect(present).toHaveLength(2100);
+    expect(new Set(present.map(([id]) => id)).size).toBe(2100);
+    expect(present).toContainEqual([uuid(2099), "2026-12-10T19:00:00.000Z"]);
+    const reads = fake.calls.filter((c) => c.table === "attendee_access");
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    expect(reads.every((c) => c.limit !== null && c.limit <= MAX_ROWS)).toBe(true);
+    // Filtr w bazie, nie w JS: zapytanie pobiera tylko wiersze z godziną wejścia.
+    expect(reads.every((c) => c.filters.some(([op, col]) => op === "not" && col === "checked_in_at"))).toBe(true);
   });
 
   it("CSV listy uprawnionych ma wszystkie wiersze", async () => {
@@ -163,6 +201,27 @@ describe("posiłki", () => {
     expect(list).toHaveLength(1500);
     expect(list.filter((a) => a.redeemed_at)).toHaveLength(1200);
     expect(list.find((a) => a.id === uuid(1499))!.redeemed_at).not.toBeNull();
+  });
+
+  it("stan wydań do synchronizacji panelu: komplet ponad 1000, bez listy osób", async () => {
+    fake.tables.meal_redemptions = [
+      ...Array.from({ length: 2300 }, (_, i) => redemption(i)),
+      { ...redemption(5000), meal_id: "meal-2" },
+    ];
+    const present = await meals.getMealPresence(lunch);
+    expect(present).toHaveLength(2300);
+    expect(new Set(present.map(([id]) => id)).size).toBe(2300);
+    expect(present).toContainEqual([uuid(2299), redemption(2299).redeemed_at]);
+    expect(fake.calls.some((c) => c.table === "attendees")).toBe(false);
+    const reads = fake.calls.filter((c) => c.table === "meal_redemptions");
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    expect(reads.every((c) => c.limit !== null && c.limit <= MAX_ROWS)).toBe(true);
+  });
+
+  it("błąd odczytu stanu wydań rzuca (panel zostaje przy stanie lokalnym)", async () => {
+    fake.failOn.add("meal_redemptions");
+    const err = await meals.getMealPresence(lunch).catch((e) => e);
+    expect(isTransientDbError(err)).toBe(true);
   });
 
   it("rozliczenie CSV: wszystkie wydania, w kolejności czasu", async () => {

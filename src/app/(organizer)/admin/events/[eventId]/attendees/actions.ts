@@ -5,10 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOwnEvent } from "@/lib/events";
 import { deleteAttendeeCompletely } from "@/lib/attendee-deletion";
-import {
-  sendAttendeeConfirmationEmail,
-  sendAttendeeRejectedEmail,
-} from "@/lib/email/attendee-confirmation";
+import { queueAttendeeEmail } from "@/lib/email/outbox";
 import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
 import { isActiveEmailConflict } from "@/lib/duplicate-registration";
@@ -53,22 +50,17 @@ export async function approveAttendee(
     };
   }
 
+  // Mail z biletem przez kolejkę (wysyłka po odpowiedzi, z ponowieniami); nigdy nie rzuca.
   if (attendee.email) {
-    try {
-      const headersList = await headers();
-      const origin = getOrigin(headersList);
-      await sendAttendeeConfirmationEmail({
-        to: attendee.email,
-        firstName: attendee.first_name ?? "",
-        event,
-        qrCodeToken: attendee.qr_code_token,
-        checkInToken: attendee.check_in_token,
-        origin,
-        templateType: "registration_approved",
-      });
-    } catch (emailError) {
-      console.error("Failed to send attendee approval email:", emailError);
-    }
+    await queueAttendeeEmail({
+      kind: "attendee_confirmation",
+      eventId,
+      attendeeId,
+      to: attendee.email,
+      firstName: attendee.first_name ?? "",
+      templateType: "registration_approved",
+      origin: getOrigin(await headers()),
+    });
   }
 
   revalidatePath(`/admin/events/${eventId}/attendees`);
@@ -113,15 +105,14 @@ export async function rejectAttendee(
   }
 
   if (attendee.email) {
-    try {
-      await sendAttendeeRejectedEmail({
-        to: attendee.email,
-        firstName: attendee.first_name ?? "",
-        event,
-      });
-    } catch (emailError) {
-      console.error("Failed to send attendee rejection email:", emailError);
-    }
+    await queueAttendeeEmail({
+      kind: "attendee_rejected",
+      eventId,
+      attendeeId,
+      to: attendee.email,
+      firstName: attendee.first_name ?? "",
+      origin: getOrigin(await headers()),
+    });
   }
 
   revalidatePath(`/admin/events/${eventId}/attendees`);

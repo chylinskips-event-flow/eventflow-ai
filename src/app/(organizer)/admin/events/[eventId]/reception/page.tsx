@@ -32,14 +32,16 @@ export default async function ReceptionPage({
   ]);
 
   if (!event) notFound();
-  const attendees = await getReceptionList(eventId);
+  const [attendees, badgesEnabled] = await Promise.all([
+    getReceptionList(eventId),
+    hasFeature(event.organization_id, "badges"),
+  ]);
   const receptionOnly = membership?.role === "reception";
 
   const checkInByQr = organizerCheckInByQr.bind(null, eventId);
   const checkInById = organizerCheckInById.bind(null, eventId);
   const undoCheckIn = organizerUndoCheckIn.bind(null, eventId);
   const badgeLabel = organizerBadgeLabel.bind(null, eventId);
-  const badgesEnabled = await hasFeature(event.organization_id, "badges");
 
   // Wspólna rama panelu organizatora (tytuł, szerokość). Bez zakładek: recepcja to jedno narzędzie
   // (licznik, skan QR, szukajka, filtry, lista) — kolejne kliknięcia tylko by spowalniały check-in.
@@ -58,6 +60,7 @@ export default async function ReceptionPage({
           checkInByQrAction={checkInByQr}
           checkInByIdAction={checkInById}
           undoCheckInAction={undoCheckIn}
+          presenceRequest={{ scope: "reception", eventId }}
           badgeLabelAction={badgesEnabled ? badgeLabel : undefined}
           stickyTopClass="top-14"
           stickyBgClass="bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"

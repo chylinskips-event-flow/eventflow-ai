@@ -20,3 +20,11 @@ export type MealAttendee = {
 };
 
 export type MealActionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Lekka synchronizacja panelu (posiłki i dodatkowe wejścia): kto już odebrał / wszedł i o której,
+ * jako pary [id uczestnika, godzina ISO]. Link obsługi wyłączony = „link_inactive”.
+ */
+export type PresenceResult =
+  | { ok: true; present: Array<[string, string]> }
+  | { ok: false; error: "link_inactive" };

@@ -16,10 +16,7 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventApexUrl, buildEventInternalPath } from "@/lib/event-url";
-import {
-  sendAttendeeConfirmationEmail,
-  sendAttendeePendingApprovalEmail,
-} from "@/lib/email/attendee-confirmation";
+import { queueAttendeeEmail } from "@/lib/email/outbox";
 import {
   setAttendeeSessionCookie,
 } from "@/lib/attendee-session";
@@ -325,25 +322,19 @@ async function issueFreeTicket(params: {
     status: "valid",
   });
 
-  // 7. Send confirmation email (best-effort) — przy zatwierdzaniu: mail o oczekiwaniu, bez QR.
+  // 7. Mail z biletem przez kolejkę, wysyłka po odpowiedzi (best-effort, nigdy nie rzuca) —
+  // przy zatwierdzaniu: mail o oczekiwaniu, bez QR.
   const headersList = await headers();
   const origin = getOrigin(headersList);
-  try {
-    if (attendeeStatus === "pending") {
-      await sendAttendeePendingApprovalEmail({ to: trimmedEmail, firstName: trimmedFirst, event });
-    } else {
-      await sendAttendeeConfirmationEmail({
-        to: trimmedEmail,
-        firstName: trimmedFirst,
-        event,
-        qrCodeToken: attendee.qr_code_token,
-        checkInToken: attendee.check_in_token,
-        origin,
-      });
-    }
-  } catch (err) {
-    console.error("Failed to send ticket confirmation email:", err);
-  }
+  await queueAttendeeEmail({
+    kind: attendeeStatus === "pending" ? "attendee_pending" : "attendee_confirmation",
+    eventId: event.id,
+    attendeeId: attendee.id,
+    to: trimmedEmail,
+    firstName: trimmedFirst,
+    templateType: "registration_confirmed",
+    origin,
+  });
 
   // 8. Set cookie
   const cookieStore = await cookies();

@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getOrigin } from "@/lib/request-origin";
 import { featureGate } from "@/lib/entitlements";
@@ -19,6 +18,10 @@ import {
 // zamiast rzucać — panel pokazuje „Link nieaktywny” zamiast błędu aplikacji.
 const LINK_INACTIVE: LinkInactiveResult = { ok: false, error: "link_inactive" };
 
+// Skan, meldowanie i cofnięcie NIE odświeżają strony (bez revalidatePath): odpowiedź niosłaby
+// całą listę uczestników. Panel aktualizuje wiersz z wyniku akcji, a stan innych stanowisk
+// dociąga trasą /api/staff-presence (nie akcją: akcje serwera idą po kolei i blokowałyby skan).
+
 export async function staffBadgeLabel(
   receptionToken: string,
   attendeeId: string,
@@ -36,9 +39,7 @@ export async function staffCheckInByQr(
 ): Promise<CheckInResult> {
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
-  const result = await checkInByQr(event.id, checkInToken, "staff");
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
-  return result;
+  return checkInByQr(event.id, checkInToken, "staff");
 }
 
 export async function staffCheckInById(
@@ -47,9 +48,7 @@ export async function staffCheckInById(
 ): Promise<CheckInResult> {
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
-  const result = await checkInById(event.id, attendeeId, "staff");
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
-  return result;
+  return checkInById(event.id, attendeeId, "staff");
 }
 
 export async function staffUndoCheckIn(
@@ -59,6 +58,5 @@ export async function staffUndoCheckIn(
   const event = await getEventByReceptionToken(receptionToken);
   if (!event) return LINK_INACTIVE;
   await undoCheckIn(event.id, attendeeId);
-  revalidatePath(`/e/${event.slug}/recepcja/${receptionToken}`);
   return { ok: true };
 }

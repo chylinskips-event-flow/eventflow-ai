@@ -8,6 +8,7 @@ type Row = Record<string, unknown>;
 const db = {
   tables: {} as Record<string, Row[]>,
   rpc: { name: "", args: {} as Row, result: null as unknown },
+  failUpdate: false,
 };
 
 function builder(table: string) {
@@ -24,6 +25,7 @@ function builder(table: string) {
       return { data: null, error: null };
     }
     if (action === "update") {
+      if (db.failUpdate) return { data: null, error: { code: "57014" } };
       const hit = rows();
       hit.forEach((r) => Object.assign(r, payload));
       return { data: returning ? hit : null, error: null };
@@ -70,12 +72,22 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 const own = { event: null as null | Row };
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => own.event }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const revalidatePath = vi.fn();
+vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
 const access = await import("@/lib/access-levels");
 const shared = await import("@/lib/access-levels-shared");
 const organizer = await import("@/app/(organizer)/admin/events/[eventId]/access/actions");
 const staff = await import("@/app/(participant)/e/[slug]/wejscie/[token]/actions");
+const { POST: presencePost } = await import("@/app/api/staff-presence/route");
+
+/** Stan obecności z trasy /api/staff-presence (panel odpytuje ją zamiast akcji serwera). */
+async function presence(body: Row) {
+  const res = await presencePost(
+    new Request("https://eventro.pl/api/staff-presence", { method: "POST", body: JSON.stringify(body) }),
+  );
+  return { status: res.status, body: await res.json() };
+}
 
 const banquet = { id: "lvl-1", event_id: "event-a", name: "Bankiet", capacity: 2, access_token: "tok" };
 const person = (id: string, over: Row = {}) => ({
@@ -93,6 +105,8 @@ const person = (id: string, over: Row = {}) => ({
 beforeEach(() => {
   own.event = { id: "event-a", slug: "next-stop-lodz" };
   db.rpc = { name: "", args: {}, result: null };
+  db.failUpdate = false;
+  revalidatePath.mockClear();
   db.tables = {
     events: [{ id: "event-a", organization_id: "org-1", slug: "next-stop-lodz", name: "Next Stop", deleted_at: null }],
     event_suspensions: [],
@@ -132,13 +146,26 @@ describe("limit miejsc w formularzu", () => {
 describe("wejście po kodzie QR", () => {
   it("osoba z dostępem wchodzi; drugi skan pokazuje godzinę pierwszego", async () => {
     const first = await access.checkInByQr(banquet, "qr-a1", "staff");
-    expect(first).toEqual({ ok: true, name: "Żaneta Nowak", alreadyCheckedIn: false });
     const grant = db.tables.attendee_access[0];
     expect(grant.checked_in_by).toBe("staff");
     expect(typeof grant.checked_in_at).toBe("string");
+    // attendeeId i godzina zapisu: panel zmienia wiersz u siebie, bez przeładowania listy.
+    expect(first).toEqual({
+      ok: true,
+      name: "Żaneta Nowak",
+      alreadyCheckedIn: false,
+      attendeeId: "a1",
+      checkedInAt: grant.checked_in_at,
+    });
 
     const second = await access.checkInByQr(banquet, "qr-a1", "staff");
-    expect(second).toMatchObject({ ok: true, alreadyCheckedIn: true, checkedInAt: grant.checked_in_at });
+    expect(second).toEqual({
+      ok: true,
+      name: "Żaneta Nowak",
+      alreadyCheckedIn: true,
+      checkedInAt: grant.checked_in_at,
+      attendeeId: "a1",
+    });
   });
 
   it("osoba bez dostępu: komunikat z imieniem, nic się nie zapisuje", async () => {
@@ -158,6 +185,56 @@ describe("wejście po kodzie QR", () => {
     expect(db.tables.attendee_access).toEqual([
       { access_level_id: "lvl-1", attendee_id: "a1", checked_in_at: null, checked_in_by: null },
     ]);
+  });
+
+  it("błąd zapisu cofnięcia rzuca (panel pokaże komunikat)", async () => {
+    db.failUpdate = true;
+    await expect(access.undoCheckIn(banquet, "a1")).rejects.toThrow();
+    await expect(staff.staffUndoCheckIn("tok", "a1")).rejects.toThrow();
+  });
+});
+
+describe("bez przeładowania strony", () => {
+  it("skan, wpuszczenie z listy i cofnięcie nie wołają revalidatePath (obsługa i organizator)", async () => {
+    await staff.staffCheckInByQr("tok", "qr-a1");
+    await staff.staffUndoCheckIn("tok", "a1");
+    await staff.staffCheckInById("tok", "a1");
+    await organizer.organizerUndoCheckIn("event-a", "lvl-1", "a1");
+    await organizer.organizerCheckInByQr("event-a", "lvl-1", "qr-a1");
+    await organizer.organizerCheckInById("event-a", "lvl-1", "a2");
+    await presence({ scope: "access", token: "tok" });
+    await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("nadanie dostępu nadal odświeża strony wejścia", async () => {
+    db.rpc.result = { ok: true, granted: 1 };
+    await organizer.grantAccessTo("event-a", "lvl-1", ["a2"]);
+    expect(revalidatePath).toHaveBeenCalled();
+  });
+
+  it("stan wejść (trasa): tylko osoby, które weszły, na tym wejściu; wyłączony link = link_inactive", async () => {
+    db.tables.attendee_access.push(
+      { id: "g2", access_level_id: "lvl-1", attendee_id: "a2", checked_in_at: "2026-12-10T19:02:00.000Z" },
+      { id: "g3", access_level_id: "lvl-2", attendee_id: "a1", checked_in_at: "2026-12-10T19:05:00.000Z" },
+    );
+    expect(await presence({ scope: "access", token: "tok" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a2", "2026-12-10T19:02:00.000Z"]] },
+    });
+    expect(await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" })).toEqual({
+      status: 200,
+      body: { ok: true, present: [["a2", "2026-12-10T19:02:00.000Z"]] },
+    });
+    expect(await presence({ scope: "access", token: "zly-token" })).toEqual({
+      status: 200,
+      body: { ok: false, error: "link_inactive" },
+    });
+    own.event = null;
+    expect(await presence({ scope: "access", eventId: "event-a", levelId: "lvl-1" })).toEqual({
+      status: 403,
+      body: { ok: false, error: "forbidden" },
+    });
   });
 });
 
