@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getOwnEvent } from "@/lib/events";
 import { selectAllById } from "@/lib/paginate";
 
 export type AttendeeStatus = "pending" | "approved" | "rejected";
@@ -34,18 +35,43 @@ export type Attendee = {
   updated_at: string;
 };
 
+/** Kolumny listy uczestników organizatora (wiersz, wyszukiwarka, kafelki, dialog edycji, sortowanie). */
+const ORGANIZER_ATTENDEE_COLUMNS =
+  "id, first_name, last_name, email, company, job_title, avatar_url, status, checked_in_at, ticket_sent_at, imported_at, created_at";
+
+/** Uczestnik na liście organizatora — bez tokenów (QR, check-in, kod kontaktu) i pól profilu. */
+export type OrganizerAttendee = Pick<
+  Attendee,
+  | "id"
+  | "first_name"
+  | "last_name"
+  | "email"
+  | "company"
+  | "job_title"
+  | "avatar_url"
+  | "status"
+  | "checked_in_at"
+  | "ticket_sent_at"
+  | "imported_at"
+  | "created_at"
+>;
+
 /**
- * Wszyscy uczestnicy wydarzenia, najnowsze zgłoszenia na górze. Klient z sesją (RLS decyduje,
- * czy organizator widzi to wydarzenie). PostgREST oddaje najwyżej 1000 wierszy na zapytanie,
- * więc komplet stronami po id, a kolejność w JS — kafelki i liczniki zakładek liczą się z tej listy.
- * Błąd bazy rzuca TransientDbError (zamiast niepełnej listy z zaniżonymi licznikami).
+ * Wszyscy uczestnicy wydarzenia, najnowsze zgłoszenia na górze — tylko kolumny listy organizatora.
+ * Uprawnienie sprawdza getOwnEvent (w cache(), więc strona, która już je wywołała, nie płaci
+ * drugi raz); odczyt przez service_role omija politykę RLS liczoną osobno dla każdego wiersza.
+ * Brak dostępu → pusta lista, jak wcześniej przy RLS. PostgREST oddaje najwyżej 1000 wierszy
+ * na zapytanie, więc komplet stronami po id, a kolejność w JS — kafelki i liczniki zakładek
+ * liczą się z tej listy. Błąd bazy rzuca TransientDbError (zamiast niepełnej listy z zaniżonymi licznikami).
  */
-export async function getEventAttendees(eventId: string): Promise<Attendee[]> {
-  const supabase = await createClient();
-  const rows = await selectAllById<Attendee>("event attendees", (after, size) => {
-    let q = supabase
+export async function getEventAttendees(eventId: string): Promise<OrganizerAttendee[]> {
+  const event = await getOwnEvent(eventId);
+  if (!event) return [];
+  const db = createAdminClient();
+  const rows = await selectAllById<OrganizerAttendee>("event attendees", (after, size) => {
+    let q = db
       .from("attendees")
-      .select("*")
+      .select(ORGANIZER_ATTENDEE_COLUMNS)
       .eq("event_id", eventId)
       .order("id", { ascending: true })
       .limit(size);

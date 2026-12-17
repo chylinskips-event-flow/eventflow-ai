@@ -176,8 +176,7 @@ export default async function ParticipantEventPage({
 
     // Dane grywalizacji — tylko gdy włączona
     let gamificationBar: React.ReactNode = null;
-    let hasRewards = false;
-    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp] = await Promise.all([
+    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp, rewardCount] = await Promise.all([
       hasActiveMixerForAttendee(attendee.id),
       canSeeGallery(event, attendee),
       // Partnerzy ukryci do premiery etapu (event-stages.ts) — bez kafelka.
@@ -190,14 +189,17 @@ export default async function ParticipantEventPage({
         : Promise.resolve(0),
       getAttendeeAccessNames(attendee.id),
       countContactsToFollowUp(event.id, attendee.id),
+      // Nagrody — tylko przy włączonej grywalizacji, równolegle z resztą.
+      event.gamification_enabled
+        ? createAdminClient()
+            .from("rewards")
+            .select("id", { count: "exact", head: true })
+            .eq("event_id", event.id)
+            .then((r) => r.count ?? 0)
+        : Promise.resolve(0),
     ]);
+    const hasRewards = rewardCount > 0;
     if (event.gamification_enabled) {
-      const adminSupabase = createAdminClient();
-      const { count } = await adminSupabase
-        .from("rewards")
-        .select("id", { count: "exact", head: true })
-        .eq("event_id", event.id);
-      hasRewards = (count ?? 0) > 0;
 
       const pts = attendee.points ?? 0;
       const level = computeLevel(pts);

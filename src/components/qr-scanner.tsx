@@ -9,6 +9,7 @@ import {
   RECEPTION_LINK_INACTIVE_MESSAGE,
   RECEPTION_LINK_INACTIVE_TITLE,
 } from "@/lib/reception-feedback";
+import { analysisSize, createScanGate } from "@/lib/qr-scan-gate";
 
 type ScanFeedback =
   | { type: "idle" }
@@ -45,8 +46,6 @@ export function QrScanner({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
-  const lastTokenRef = useRef<string>("");
-  const lastScanTimeRef = useRef<number>(0);
   const [feedback, setFeedback] = useState<ScanFeedback>({ type: "idle" });
 
   // Po każdym skanie strona się odświeża i akcja dostaje nową referencję. Trzymamy ją w refie,
@@ -69,8 +68,15 @@ export function QrScanner({
 
   useEffect(() => {
     let active = true;
+    // Jedno wywołanie naraz; ten sam kod nie wraca do serwera, póki jest w kadrze (do 15 s).
+    const gate = createScanGate();
+    let jsQR: typeof import("jsqr").default | null = null;
+    let ctx: CanvasRenderingContext2D | null = null;
 
     async function startCamera() {
+      // jsQR ładowany raz na uruchomienie kamery (równolegle z prośbą o dostęp), nie w każdej klatce.
+      const jsqrModule = import("jsqr");
+      jsqrModule.catch(() => {});
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "environment" },
@@ -84,9 +90,13 @@ export function QrScanner({
           videoRef.current.srcObject = stream;
           await videoRef.current.play();
         }
+        jsQR = (await jsqrModule).default;
+        if (!active) return;
         setFeedback({ type: "scanning" });
         tick();
       } catch (err) {
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
         const message =
           err instanceof Error && err.name === "NotAllowedError"
             ? "Brak uprawnień do kamery. Zezwól na dostęp i odśwież stronę."
@@ -95,44 +105,40 @@ export function QrScanner({
       }
     }
 
-    async function tick() {
+    function tick() {
       if (!active) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2) {
+      if (!video || !canvas || !jsQR || video.readyState < 2 || !video.videoWidth) {
         rafRef.current = requestAnimationFrame(tick);
         return;
       }
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext("2d");
+      // Analizujemy klatkę zmniejszoną do ~640 px szerokości — kod QR z bliska nadal się odczyta,
+      // a dekodowanie pełnego 1080p nie dławi słabszych telefonów.
+      const { width, height } = analysisSize(video.videoWidth, video.videoHeight);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+        ctx = null;
+      }
+      ctx ??= canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) {
         rafRef.current = requestAnimationFrame(tick);
         return;
       }
-      ctx.drawImage(video, 0, 0);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-
-      // Dynamic import so jsQR isn't in server bundle
-      const jsQR = (await import("jsqr")).default;
+      ctx.drawImage(video, 0, 0, width, height);
+      const imageData = ctx.getImageData(0, 0, width, height);
       const code = jsQR(imageData.data, imageData.width, imageData.height);
 
-      if (code?.data) {
-        const token = code.data;
-        const now = Date.now();
-        const DEBOUNCE_MS = 3000;
-        if (token !== lastTokenRef.current || now - lastScanTimeRef.current > DEBOUNCE_MS) {
-          lastTokenRef.current = token;
-          lastScanTimeRef.current = now;
-          handleToken(token);
-        }
-      }
+      const token = gate.onFrame(code?.data || null, Date.now());
+      if (token) void handleToken(token);
 
       rafRef.current = requestAnimationFrame(tick);
     }
 
     async function handleToken(token: string) {
+      let failed = false;
       try {
         const result = await onScanRef.current(token);
         if (!result.ok && result.error === "link_inactive") {
@@ -161,11 +167,15 @@ export function QrScanner({
         }, 3000);
       } catch {
         // Błąd sieci / serwera — skaner działa dalej, ale pokazujemy, że skan się nie zapisał.
+        failed = true;
         if (!active) return;
         setFeedback({ type: "error" });
         setTimeout(() => {
           if (active) setFeedback({ type: "scanning" });
         }, 3000);
+      } finally {
+        // Dopiero teraz skaner może wysłać kolejny kod (po błędzie ten sam — szybciej).
+        gate.done(Date.now(), failed);
       }
     }
 

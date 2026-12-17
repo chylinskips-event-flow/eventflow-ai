@@ -189,6 +189,39 @@ describe("bilet darmowy", () => {
     expect(db.rpcCalls.map((c) => c.fn)).toContain("unreserve_ticket_quantity");
     expect(duplicateChecks).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["order_items", "order_items:insert"],
+    ["tickets", "tickets:insert"],
+  ])("błąd zapisu %s: pełne sprzątanie, komunikat „spróbuj za chwilę”, bez maila i cookie", async (_name, key) => {
+    db.results[key] = () => ({ data: null, error: DB_TIMEOUT });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    const deletes = db.calls.filter((c) => c.op === "delete").map((c) => [c.table, c.filters]);
+    expect(deletes).toEqual([
+      ["orders", [["eq:id", "orders-new"]]],
+      ["attendees", [["eq:id", "attendees-new"]]],
+    ]);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_reserve_ticket_quantity", "unreserve_ticket_quantity"]);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(mail.pending).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("anna@example.com");
+    errorLog.mockRestore();
+  });
+
+  it("błąd zapisu biletu przy puli bez limitu: bez oddawania miejsca, reszta sprzątnięta", async () => {
+    ticketType = { ...ticketType, quantity_total: null };
+    db.results["tickets:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["orders", "attendees"]);
+    errorLog.mockRestore();
+  });
 });
 
 describe("bilet płatny z kodem rabatowym 100%", () => {
@@ -232,6 +265,26 @@ describe("bilet płatny z kodem rabatowym 100%", () => {
     );
     expect((result as { status: string }).status).toBe("error");
     expect(db.rpcCalls.map((c) => c.fn)).toContain("release_discount_code_use");
+  });
+
+  it("błąd zapisu pozycji zamówienia: sprzątanie i oddane użycie kodu, komunikat „spróbuj za chwilę”", async () => {
+    db.results["order_items:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ discount_code: "prelegent" })),
+    );
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual([
+      "try_use_discount_code",
+      "try_reserve_ticket_quantity",
+      "unreserve_ticket_quantity",
+      "release_discount_code_use",
+    ]);
+    expect(db.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["orders", "attendees"]);
+    expect(mail.confirmation).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    errorLog.mockRestore();
   });
 
   it("wydarzenie z zatwierdzaniem: uczestnik oczekujący jak przy rejestracji", async () => {

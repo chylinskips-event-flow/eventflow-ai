@@ -118,7 +118,8 @@ describe("middleware: dawny adres", async () => {
 
   it("bieżący adres przechodzi dalej", async () => {
     route.status = { kind: "ok" };
-    const res = await middleware(new NextRequest("https://eventro.pl/e/nowy"));
+    // Z sesją Supabase (ciasteczko sb-*) — odświeżenie sesji jak dotąd.
+    const res = await middleware(new NextRequest("https://eventro.pl/e/nowy", { headers: { cookie: "sb-x-auth-token=t" } }));
     expect(res.headers.get("x-session")).toBe("1");
   });
 });

@@ -22,7 +22,11 @@ vi.mock("@/lib/attendee-session", () => ({
 vi.mock("@/lib/events", () => ({ getEventBySlugForRegistration: async () => ({ id: "ev-1", required_attendee_fields: null }) }));
 vi.mock("@/lib/gamification", () => ({ checkProfileQuestProgress: async () => {} }));
 vi.mock("@/lib/attendee-deletion", () => ({ deleteAttendeeCompletely: vi.fn(async () => ({ error: null })) }));
-vi.mock("@/lib/image-sanitize", () => ({ IMAGE_SANITIZE_ERROR: "x", stripImageMetadata: vi.fn() }));
+vi.mock("@/lib/image-sanitize", () => ({
+  IMAGE_SANITIZE_ERROR: "x",
+  PUBLIC_IMAGE_SIZES: { logo: { maxWidth: 512, quality: 80 } },
+  stripImageMetadata: vi.fn(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "eventro.pl" }) }));
 const redirect = vi.fn((url: string) => {

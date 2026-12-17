@@ -4,6 +4,7 @@
  * Nigdy nie przyjmuje attendeeId od klienta.
  */
 
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { isTransientDbError, throwIfDbError } from "@/lib/db-errors";
@@ -73,36 +74,34 @@ export function pickMixerForAttendee<T extends Pick<MixerCandidate, "id" | "stat
   )[0];
 }
 
+const MIXER_COLUMNS =
+  "id, name, event_id, status, rounds_count, round_minutes, break_minutes, break_after_round, updated_at, created_at";
+
 /**
  * Aktywne wpisy uczestnika we wszystkich mikserach + wybrany mixer
  * (opcjonalnie zawężony do eventu). Nie używa maybeSingle — uczestnik może
- * być w kilku mikserach. Błąd odczytu rzuca TransientDbError (≠ „brak mixera”).
+ * być w kilku mikserach. Jedno zapytanie: wpisy z osadzonym mikserem (mixers!inner),
+ * filtr statusu i eventu po stronie bazy. Błąd odczytu rzuca TransientDbError (≠ „brak mixera”).
  */
 async function findAttendeeMixer(
   supabase: ReturnType<typeof createAdminClient>,
   attendeeId: string,
   eventId?: string,
 ): Promise<{ participantId: string; mixer: MixerCandidate } | null> {
-  const { data: participantRows, error: participantError } = await supabase
-    .from("mixer_participants")
-    .select("id, mixer_id")
-    .eq("attendee_id", attendeeId)
-    .eq("status", "active");
-  throwIfDbError("mixer participant rows", participantError);
-
-  const rows = (participantRows ?? []) as { id: string; mixer_id: string }[];
-  if (rows.length === 0) return null;
-
   let query = supabase
-    .from("mixers")
-    .select("id, name, event_id, status, rounds_count, round_minutes, break_minutes, break_after_round, updated_at, created_at")
-    .in("id", rows.map((r) => r.mixer_id))
-    .in("status", [...VISIBLE_MIXER_STATUSES]);
-  if (eventId) query = query.eq("event_id", eventId);
-  const { data: mixers, error: mixersError } = await query;
-  throwIfDbError("attendee mixers", mixersError);
+    .from("mixer_participants")
+    .select(`id, mixer_id, mixers!inner(${MIXER_COLUMNS})`)
+    .eq("attendee_id", attendeeId)
+    .eq("status", "active")
+    .in("mixers.status", [...VISIBLE_MIXER_STATUSES]);
+  if (eventId) query = query.eq("mixers.event_id", eventId);
+  const { data, error } = await query;
+  throwIfDbError("attendee mixers", error);
 
-  const picked = pickMixerForAttendee((mixers ?? []) as MixerCandidate[]);
+  const rows = ((data ?? []) as unknown as { id: string; mixer_id: string; mixers: MixerCandidate | null }[]).filter(
+    (r): r is { id: string; mixer_id: string; mixers: MixerCandidate } => r.mixers != null,
+  );
+  const picked = pickMixerForAttendee(rows.map((r) => r.mixers));
   if (!picked) return null;
   const participant = rows.find((r) => r.mixer_id === picked.id);
   if (!participant) return null;
@@ -114,8 +113,9 @@ async function findAttendeeMixer(
  * Używane w layout + home page do warunkowego wyświetlania kafelka/linku — dlatego chwilowy
  * błąd bazy daje tu false (brak kafelka) zamiast wywracać całą stronę. Strona /mixer
  * (getMixerForAttendee) rzuca i pokazuje ekran „Spróbuj ponownie”.
+ * cache(): layout i strona główna w jednym żądaniu pytają bazę raz (argument prymitywny).
  */
-export async function hasActiveMixerForAttendee(attendeeId: string): Promise<boolean> {
+export const hasActiveMixerForAttendee = cache(async (attendeeId: string): Promise<boolean> => {
   try {
     const supabase = createAdminClient();
     return (await findAttendeeMixer(supabase, attendeeId)) !== null;
@@ -124,7 +124,7 @@ export async function hasActiveMixerForAttendee(attendeeId: string): Promise<boo
     console.error(`[mixer] ${e.message}`);
     return false;
   }
-}
+});
 
 export async function getMixerForAttendee(
   slug: string,

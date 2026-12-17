@@ -10,10 +10,10 @@ import {
   QUESTION_MAX_LENGTH,
 } from "@/lib/engagement-core";
 import {
-  LIVE_REFRESH_MS,
   LIVE_REQUEST_TIMEOUT_MS,
   NO_LOCAL_CHANGES,
   PENDING_AT,
+  SNAPSHOT_AS_OF_HEADER,
   applyLocalChanges,
   createPollSaver,
   type PollSaver,
@@ -21,8 +21,11 @@ import {
   nextRefreshDelay,
   optimisticPollResults,
   pruneLocalChanges,
+  refreshBase,
+  touchSnapshot,
   type LiveSnapshot,
   type LocalChanges,
+  type RefreshWindow,
 } from "@/lib/engagement-live-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,24 +47,34 @@ const idle: EngagementActionState = { status: "idle" };
 type Question = ParticipantEngagement["questions"][number];
 type Poll = NonNullable<ParticipantEngagement["poll"]>;
 type SetLocal = Dispatch<SetStateAction<LocalChanges>>;
+/** Godziny sesji i status wydarzenia (bez ankiety — ta przychodzi z migawki). */
+type SessionWindow = Omit<RefreshWindow, "pollOpen">;
 
 /**
  * Stan sesji na żywo: migawka z serwera + własne kliknięcia uczestnika pokazane od razu.
- * Co ok. 10 s (z rozrzutem, tylko przy widocznej karcie) pobiera lekki JSON z trasy …/state
- * zamiast przeliczać całą stronę (router.refresh). Przy błędzie zostaje przy tym, co pokazuje,
- * i próbuje rzadziej (do 60 s).
+ * Co ok. 10 s w czasie sesji albo przy otwartej ankiecie, a poza tym co ok. 60 s (refreshBase; z rozrzutem,
+ * tylko przy widocznej karcie) pobiera lekki JSON z trasy …/state zamiast przeliczać całą stronę
+ * (router.refresh). Wysyła ETag ostatniej migawki: 304 = bez zmian (tylko nowsza chwila odczytu).
+ * Przy błędzie zostaje przy tym, co pokazuje, i próbuje rzadziej (do 60 s).
  */
-function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boolean) {
+function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boolean, sessionWindow: SessionWindow) {
   const router = useRouter();
   const [server, setServer] = useState(initial);
   const [local, setLocal] = useState<LocalChanges>(NO_LOCAL_CHANGES);
   const serverRef = useRef(initial);
+  // Odczytywane w timerze — bez restartu odświeżania przy każdym renderze strony.
+  const windowRef = useRef(sessionWindow);
+  useEffect(() => {
+    windowRef.current = sessionWindow;
+  });
 
-  const acceptSnapshot = useCallback((snapshot: LiveSnapshot) => {
-    if (!isNewerSnapshot(serverRef.current, snapshot)) return;
+  /** true = migawka przyjęta (nie starsza od pokazywanej). */
+  const acceptSnapshot = useCallback((snapshot: LiveSnapshot): boolean => {
+    if (!isNewerSnapshot(serverRef.current, snapshot)) return false;
     serverRef.current = snapshot;
     setServer(snapshot);
     setLocal((l) => pruneLocalChanges(snapshot.asOf, l));
+    return true;
   }, []);
 
   useEffect(() => {
@@ -72,10 +85,13 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
     let lastFetch = Date.now();
     let stopped = false;
     let guardRefreshed = false;
+    /** ETag ostatniej PRZYJĘTEJ migawki z trasy (render strony go nie ma — pierwsze żądanie dostaje 200). */
+    let etag: string | null = null;
 
+    const base = () => refreshBase(Date.now(), { ...windowRef.current, pollOpen: serverRef.current.poll !== null });
     const schedule = () => {
       clearTimeout(timer);
-      if (!stopped) timer = setTimeout(tick, nextRefreshDelay(failures, Math.random()));
+      if (!stopped) timer = setTimeout(tick, nextRefreshDelay(failures, Math.random(), base()));
     };
     const tick = async () => {
       if (controller) return; // odświeżenie w toku
@@ -86,7 +102,13 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
       // Zawieszone żądanie (np. zmiana Wi-Fi na LTE) nie może zatrzymać odświeżania na zawsze.
       const timeout = setTimeout(() => current.abort(), LIVE_REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(stateUrl, { cache: "no-store", signal: current.signal });
+        // cache: "no-store" — przeglądarka sama nie dokleja If-None-Match, więc wysyłamy go ręcznie,
+        // a 304 dostajemy wtedy wprost (bez ciała).
+        const res = await fetch(stateUrl, {
+          cache: "no-store",
+          signal: current.signal,
+          headers: etag ? { "If-None-Match": etag } : undefined,
+        });
         if (res.status === 401 || res.status === 404) {
           // Wylogowany, program znów ukryty albo sesja usunięta: niech strona sprawdzi to sama
           // (ekran logowania, 404) — raz, a potem dalej rzadko pytamy.
@@ -96,8 +118,15 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
           }
           throw new Error(String(res.status));
         }
-        if (!res.ok) throw new Error(String(res.status));
-        acceptSnapshot((await res.json()) as LiveSnapshot);
+        if (res.status === 304) {
+          // Bez zmian od ostatniej migawki — tylko nowsza chwila odczytu (wygasza lokalne kliknięcia).
+          const touched = touchSnapshot(serverRef.current, res.headers.get(SNAPSHOT_AS_OF_HEADER));
+          if (touched) acceptSnapshot(touched);
+        } else {
+          if (!res.ok) throw new Error(String(res.status));
+          const snapshot = (await res.json()) as LiveSnapshot;
+          if (acceptSnapshot(snapshot)) etag = res.headers.get("ETag");
+        }
         failures = 0;
         guardRefreshed = false;
       } catch {
@@ -112,14 +141,14 @@ function useLiveEngagement(initial: LiveSnapshot, stateUrl: string, enabled: boo
     const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       // Powrót do karty: od razu, jeśli dane są starsze niż interwał; inaczej zwykły rytm.
-      if (Date.now() - lastFetch >= LIVE_REFRESH_MS) void tick();
+      if (Date.now() - lastFetch >= base()) void tick();
       else schedule();
     };
 
     // Strona z pamięci przeglądarki (Wstecz) może mieć stare dane: wtedy odświeżamy od razu.
     // Porównanie z zegarem telefonu jest przybliżone — przy rozjechanym zegarze najwyżej jedno
     // dodatkowe albo o kilka sekund późniejsze odświeżenie.
-    if (Date.now() - Date.parse(initial.asOf) > LIVE_REFRESH_MS) void tick();
+    if (Date.now() - Date.parse(initial.asOf) > base()) void tick();
     else schedule();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -144,6 +173,7 @@ export function SessionEngagement({
   questionsEnabled = true,
   canRate,
   autoRefresh,
+  refreshWindow,
   speakers,
 }: {
   slug: string;
@@ -158,12 +188,15 @@ export function SessionEngagement({
   questionsEnabled?: boolean;
   canRate: boolean;
   autoRefresh: boolean;
+  /** Status wydarzenia i godziny sesji — od nich zależy, jak często odświeżamy (refreshBase). */
+  refreshWindow: SessionWindow;
 }) {
   const { myFeedback, ...rest } = engagement;
   const { view, setLocal } = useLiveEngagement(
     { ...rest, flags: { canAsk, canRate, questionsEnabled } },
     stateUrl,
     autoRefresh,
+    refreshWindow,
   );
   // Z odświeżania (sesja się zaczęła → ocena, organizator wyłączył pytania), nie tylko z renderu strony.
   const { canAsk: askOpen, canRate: rateOpen, questionsEnabled: questionsOn } = view.flags;

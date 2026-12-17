@@ -15,7 +15,7 @@ import { getEventCustomDomain } from "@/lib/custom-domain";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPaidOrderCount } from "@/lib/orders";
 import { featureGate, hasFeature } from "@/lib/entitlements";
-import { IMAGE_SANITIZE_ERROR, stripImageMetadata } from "@/lib/image-sanitize";
+import { IMAGE_SANITIZE_ERROR, IMMUTABLE_CACHE_CONTROL, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { normalizeEventColorInput } from "@/lib/event-theme";
 import { badgeBgStoragePath, eventLogoStoragePath } from "@/lib/event-assets";
@@ -460,8 +460,8 @@ export async function uploadEventLogo(
     };
   }
 
-  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(file);
+  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS), zmniejszoną do rozmiaru logo.
+  const clean = await stripImageMetadata(file, file.type, PUBLIC_IMAGE_SIZES.logo);
   if (!clean) return { status: "error", message: IMAGE_SANITIZE_ERROR };
 
   const supabase = await createClient();
@@ -469,7 +469,7 @@ export async function uploadEventLogo(
 
   const { error: uploadError } = await supabase.storage
     .from("event-logos")
-    .upload(path, clean.body, { contentType: clean.contentType, upsert: true });
+    .upload(path, clean.body, { contentType: clean.contentType, upsert: true, cacheControl: IMMUTABLE_CACHE_CONTROL });
 
   if (uploadError) {
     return {
@@ -543,14 +543,14 @@ export async function uploadEventBadgeBg(
   if (!ownEvent) return { status: "error", message: "Event nie znaleziony." };
   const gate = await featureGate(ownEvent.organization_id, "badges");
   if (!gate.ok) return { status: "error", message: gate.message };
-  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS).
-  const clean = await stripImageMetadata(file);
+  // Publiczny bucket: zapisujemy kopię bez metadanych (EXIF/GPS), zmniejszoną do rozmiaru do druku.
+  const clean = await stripImageMetadata(file, file.type, PUBLIC_IMAGE_SIZES.badgeBackground);
   if (!clean) return { status: "error", message: IMAGE_SANITIZE_ERROR };
   const storagePath = `${eventId}/badge-bg-${Date.now()}.${clean.ext}`;
 
   const { error: uploadError } = await supabase.storage
     .from("event-logos")
-    .upload(storagePath, clean.body, { contentType: clean.contentType, upsert: true });
+    .upload(storagePath, clean.body, { contentType: clean.contentType, upsert: true, cacheControl: IMMUTABLE_CACHE_CONTROL });
 
   if (uploadError) {
     return {

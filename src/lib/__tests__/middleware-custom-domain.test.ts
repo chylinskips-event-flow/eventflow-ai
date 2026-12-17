@@ -26,7 +26,10 @@ beforeEach(() => route.mockClear());
 describe("middleware — własna domena", () => {
   it("strona główna i podstrony domeny → /e/{slug}/… z zachowaniem parametrów i ciasteczek sesji", async () => {
     route.mockResolvedValue({ kind: "event", slug: "forum-2027" });
-    const home = await middleware(req("https://konferencja.firma.pl/"));
+    // Z sesją Supabase (ciasteczko sb-*) — odświeżone ciasteczka trafiają na odpowiedź rewrite.
+    const home = await middleware(
+      new NextRequest("https://konferencja.firma.pl/", { headers: { host: "konferencja.firma.pl", cookie: "sb-x-auth-token=t" } }),
+    );
     expect(rewriteOf(home)).toBe("https://konferencja.firma.pl/e/forum-2027");
     expect(home.headers.getSetCookie()).toContain("sb=1; Path=/");
     const agenda = await middleware(req("https://konferencja.firma.pl/agenda?dzien=2"));

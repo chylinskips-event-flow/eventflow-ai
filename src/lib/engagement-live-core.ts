@@ -110,6 +110,60 @@ export function nextRefreshDelay(failures: number, random: number, base = LIVE_R
   return Math.round(backoff * (0.7 + 0.6 * random));
 }
 
+/** Rzadkie odświeżanie poza czasem sesji (dni przed wydarzeniem, po sesji, telefon leżący z otwartą kartą). */
+export const LIVE_IDLE_REFRESH_MS = 60_000;
+/** Częste odświeżanie zaczyna się tyle przed sesją… */
+const ACTIVE_BEFORE_START_MS = 10 * 60_000;
+/** …i kończy tyle po niej (pytania po wystąpieniu, spóźniona ankieta). */
+const ACTIVE_AFTER_END_MS = 20 * 60_000;
+
+export type RefreshWindow = {
+  /** Wydarzenie ma status „live”. */
+  eventLive: boolean;
+  /** Początek i koniec sesji (ISO); null = brak godziny w programie. */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** Trwa otwarta ankieta — wyniki zmieniają się co chwilę. */
+  pollOpen: boolean;
+};
+
+/**
+ * Podstawowy odstęp odświeżania (przed rozrzutem i backoffem z nextRefreshDelay): co ok. 10 s, gdy trwa
+ * otwarta ankieta albo wydarzenie jest „live”, a teraz mieści się w [start − 10 min, koniec + 20 min];
+ * w innym razie co ok. 60 s. Sesja bez godzin w trwającym wydarzeniu — jak dawniej, co 10 s.
+ * `now` w ms (zegar telefonu — przy rozjechanym zegarze najwyżej wcześniej albo później przejdzie na 10 s).
+ */
+export function refreshBase(now: number, w: RefreshWindow): number {
+  if (w.pollOpen) return LIVE_REFRESH_MS;
+  if (!w.eventLive) return LIVE_IDLE_REFRESH_MS;
+  const start = w.startsAt ? Date.parse(w.startsAt) : Number.NaN;
+  const end = w.endsAt ? Date.parse(w.endsAt) : Number.NaN;
+  if (Number.isNaN(start) || Number.isNaN(end)) return LIVE_REFRESH_MS;
+  return now >= start - ACTIVE_BEFORE_START_MS && now <= end + ACTIVE_AFTER_END_MS
+    ? LIVE_REFRESH_MS
+    : LIVE_IDLE_REFRESH_MS;
+}
+
+/**
+ * Nagłówek z chwilą odczytu (`asOf`) przy odpowiedzi 304 trasy …/state: treść bez zmian, ale odczytana
+ * później — klient przesuwa `asOf` pokazywanej migawki (inaczej lokalne kliknięcia nie wygasłyby).
+ */
+export const SNAPSHOT_AS_OF_HEADER = "X-Snapshot-As-Of";
+
+/** Czy nagłówek If-None-Match (lista, `*`, słabe W/) pasuje do ETag-a odpowiedzi. */
+export function etagMatches(ifNoneMatch: string | null, etag: string): boolean {
+  if (!ifNoneMatch) return false;
+  const strip = (t: string) => t.trim().replace(/^W\//, "");
+  const wanted = strip(etag);
+  return ifNoneMatch.split(",").some((t) => t.trim() === "*" || strip(t) === wanted);
+}
+
+/** Migawka po 304: ta sama treść z nowszą chwilą odczytu; null = nagłówka brak albo nie jest nowsza. */
+export function touchSnapshot(current: LiveSnapshot, asOf: string | null): LiveSnapshot | null {
+  if (!asOf || !/^\d{4}-\d{2}-\d{2}T/.test(asOf) || !(asOf > current.asOf)) return null;
+  return { ...current, asOf };
+}
+
 /**
  * Ponawianie odpowiedzi w ankiecie. Gdy cała sala odpowiada naraz, część zapisów kończy się chwilowym
  * błędem (504, zerwane połączenie). Telefon ponawia sam, z rosnącym i losowym odstępem, żeby kolejne

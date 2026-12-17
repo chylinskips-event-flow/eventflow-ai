@@ -7,6 +7,8 @@ import { normalizeEmail } from "@/lib/access-link-core";
 // z linkiem/listą linków). Oczekujący: link do panelu jeszcze nie istnieje (wysyłamy go dopiero
 // po zatwierdzeniu), więc tylko informujemy, że zgłoszenie czeka na organizatora — bez maila.
 // Odrzucony uczestnik może zarejestrować się ponownie, jak dotąd.
+// Zatwierdzony rekord sprzed chwili (podwójne kliknięcie, druga karta): mail z potwierdzeniem
+// i linkiem właśnie poszedł, więc nie wysyłamy drugiego — komunikat jak przy wysłanym linku.
 
 export const DUPLICATE_REGISTRATION_MESSAGE =
   "Ten adres jest już zarejestrowany na to wydarzenie. Wysłaliśmy link do Twojego panelu. Sprawdź skrzynkę (także spam).";
@@ -36,18 +38,36 @@ export function isActiveEmailConflict(error: { code?: string | null; message?: s
 export const ACTIVE_REGISTRATION_STATUSES = ["pending", "approved"] as const;
 
 /**
- * Status aktywnej rejestracji adresu w wydarzeniu: "approved", gdy jest choć jeden zatwierdzony
+ * Zatwierdzony rekord młodszy niż tyle ms to „świeża” rejestracja (podwójne kliknięcie, druga karta):
+ * mail z potwierdzeniem i linkiem właśnie poszedł — drugiego nie wysyłamy.
+ */
+export const RECENT_REGISTRATION_MS = 60_000;
+
+export type ActiveRegistration = {
+  status: "approved" | "pending";
+  /** created_at najnowszego zatwierdzonego rekordu (null, gdy brak zatwierdzonego albo daty). */
+  approvedCreatedAt: string | null;
+};
+
+/** Czy zatwierdzony rekord powstał przed chwilą (mniej niż RECENT_REGISTRATION_MS temu). */
+export function isRecentRegistration(active: ActiveRegistration | null, now: number = Date.now()): boolean {
+  if (active?.status !== "approved" || !active.approvedCreatedAt) return false;
+  const createdAt = Date.parse(active.approvedCreatedAt);
+  if (Number.isNaN(createdAt)) return false;
+  // Data z bazy może być minimalnie „w przyszłości” względem zegara serwera — też uznajemy za świeżą.
+  return now - createdAt < RECENT_REGISTRATION_MS && createdAt - now < RECENT_REGISTRATION_MS;
+}
+
+/**
+ * Aktywna rejestracja adresu w wydarzeniu: status "approved", gdy jest choć jeden zatwierdzony
  * rekord, "pending", gdy są tylko oczekujące, null — brak (lub błąd sprawdzenia).
  */
-export async function getActiveRegistrationStatus(
-  eventId: string,
-  email: string,
-): Promise<"approved" | "pending" | null> {
+export async function getActiveRegistration(eventId: string, email: string): Promise<ActiveRegistration | null> {
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
   const { data, error } = await createAdminClient()
     .from("attendees")
-    .select("status")
+    .select("status, created_at")
     .eq("event_id", eventId)
     .in("status", [...ACTIVE_REGISTRATION_STATUSES])
     .ilike("email", escapeLike(normalized));
@@ -58,10 +78,29 @@ export async function getActiveRegistrationStatus(
     console.error("[registration] duplicate check failed:", error.code ?? "unknown");
     return null;
   }
-  const statuses = (data ?? []).map((r: { status: string }) => r.status);
-  if (statuses.includes("approved")) return "approved";
-  if (statuses.includes("pending")) return "pending";
+  const rows = (data ?? []) as { status: string; created_at?: string | null }[];
+  const approved = rows.filter((r) => r.status === "approved");
+  if (approved.length > 0) {
+    const dates = approved.map((r) => r.created_at).filter((d): d is string => typeof d === "string" && d !== "");
+    const newest = dates.reduce<string | null>(
+      (max, d) => (max === null || Date.parse(d) > Date.parse(max) ? d : max),
+      null,
+    );
+    return { status: "approved", approvedCreatedAt: newest };
+  }
+  if (rows.some((r) => r.status === "pending")) return { status: "pending", approvedCreatedAt: null };
   return null;
+}
+
+/**
+ * Status aktywnej rejestracji adresu w wydarzeniu: "approved", gdy jest choć jeden zatwierdzony
+ * rekord, "pending", gdy są tylko oczekujące, null — brak (lub błąd sprawdzenia).
+ */
+export async function getActiveRegistrationStatus(
+  eventId: string,
+  email: string,
+): Promise<"approved" | "pending" | null> {
+  return (await getActiveRegistration(eventId, email))?.status ?? null;
 }
 
 export async function hasActiveRegistration(eventId: string, email: string): Promise<boolean> {
@@ -71,16 +110,24 @@ export async function hasActiveRegistration(eventId: string, email: string): Pro
 /**
  * Zwraca komunikat dla uczestnika, jeśli adres jest już zarejestrowany w tym wydarzeniu
  * (i wtedy zleca wysyłkę linku), albo null — można tworzyć nowy rekord.
+ * `active` — wynik getActiveRegistration pobrany wcześniej (równolegle z innymi odczytami);
+ * bez niego status jest odczytywany tutaj.
  */
 export async function handleDuplicateRegistration(params: {
   eventId: string;
   slug: string;
   email: string;
   headers: Headers;
+  active?: ActiveRegistration | null;
 }): Promise<string | null> {
-  const status = await getActiveRegistrationStatus(params.eventId, params.email);
-  if (status === null) return null;
-  if (status === "pending") return DUPLICATE_PENDING_REGISTRATION_MESSAGE;
+  const active =
+    params.active !== undefined ? params.active : await getActiveRegistration(params.eventId, params.email);
+  if (active === null) return null;
+  if (active.status === "pending") return DUPLICATE_PENDING_REGISTRATION_MESSAGE;
+  // Rejestracja sprzed chwili: mail z potwierdzeniem (z linkiem do panelu) właśnie poszedł —
+  // nie wysyłamy drugiego. Komunikat ten sam co po wysłaniu linku, więc obca osoba wpisująca ten
+  // adres widzi to samo co właściciel (bez wyroczni; nie ustawiamy cookie ani przekierowania).
+  if (isRecentRegistration(active)) return DUPLICATE_REGISTRATION_MESSAGE;
   const result = await requestAccessLinkForEmail({
     slug: params.slug,
     email: params.email,

@@ -100,4 +100,5 @@ export async function readSessionLive(slug: string, sessionId: string): Promise<
   return { asOf, access, shared: await readSessionSharedState(sessionId, asOf) };
 }
 
-export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v1"], { revalidate: LIVE_TTL_S });
+// v2: wspólny stan bez pytań ukrytych, z ich liczbą na autora (hiddenByAuthor) — stare wpisy pomijamy.
+export const getSessionLiveCached = unstable_cache(readSessionLive, ["session-live-v2"], { revalidate: LIVE_TTL_S });

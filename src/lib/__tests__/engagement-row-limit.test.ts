@@ -61,6 +61,22 @@ describe("pytania sesji powyżej 1000", () => {
     expect(new Set(state.questions.map((q) => q.id)).size).toBe(state.questions.length); // bez dubli
   });
 
+  it("uczestnik (wspólny cache): bez ukrytych na liście i w limicie, tylko ich liczba na autora", async () => {
+    seedQuestions();
+    // Ukryte wśród najnowszych: nie mogą wypychać widocznych z limitu 1000.
+    for (let n = 1490; n < 1500; n++) db.tables.questions[n].status = "hidden";
+    const state = await readSessionSharedState(SESSION, "2026-12-01T10:00:00Z");
+    expect(state.questions.some((q) => q.status === "hidden")).toBe(false);
+    // 1000 najnowszych WIDOCZNYCH to q490–q1489 (gdyby ukryte liczyły się do limitu, q490 by odpadło).
+    expect(state.questions.some((q) => q.id === fakeId("q", 490))).toBe(true);
+    expect(state.questions.some((q) => q.id === fakeId("q", 489))).toBe(false);
+    // 20 ukrytych (n 10–19 i 1490–1499); autor = a(n % 50)
+    expect(Object.values(state.hiddenByAuthor).reduce((s, c) => s + c, 0)).toBe(20);
+    expect(state.hiddenByAuthor[fakeId("a", 10)]).toBe(1);
+    expect(state.hiddenByAuthor[fakeId("a", 40)]).toBe(1);
+    expect(state.hiddenByAuthor[fakeId("a", 30)]).toBeUndefined();
+  });
+
   it("uczestnik: błąd odczytu pytań rzuca TransientDbError (nie pusta lista w cache)", async () => {
     seedQuestions();
     db.errors.questions = { code: "57014" };
@@ -70,14 +86,18 @@ describe("pytania sesji powyżej 1000", () => {
 
   it("prowadzący: liczniki z kompletu (count head), lista z najnowszymi i omawianym", async () => {
     seedQuestions();
+    db.tables.questions[1495].status = "hidden"; // ukryte wśród najnowszych
     const m = await getModeratorSessionEngagement(SESSION);
-    expect(m.questionCounts).toEqual({ total: 1500, pending: 1459, selected: 1, answered: 30, hidden: 10 });
+    expect(m.questionCounts).toEqual({ total: 1500, pending: 1458, selected: 1, answered: 30, hidden: 11 });
     expect(m.questions[0].id).toBe(fakeId("q", 0)); // sortQuestions: omawiane pierwsze
     expect(m.questions.some((q) => q.id === fakeId("q", 1499))).toBe(true);
+    // Prowadzący nadal widzi ukryte (tylko widok uczestnika je pomija).
+    expect(m.questions.some((q) => q.status === "hidden")).toBe(true);
   });
 
   it("organizator: liczniki z kompletu, a średnia ocen ze wszystkich 2500 ocen (nie z najnowszych 1000)", async () => {
     seedQuestions();
+    db.tables.questions[1495].status = "hidden"; // ukryte wśród najnowszych
     // 1500 starszych piątek, 1000 nowszych jedynek: z najnowszych 1000 średnia wyszłaby 1.0.
     db.tables.feedback = Array.from({ length: 2500 }, (_, n) => ({
       id: fakeId("f", n),
@@ -92,6 +112,7 @@ describe("pytania sesji powyżej 1000", () => {
     expect(o.rating.distribution).toEqual([1000, 0, 0, 0, 1500]);
     expect(o.rating.average).toBe(3.4);
     expect(o.questionCounts.total).toBe(1500);
+    expect(o.questions.some((q) => q.status === "hidden")).toBe(true); // organizator widzi ukryte
     // Lista komentarzy: tylko z treścią, najnowsze, ograniczona.
     expect(o.feedback.length).toBe(1000);
     expect(o.feedback.every((f) => f.comment)).toBe(true);

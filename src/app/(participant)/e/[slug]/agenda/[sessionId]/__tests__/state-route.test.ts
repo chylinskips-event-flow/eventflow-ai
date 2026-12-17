@@ -20,6 +20,8 @@ const shared = {
     { id: "q3", attendee_id: "att1", content: "Ukryte przez moderację", status: "hidden", vote_count: 0, created_at: "2026-12-15T09:02:00.000Z", author: null, target: null },
   ],
   poll: { id: "p1", question: "?", status: "open", created_at: "2026-12-15T09:00:00.000Z", total: 0, results: [] },
+  // Wspólny stan nie zawiera już ukrytych (q3 zostaje wyżej tylko jako zabezpieczenie) — liczba na autora.
+  hiddenByAuthor: { att1: 1 } as Record<string, number>,
 };
 
 vi.mock("@/lib/attendee-session", async () => {
@@ -55,7 +57,8 @@ function access(over: { status?: string; starts_at?: string | null; questions_en
     liveQa: over.liveQa ?? true,
   };
 }
-const call = (sessionId = SID) => GET(new Request("http://x"), { params: Promise.resolve({ slug: "konf", sessionId }) });
+const call = (sessionId = SID, headers?: Record<string, string>) =>
+  GET(new Request("http://x", { headers }), { params: Promise.resolve({ slug: "konf", sessionId }) });
 
 beforeEach(() => {
   ctx.attendee = { id: "att1", event_id: "ev1" };
@@ -81,6 +84,44 @@ describe("GET …/agenda/[sessionId]/state", () => {
     expect(body.poll).toMatchObject({ id: "p1", myOptionId: "b" });
     expect(body).not.toHaveProperty("myFeedback");
     expect(body.flags).toEqual({ canAsk: true, canRate: true, questionsEnabled: true });
+    // Klient nie używa daty pytania — nie wysyłamy jej co 10 s.
+    for (const q of body.questions) expect(q).not.toHaveProperty("created_at");
+  });
+
+  it("ETag z treści; If-None-Match zgodny → 304 bez ciała, prywatny, z nową chwilą odczytu", async () => {
+    const first = await call();
+    const etag = first.headers.get("etag");
+    expect(etag).toMatch(/^"[A-Za-z0-9_-]+"$/);
+    expect(first.headers.get("x-snapshot-as-of")).toBe(shared.asOf);
+
+    const prevAsOf = shared.asOf;
+    shared.asOf = "2026-12-15T10:00:05.000Z"; // cache sali odświeżony, treść ta sama
+    try {
+      const second = await call(SID, { "If-None-Match": etag! });
+      expect(second.status).toBe(304);
+      expect(await second.text()).toBe("");
+      expect(second.headers.get("etag")).toBe(etag);
+      expect(second.headers.get("cache-control")).toBe("private, no-store");
+      expect(second.headers.get("x-snapshot-as-of")).toBe("2026-12-15T10:00:05.000Z");
+    } finally {
+      shared.asOf = prevAsOf;
+    }
+  });
+
+  it("zmiana treści (mój głos, flagi) albo obcy ETag → 200 z nowym ETag-iem", async () => {
+    const etag = (await call()).headers.get("etag")!;
+    ctx.votes = [];
+    try {
+      const changed = await call(SID, { "If-None-Match": etag });
+      expect(changed.status).toBe(200);
+      expect(changed.headers.get("etag")).not.toBe(etag);
+    } finally {
+      ctx.votes = ["q2"];
+    }
+    ctx.access = access({ questions_enabled: false });
+    expect((await call(SID, { "If-None-Match": etag })).status).toBe(200);
+    ctx.access = access();
+    expect((await call(SID, { "If-None-Match": '"inny"' })).status).toBe(200);
   });
 
   it("flagi liczone przy każdym odświeżeniu: sesja przyszła, pytania wyłączone, wydarzenie zakończone", async () => {

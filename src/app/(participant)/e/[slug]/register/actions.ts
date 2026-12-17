@@ -13,6 +13,7 @@ import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
 import { ATTENDEE_LIMIT_MESSAGE, isAttendeeLimitReached } from "@/lib/entitlements";
 import {
   DUPLICATE_REGISTRATION_ERROR_MESSAGE,
+  getActiveRegistration,
   handleDuplicateRegistration,
   isActiveEmailConflict,
 } from "@/lib/duplicate-registration";
@@ -39,6 +40,16 @@ export type RegisterAttendeeState = {
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Uruchamia odczyt od razu (równolegle z innymi), a wynik odbiera się później. Gdy akcja zakończy
+ * się wcześniej (np. limit prób), odrzucenie nie jest nieobsłużone; przy odbiorze błąd leci dalej
+ * w tym samym miejscu co przy kolejnym await.
+ */
+function startEarly<T>(promise: Promise<T>): Promise<T> {
+  promise.catch(() => {});
+  return promise;
+}
 
 export async function registerAttendee(
   eventId: string,
@@ -104,6 +115,10 @@ async function registerAttendeeUnsafe(
   const trimmedEmail = email.trim();
   const trimmedFirstName = firstName.trim();
 
+  // Sprawdzenie biletów zależy tylko od eventId — rusza równolegle z odczytem wydarzenia.
+  // Wynik odbieramy w tym samym miejscu co dawniej (po walidacji wydarzenia).
+  const usesTicketsPromise = startEarly(eventUsesTickets(eventId));
+
   const { data: event, error: eventError } = await supabase
     .from("events")
     .select("*")
@@ -128,11 +143,18 @@ async function registerAttendeeUnsafe(
     }),
   );
   if (missing) return { status: "error", message: missing };
-  if (await eventUsesTickets(event.id)) return { status: "error", message: TICKETS_ONLY_MESSAGE };
+  if (await usesTicketsPromise) return { status: "error", message: TICKETS_ONLY_MESSAGE };
+
+  const requestHeaders = await headers();
+  // Odczyty duplikatu i limitu uczestników (same SELECT-y) ruszają równolegle z limitem prób.
+  // Ich wyniki odbieramy dopiero po przejściu limitu, a skutki (mail z linkiem, zapis) dzieją się
+  // później — kolejność decyzji i odpowiedzi bez zmian.
+  const activePromise = startEarly(getActiveRegistration(event.id, trimmedEmail));
+  const limitReachedPromise = startEarly(isAttendeeLimitReached(event));
 
   // Limit prób (e-mail i IP) przed sprawdzeniem duplikatu, zapisem i mailem: po przekroczeniu
   // odpowiedź jest taka sama dla adresu nowego i już zarejestrowanego.
-  if (!(await checkRegistrationRateLimit({ eventId: event.id, email: trimmedEmail, headers: await headers() }))) {
+  if (!(await checkRegistrationRateLimit({ eventId: event.id, email: trimmedEmail, headers: requestHeaders }))) {
     return { status: "error", message: REGISTRATION_RATE_LIMITED_MESSAGE, retryable: true };
   }
 
@@ -141,13 +163,14 @@ async function registerAttendeeUnsafe(
     eventId: event.id,
     slug: event.slug,
     email: trimmedEmail,
-    headers: await headers(),
+    headers: requestHeaders,
+    active: await activePromise,
   });
   if (duplicateMessage) {
     return { status: "already_registered", message: duplicateMessage };
   }
 
-  if (await isAttendeeLimitReached(event)) {
+  if (await limitReachedPromise) {
     return { status: "error", message: ATTENDEE_LIMIT_MESSAGE };
   }
 

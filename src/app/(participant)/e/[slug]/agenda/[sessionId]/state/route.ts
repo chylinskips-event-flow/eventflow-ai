@@ -1,11 +1,13 @@
 // Stan sesji na żywo dla zalogowanego uczestnika (pytania, głosy, ankieta) jako JSON.
 // Strona sesji odpytuje tę trasę co ok. 10 s zamiast router.refresh() całej strony.
 // Uczestnik zawsze z cookie (świeżo), dane wspólne sali z krótkiego cache (engagement-live.ts).
+// ETag z treści (bez chwili odczytu): gdy nic się nie zmieniło, 304 bez ciała i tylko nowe `asOf` w nagłówku.
+import { createHash } from "node:crypto";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { buildParticipantEngagement, readMyPollAnswer, readMyQuestionVotes } from "@/lib/engagement";
 import { getSessionLiveCached } from "@/lib/engagement-live";
 import { canAskQuestions, canRateSession } from "@/lib/engagement-core";
-import type { LiveSnapshot } from "@/lib/engagement-live-core";
+import { SNAPSHOT_AS_OF_HEADER, etagMatches, type LiveSnapshot } from "@/lib/engagement-live-core";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Odpowiedź zależy od cookie uczestnika — nie może trafić do żadnego wspólnego cache po drodze.
@@ -15,7 +17,7 @@ function status(code: number, error: string) {
   return Response.json({ error }, { status: code, headers: NO_STORE });
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; sessionId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ slug: string; sessionId: string }> }) {
   const { slug, sessionId } = await params;
   if (!UUID.test(sessionId)) return status(404, "not_found");
 
@@ -44,7 +46,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
         questionsEnabled: access.session.questions_enabled,
       },
     };
-    return Response.json(body, { headers: NO_STORE });
+    // Treść bez asOf: wspólny cache odświeża się co kilka sekund, a sama nowa chwila odczytu to nie zmiana.
+    const { asOf, ...content } = body;
+    const json = JSON.stringify(content);
+    const etag = `"${createHash("sha1").update(json).digest("base64url")}"`;
+    const headers = { ...NO_STORE, ETag: etag, [SNAPSHOT_AS_OF_HEADER]: asOf };
+    if (etagMatches(request.headers.get("if-none-match"), etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    return Response.json(body, { headers });
   } catch {
     // Chwilowy błąd bazy: klient zostaje przy tym, co pokazuje, i spróbuje później.
     console.error("[engagement] live state failed");
