@@ -33,6 +33,10 @@ export type AttendeeEmailJob = {
   firstName: string;
   templateType?: "registration_confirmed" | "registration_approved";
   origin: string;
+  /** Bilet partnera: nazwa partnera, który zgłosił osobę (informacja w treści maila, RODO). */
+  partnerName?: string;
+  /** Po udanej wysyłce ustaw attendees.ticket_sent_at (bilety partnera: „kiedy wysłano bilet”). */
+  markTicketSent?: boolean;
 };
 
 type OutboxPayload = {
@@ -40,6 +44,8 @@ type OutboxPayload = {
   firstName?: unknown;
   templateType?: unknown;
   origin?: unknown;
+  partnerName?: unknown;
+  markTicketSent?: unknown;
 };
 
 type OutboxRow = {
@@ -176,7 +182,16 @@ async function deliver(
       checkInToken: attendee.check_in_token ?? undefined,
       origin: job.origin,
       templateType: job.templateType,
+      partnerName: job.partnerName,
     });
+    if (job.markTicketSent) {
+      const { error } = await admin
+        .from("attendees")
+        .update({ ticket_sent_at: new Date().toISOString() })
+        .eq("id", job.attendeeId);
+      // Mail już wyszedł — błąd znacznika tylko w logu (bez ponowienia wysyłki).
+      if (error) console.error(`[outbox] ticket_sent_at update failed (${errorCode(error)})`);
+    }
   } else if (job.kind === "attendee_pending") {
     await sendAttendeePendingApprovalEmail(base);
   } else {
@@ -202,6 +217,8 @@ export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
       firstName: job.firstName,
       origin: job.origin,
       ...(job.templateType ? { templateType: job.templateType } : {}),
+      ...(job.partnerName ? { partnerName: job.partnerName } : {}),
+      ...(job.markTicketSent ? { markTicketSent: true } : {}),
     };
     const { error } = await createAdminClient()
       .from(TABLE)
@@ -285,6 +302,8 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
         firstName: typeof payload.firstName === "string" ? payload.firstName : "",
         templateType,
         origin,
+        partnerName: typeof payload.partnerName === "string" && payload.partnerName ? payload.partnerName : undefined,
+        markTicketSent: payload.markTicketSent === true,
       },
       `outbox/${row.id}`,
     );

@@ -8,6 +8,9 @@ type Filter = (r: Row) => boolean;
 
 const db = {
   attendees: [] as Row[],
+  partners: [] as Row[],
+  // Stara baza: brak kolumny attendees.partner_id (select z nią → 42703).
+  noPartnerColumn: false,
   failInsert: false,
   // Konflikt indeksu przy każdym zapisie (adres „wciąż zajmowany”).
   alwaysConflict: false,
@@ -24,18 +27,20 @@ const conflictError = (email: string) => ({
   message: 'duplicate key value violates unique constraint "attendees_event_email_active_key"',
   details: `Key (event_id, lower(btrim(email)))=(ev, ${email}) already exists.`,
 });
-const mail = { sent: [] as string[], failFor: new Set<string>() };
+const mail = { sent: [] as string[], failFor: new Set<string>(), partnerNames: [] as (string | undefined)[] };
 const plan = { limit: null as number | null };
 
-function builder() {
+function builder(table = "attendees") {
   const filters: Filter[] = [];
+  let columns = "";
   let action: "select" | "update" | "insert" = "select";
   let payload: Row | Row[] = {};
   let head = false;
   let returning = false;
   let max = Infinity;
   const orderCols: string[] = [];
-  const rows = () => db.attendees.filter((r) => filters.every((f) => f(r)));
+  const source = () => (table === "partners" ? db.partners : db.attendees);
+  const rows = () => source().filter((r) => filters.every((f) => f(r)));
   // Jak PostgREST: porządek z .order(), najwyżej 1000 wierszy na zapytanie (max_rows).
   const sorted = () =>
     orderCols.length === 0
@@ -73,8 +78,9 @@ function builder() {
   };
 
   const b: Record<string, unknown> = {
-    select: (_c?: string, o?: { head?: boolean }) => {
+    select: (c?: string, o?: { head?: boolean }) => {
       if (action === "update") returning = true;
+      columns = c ?? "";
       head = !!o?.head;
       return b;
     },
@@ -88,13 +94,16 @@ function builder() {
     order: (c: string) => (orderCols.push(c), b),
     limit: (n: number) => ((max = n), b),
     range: () => b,
-    maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+    maybeSingle: async () =>
+      db.noPartnerColumn && table === "attendees" && columns.includes("partner_id")
+        ? { data: null, error: { code: "42703", message: "column attendees.partner_id does not exist" } }
+        : { data: rows()[0] ?? null, error: null },
     then: (done: (v: unknown) => unknown) => Promise.resolve(run()).then(done),
   };
   return b;
 }
 
-vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: () => builder() }) }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }));
 vi.mock("@/lib/entitlements", () => ({ getLimit: async () => plan.limit }));
 vi.mock("@/lib/duplicate-registration", () => ({
   ACTIVE_REGISTRATION_STATUSES: ["pending", "approved"],
@@ -102,9 +111,10 @@ vi.mock("@/lib/duplicate-registration", () => ({
     e?.code === "23505" && !!e.message?.includes("attendees_event_email_active_key"),
 }));
 vi.mock("@/lib/email/attendee-confirmation", () => ({
-  sendAttendeeConfirmationEmail: async ({ to }: { to: string }) => {
+  sendAttendeeConfirmationEmail: async ({ to, partnerName }: { to: string; partnerName?: string }) => {
     if (mail.failFor.has(to)) throw new Error("Resend error");
     mail.sent.push(to);
+    mail.partnerNames.push(partnerName);
   },
 }));
 const own = { event: null as null | Row };
@@ -130,12 +140,15 @@ const queued = (id: string, over: Row = {}) => ({
 
 beforeEach(() => {
   db.attendees = [];
+  db.partners = [];
+  db.noPartnerColumn = false;
   db.failInsert = false;
   db.alwaysConflict = false;
   db.inserts = 0;
   db.beforeInsert = null;
   mail.sent = [];
   mail.failFor = new Set();
+  mail.partnerNames = [];
   plan.limit = null;
   own.event = event;
   vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 1000 });
@@ -340,6 +353,24 @@ describe("wysyłka biletów", () => {
     expect(await lib.resendTicket(ev, "https://x", "p")).toMatchObject({ ok: false });
     expect(await lib.resendTicket(ev, "https://x", "o")).toMatchObject({ ok: false });
     expect(mail.sent).toEqual(["a@x.pl"]);
+  });
+
+  it("bilet od organizatora dla osoby partnera: z nazwą partnera (jak z panelu partnera)", async () => {
+    db.partners = [{ id: "p1", event_id: "ev", name: "Firma A" }, { id: "p2", event_id: "inne", name: "Obcy" }];
+    db.attendees = [queued("a", { partner_id: "p1" }), queued("b", { partner_id: null }), queued("c", { partner_id: "p2" })];
+    expect(await lib.resendTicket(ev, "https://x", "a")).toEqual({ ok: true });
+    expect(await lib.resendTicket(ev, "https://x", "b")).toEqual({ ok: true });
+    // Partner z innego wydarzenia nie podstawia nazwy.
+    expect(await lib.resendTicket(ev, "https://x", "c")).toEqual({ ok: true });
+    expect(mail.partnerNames).toEqual(["Firma A", undefined, undefined]);
+  });
+
+  it("bilet od organizatora na starej bazie (brak attendees.partner_id): wysyłka bez nazwy partnera", async () => {
+    db.noPartnerColumn = true;
+    db.attendees = [queued("a")];
+    expect(await lib.resendTicket(ev, "https://x", "a")).toEqual({ ok: true });
+    expect(mail.sent).toEqual(["a@x.pl"]);
+    expect(mail.partnerNames).toEqual([undefined]);
   });
 
   it("logi nie zawierają adresu gościa", async () => {

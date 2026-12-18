@@ -115,3 +115,19 @@ describe("„Co dalej?”", () => {
     expect(nextTasks(state({ profile: { draftStatus: "pending", hasLogo: false, hasDescription: false } }))).toEqual([]);
   });
 });
+
+describe("zakładka „Bilety partnera”", () => {
+  it("tylko przy bazie z migracją (attendees ≠ null), przed „Kontakt”, także przy limicie 0", () => {
+    expect(keys(state({ attendees: null }))).not.toContain("bilety");
+    expect(keys(state({ attendees: { quota: 0, used: 0 } }))).toEqual(["przeglad", "wizytowka", "materialy", "stoisko", "bilety", "kontakt"]);
+  });
+  it("bez znacznika i poza paskiem postępu", () => {
+    const s = state({ attendees: { quota: 5, used: 2 } });
+    expect(statusOf(s, "bilety")).toBeNull();
+    expect(computeProgress(computeTabs(s))).toEqual(computeProgress(computeTabs(state())));
+  });
+  it("?tab=bilety otwiera zakładkę tylko, gdy jest widoczna", () => {
+    expect(resolveTab("bilety", computeTabs(state({ attendees: { quota: 1, used: 0 } })))).toBe("bilety");
+    expect(resolveTab("bilety", computeTabs(state()))).toBe(DEFAULT_TAB);
+  });
+});
