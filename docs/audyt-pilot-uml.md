@@ -80,7 +80,7 @@ Ryzyka: tłumaczenie dokumentów prawnych, treści organizatora (opisy, agenda) 
 
 ### D. Własny adres (`tech4life.lodz.pl`): **brak** (szac. pilot ręczny **S–M, 2–4 dni**; alternatywa **0 dni**)
 Dziś obsługiwane są tylko subdomeny `{slug}.{ROOT_DOMAIN}`:
-- `middleware.ts:4,19-36`: host musi kończyć się na `.eventro.pl`.
+- `src/proxy.ts` (dawniej `middleware.ts`): host musi kończyć się na `.eventro.pl`.
 - `src/lib/vercel-domains.ts`: dodawanie, usuwanie i sprawdzanie w Vercel; host zawsze z `slug`.
 - Brak kolumny na domenę w bazie. Flagi `custom_domain` i `white_label` istnieją tylko w planach, kod ich nie używa.
 
@@ -93,7 +93,7 @@ Pełna obsługa obcej domeny:
 2. Vercel: ręczne dodanie domeny do projektu i weryfikacja certyfikatu.
 3. Baza: tabela `event_domains (host, event_id)`, wpis ręczny.
 4. Kod:
-   - middleware mapuje host z tabeli na `/e/{slug}`;
+   - proxy (`src/proxy.ts`) mapuje host z tabeli na `/e/{slug}`;
    - linki w mailach, QR, canonical i powrót z płatności z adresu wydarzenia, nie z `NEXT_PUBLIC_ROOT_DOMAIN`, który jest wspólny dla całego bundla (`src/lib/event-url.ts:16-22`, `badges/route.ts:13`);
    - blokada `/admin` i `/partner` na obcym hoście.
 
