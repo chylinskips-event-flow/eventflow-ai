@@ -273,10 +273,13 @@ test.describe("zalogowany organizator", () => {
 
     const buyerCtx = await browser.newContext(NO_SESSION);
     const p = await buyerCtx.newPage();
-    // Strona wydarzenia: zablokowany przycisk „Wyprzedany” zamiast linku do zakupu.
-    await p.goto(`/e/${slug}`);
+    // Strona wydarzenia: zablokowany przycisk „Wyprzedany” zamiast linku do zakupu. Dostępność na stronie
+    // ma krótki cache (10 s, zmiany wprost w bazie go nie czyszczą) — nowy typ widać najpóźniej po TTL.
     const card = ticketCard(p, SOLD_OUT_TICKET);
-    await expect(card.getByRole("button", { name: "Wyprzedany" })).toBeDisabled();
+    await expect(async () => {
+      await p.goto(`/e/${slug}`);
+      await expect(card.getByRole("button", { name: "Wyprzedany" })).toBeDisabled({ timeout: 3_000 });
+    }).toPass({ timeout: 45_000, intervals: [2_000, 5_000] });
     await expect(card.getByRole("link", { name: /Zarejestruj się bezpłatnie|Kup bilet/ })).toHaveCount(0);
 
     // Bezpośredni adres zakupu: odmowa (od razu albo po wysłaniu formularza).

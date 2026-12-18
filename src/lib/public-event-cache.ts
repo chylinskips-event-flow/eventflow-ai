@@ -10,13 +10,18 @@
 //
 // Zasady:
 // - Czytamy surowe wiersze; wszystko zależne od czasu (okna sprzedaży, „trwa teraz”) liczy strona po odczycie.
-// - Dostępność biletów (zmienia się z każdym zamówieniem) i dane uczestnika NIE są tutaj — zawsze świeże.
+// - Dane uczestnika NIE są tutaj — zawsze świeże. Dostępność biletów (zmienia się z każdym zamówieniem)
+//   ma osobny, krótki TTL (PUBLIC_TICKET_AVAILABILITY_TTL_S) i zakupy go NIE czyszczą (przy setkach zakupów
+//   naraz byłaby to lawina odświeżeń). Strona może więc pokazać wolne miejsce najwyżej 2 × TTL (20 s)
+//   po wyprzedaniu — starszy wpis (np. po dłuższej ciszy) jest pomijany na rzecz świeżego odczytu.
+//   Kasa i tak sprawdza pulę atomowo (try_reserve_ticket_quantity), a strona kasy czyta świeżo.
 // - Błąd odczytu rzucamy: unstable_cache nie zapamiętuje wyjątków, więc chwilowa awaria bazy nie utrwali
 //   pustej listy sesji ani fałszywego „nie ma wydarzenia”. Wołający wraca wtedy do zwykłego odczytu.
 // - „Nie ma wydarzenia o tym adresie” nie trafia do cache (nowe wydarzenie albo zmiana adresu działa od razu).
 // - Akcje (zapisy) i strony rejestracji/zakupu czytają dalej świeżo — cache służy tylko do wyświetlania.
 // - Zmiany spoza aplikacji (SQL Editor, skrypty) widać po TTL; cache działa jak stale-while-revalidate, więc
-//   pierwsza wizyta po dłuższej przerwie dostaje jeszcze stary wpis, a odświeża go w tle. Aplikacja usuwa
+//   pierwsza wizyta po dłuższej przerwie dostaje jeszcze stary wpis, a odświeża go w tle (poza dostępnością
+//   biletów — tam wpis starszy niż 2 × TTL zastępuje świeży odczyt). Aplikacja usuwa
 //   wydarzenia „miękko” (nowy adres przy usunięciu), więc adres → id zawsze wskazuje właściwy wiersz.
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
@@ -34,7 +39,12 @@ import { getEventSpeakersForParticipant, type Speaker } from "@/lib/speakers";
 import { getEventPartnersForParticipant, type Partner } from "@/lib/partners";
 import { getEventSections, type EventSection } from "@/lib/event-sections";
 import { getEventContentSectionsForPreview, type EventContentSection } from "@/lib/event-content";
-import { eventUsesTickets } from "@/lib/tickets";
+import {
+  eventUsesTickets,
+  filterTicketTypesOnSale,
+  readEnabledTicketTypes,
+  type TicketType,
+} from "@/lib/tickets";
 import { getActiveCustomDomain } from "@/lib/custom-domain";
 import { getEntitlements, readEntitlementsStrict } from "@/lib/entitlements";
 import { eventTag, orgTag } from "@/lib/public-event-tags";
@@ -44,6 +54,9 @@ import { hasActiveMixerForAttendee, VISIBLE_MIXER_STATUSES } from "@/lib/mixer/p
 
 /** Jak długo goście dzielą jeden odczyt, jeśli nikt nie wyczyścił cache edycją. */
 export const PUBLIC_EVENT_TTL_S = 60;
+
+/** Dostępność biletów na stronie wydarzenia: jeden odczyt na tyle sekund (zakupy nie czyszczą cache). */
+export const PUBLIC_TICKET_AVAILABILITY_TTL_S = 10;
 
 // ── Adres → id w pamięci instancji ─────────────────────────────────────────
 //
@@ -180,12 +193,14 @@ function perEvent<T>(
   fallback: (eventId: string) => Promise<T>,
   /** Podbić przy zmianie kształtu wartości — stare wpisy w Data Cache nie zostaną odczytane. */
   version = 1,
+  /** Czas życia wpisu w sekundach (domyślnie PUBLIC_EVENT_TTL_S). */
+  revalidate = PUBLIC_EVENT_TTL_S,
 ) {
   return cache(async (eventId: string): Promise<T> => {
     try {
       return await unstable_cache(() => strict(eventId), [`public-${name}-v${version}`, eventId], {
         tags: [eventTag(eventId)],
-        revalidate: PUBLIC_EVENT_TTL_S,
+        revalidate,
       })();
     } catch {
       return fallback(eventId);
@@ -279,6 +294,68 @@ export const getPublicUsesTickets = perEvent("uses-tickets", readUsesTickets, ev
 
 export const getPublicActiveCustomDomain = perEvent("custom-domain", readActiveCustomDomain, getActiveCustomDomain,
 );
+
+// ── Dostępność biletów ─────────────────────────────────────────────────────
+//
+// Włączone typy biletów z effective_sold (get_public_ticket_availability; przed migracją — stare RPC).
+// W cache surowe wiersze; okno sprzedaży liczymy po odczycie (zależy od czasu). Ścisły odczyt rzuca przy
+// błędzie (wyjątek nie trafia do cache), wtedy świeży odczyt — a jego błąd idzie do strony (TransientDbError).
+// Edycje organizatora czyszczą tag wydarzenia (invalidatePublicEvent w akcjach biletów).
+//
+// unstable_cache działa jak stale-while-revalidate: po dłuższej ciszy pierwsza wizyta dostaje stary wpis
+// (odświeżany w tle) — przy dostępności mogłoby to być „wolne miejsca” sprzed godzin. Dlatego wpis niesie
+// fetchedAt, a wpis starszy niż PUBLIC_TICKET_AVAILABILITY_MAX_AGE_MS jest pomijany na rzecz świeżego
+// odczytu (ten sam odczyt co w cache). Wpis w cache odświeża się w tle jak dotąd.
+// v2: zmiana kształtu wpisu ({ fetchedAt, rows } zamiast samych wierszy).
+
+/** Najstarszy wpis dostępności, który strona jeszcze pokaże (2 × TTL). */
+const PUBLIC_TICKET_AVAILABILITY_MAX_AGE_MS = 2 * PUBLIC_TICKET_AVAILABILITY_TTL_S * 1000;
+
+type TicketAvailabilityEntry = { fetchedAt: number; rows: TicketType[] };
+
+async function readTicketAvailabilityEntry(eventId: string): Promise<TicketAvailabilityEntry> {
+  const rows = await readEnabledTicketTypes(eventId);
+  return { fetchedAt: Date.now(), rows };
+}
+
+const getPublicTicketTypeRows = cache(async (eventId: string): Promise<TicketType[]> => {
+  let stale: TicketType[] | null = null;
+  try {
+    const entry = await unstable_cache(
+      () => readTicketAvailabilityEntry(eventId),
+      ["public-ticket-availability-v2", eventId],
+      { tags: [eventTag(eventId)], revalidate: PUBLIC_TICKET_AVAILABILITY_TTL_S },
+    )();
+    if (
+      entry &&
+      Array.isArray(entry.rows) &&
+      typeof entry.fetchedAt === "number" &&
+      Date.now() - entry.fetchedAt <= PUBLIC_TICKET_AVAILABILITY_MAX_AGE_MS
+    ) {
+      return entry.rows;
+    }
+    if (entry && Array.isArray(entry.rows)) stale = entry.rows;
+  } catch {
+    // Błąd ścisłego odczytu (nie trafia do cache) — świeży odczyt niżej.
+  }
+  try {
+    return await readEnabledTicketTypes(eventId);
+  } catch (e) {
+    // Baza nie odpowiada: lepiej pokazać starszą dostępność niż ekran błędu (kasa i tak sprawdza
+    // pulę na bieżąco). Bez starego wpisu błąd idzie do strony jak dotąd.
+    if (stale) return stale;
+    throw e;
+  }
+});
+
+/**
+ * Typy biletów w sprzedaży do WYŚWIETLENIA strony wydarzenia (wspólny odczyt na
+ * PUBLIC_TICKET_AVAILABILITY_TTL_S, wpis nie starszy niż 2 × TTL). Kasa i akcje czytają świeżo
+ * (getPublicTicketTypes z lib/tickets).
+ */
+export async function getPublicTicketTypesCached(eventId: string, now: Date = new Date()): Promise<TicketType[]> {
+  return filterTicketTypesOnSale(await getPublicTicketTypeRows(eventId), now);
+}
 
 // ── Liczniki i flagi panelu uczestnika ─────────────────────────────────────
 //

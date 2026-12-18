@@ -1,22 +1,21 @@
 import type { NextRequest } from "next/server";
 import { apiEvent, authenticateApi } from "@/lib/api-auth";
 import { apiError, apiJson } from "@/lib/api-core";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { readTicketTypesWithAvailability, reportedSold } from "@/lib/tickets";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/v1/events/{id}/ticket-types — typy biletów; ceny w groszach. */
+/**
+ * GET /api/v1/events/{id}/ticket-types — typy biletów; ceny w groszach. quantity_sold (nazwa bez zmian):
+ * dla typu z limitem zajęte miejsca jak w kasie (sprzedane + aktywne rezerwacje, bez wygasłych).
+ */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ eventId: string }> }) {
   const auth = await authenticateApi(request);
   if (!auth.ok) return auth.response;
   const found = await apiEvent(auth.ctx, (await params).eventId);
   if (!found.ok) return found.response;
 
-  const { data, error } = await createAdminClient()
-    .from("ticket_types")
-    .select("id, name, description, price, currency, quantity_total, quantity_sold, sales_start, sales_end, enabled")
-    .eq("event_id", found.event.id)
-    .order("position", { ascending: true });
+  const { data, error } = await readTicketTypesWithAvailability(found.event.id);
   if (error) return apiError(500, "server_error", "Błąd serwera. Spróbuj ponownie.");
   return apiJson(
     {
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         price: t.price,
         currency: t.currency,
         quantity_total: t.quantity_total,
-        quantity_sold: t.quantity_sold,
+        quantity_sold: reportedSold(t),
         sales_start: t.sales_start,
         sales_end: t.sales_end,
         enabled: t.enabled,
