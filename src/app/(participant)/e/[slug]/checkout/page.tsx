@@ -10,6 +10,7 @@ import { EventFormShell } from "@/components/participant/event-form-shell";
 import { CheckoutForm } from "./checkout-form";
 import { parseRequiredFields } from "@/lib/attendee-fields";
 import { DEFAULT_INTEREST_OPTIONS } from "@/lib/events";
+import { getInvoiceIssuerName } from "@/lib/invoice-requests";
 
 export default async function CheckoutPage({
   params,
@@ -65,6 +66,9 @@ export default async function CheckoutPage({
     );
   }
 
+  // Bilet płatny: kto wystawi fakturę (organizator) — informacja przy „Chcę fakturę”.
+  const invoiceIssuer = ticket.price > 0 ? await getInvoiceIssuerName(event.organization_id) : null;
+
   return (
     <EventFormShell
       event={event}
@@ -78,6 +82,7 @@ export default async function CheckoutPage({
         ticket={ticket}
         requiredFields={parseRequiredFields(event.required_attendee_fields)}
         interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
+        invoiceIssuer={invoiceIssuer}
       />
     </EventFormShell>
   );

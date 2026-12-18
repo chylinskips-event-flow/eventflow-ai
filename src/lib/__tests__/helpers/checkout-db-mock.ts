@@ -39,6 +39,7 @@ export function createCheckoutDbMock() {
       is: (k: string, v: unknown) => filter(`is:${k}`)(v),
       in: (k: string, v: unknown) => filter(`in:${k}`)(v),
       gte: (k: string, v: unknown) => filter(`gte:${k}`)(v),
+      gt: (k: string, v: unknown) => filter(`gt:${k}`)(v),
       lt: (k: string, v: unknown) => filter(`lt:${k}`)(v),
       like: (k: string, v: unknown) => filter(`like:${k}`)(v),
       ilike: (k: string, v: unknown) => filter(`ilike:${k}`)(v),

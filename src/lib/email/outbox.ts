@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Event } from "@/lib/events";
@@ -9,6 +9,7 @@ import {
   sendAttendeePendingApprovalEmail,
   sendAttendeeRejectedEmail,
 } from "@/lib/email/attendee-confirmation";
+import { deliverInvoiceRequestEmail } from "@/lib/email/invoice-request";
 
 // Kolejka maili do uczestników (tabela email_outbox, migracja 20261227100000).
 //
@@ -18,15 +19,19 @@ import {
 // zaległe dosyła kolejna wysyłka (oportunistycznie), cron dzienny i ręczny /api/cron/email-outbox.
 // Przed wgraniem migracji (brak tabeli) mail idzie po odpowiedzi bez zapisu — jak dotąd, ale z ponowieniami.
 //
+// Do organizatora: prośba o fakturę za opłacone zamówienie (order_invoice_request, migracja
+// 20261231150000) — payload {orderId, origin}, adres organizatora i dane zamówienia czytane przy wysyłce.
+//
 // W wierszu nie ma gotowej treści: szablon, logo, QR i branding liczymy w chwili wysyłki.
 // W logach tylko kody błędów — nigdy adresy ani treść.
 
 const TABLE = "email_outbox";
 
-export type OutboxKind = "attendee_confirmation" | "attendee_pending" | "attendee_rejected";
+type AttendeeOutboxKind = "attendee_confirmation" | "attendee_pending" | "attendee_rejected";
+export type OutboxKind = AttendeeOutboxKind | "order_invoice_request";
 
 export type AttendeeEmailJob = {
-  kind: OutboxKind;
+  kind: AttendeeOutboxKind;
   eventId: string;
   attendeeId: string;
   to: string;
@@ -36,6 +41,7 @@ export type AttendeeEmailJob = {
 };
 
 type OutboxPayload = {
+  orderId?: unknown;
   to?: unknown;
   firstName?: unknown;
   templateType?: unknown;
@@ -133,7 +139,7 @@ function scheduleAfter(label: string, task: () => Promise<unknown>): void {
 
 type DeliveryOutcome = { status: "sent" } | { status: "cancelled"; reason: string };
 
-const REQUIRED_STATUS: Record<OutboxKind, string> = {
+const REQUIRED_STATUS: Record<AttendeeOutboxKind, string> = {
   attendee_confirmation: "approved",
   attendee_pending: "pending",
   attendee_rejected: "rejected",
@@ -225,6 +231,54 @@ export async function queueAttendeeEmail(job: AttendeeEmailJob): Promise<void> {
   });
 }
 
+/**
+ * Stały identyfikator wiersza prośby o fakturę dla zamówienia (UUID z skrótu SHA-256): drugi zapis
+ * dla tego samego zamówienia (ponowiony webhook) wpada na klucz główny, a zapasowa wysyłka bez
+ * kolejki ma ten sam klucz idempotencji Resend (outbox/<id>) — organizator dostaje jeden mail.
+ */
+export function invoiceRequestOutboxId(orderId: string): string {
+  const h = createHash("sha256").update(`order_invoice_request:${orderId}`).digest("hex");
+  const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+export type InvoiceRequestEmailJob = { eventId: string; orderId: string; origin: string };
+
+/**
+ * Kolejkuje mail do organizatora o prośbie o fakturę (raz na zamówienie) i planuje wysyłkę po
+ * odpowiedzi. NIGDY nie rzuca. Wiersz już istnieje (23505) → nic nie robimy. Bez tabeli albo bez
+ * rodzaju w CHECK (migracja 20261231150000 niewgrana) → wysyłka po odpowiedzi bez zapisu.
+ */
+export async function queueInvoiceRequestEmail(job: InvoiceRequestEmailJob): Promise<void> {
+  const id = invoiceRequestOutboxId(job.orderId);
+  try {
+    const { error } = await createAdminClient()
+      .from(TABLE)
+      .insert({
+        id,
+        kind: "order_invoice_request",
+        event_id: job.eventId,
+        attendee_id: null,
+        payload: { orderId: job.orderId, origin: job.origin },
+      });
+    if (!error) {
+      scheduleAfter("process", async () => {
+        await processOutbox({ id });
+      });
+      return;
+    }
+    if (error.code === "23505") return; // już w kolejce (ponowione powiadomienie)
+    if (isMissingTable(error)) console.warn(`[outbox] table missing (${error.code}) — direct send`);
+    else console.error(`[outbox] invoice insert failed (${errorCode(error)}) — direct send`);
+  } catch (error) {
+    console.error(`[outbox] invoice insert threw (${errorCode(error)}) — direct send`);
+  }
+  scheduleAfter("direct send", async () => {
+    const outcome = await deliverInvoiceRequestEmail(job, `outbox/${id}`);
+    if (outcome.status === "cancelled") console.warn(`[outbox] direct send skipped: ${outcome.reason}`);
+  });
+}
+
 // ── Przetwarzanie kolejki ─────────────────────────────────────────────────────────────────
 
 /** Zakończenie wiersza tylko przez przebieg, który go zajął (claim_id) — przejęty wiersz zostaje nietknięty. */
@@ -265,6 +319,10 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
   const payload = row.payload ?? {};
   const to = typeof payload.to === "string" ? payload.to.trim() : "";
   const origin = typeof payload.origin === "string" ? payload.origin : "";
+  if (row.kind === "order_invoice_request") {
+    await processInvoiceRow(row, payload, origin, result);
+    return;
+  }
   if (!to || (row.kind === "attendee_confirmation" && !origin)) {
     result.failed++;
     await finishRow(row, { status: "failed", locked_until: null, last_error: "invalid_payload" });
@@ -300,23 +358,49 @@ async function processRow(row: OutboxRow, result: OutboxRunResult): Promise<void
       last_error: null,
     });
   } catch (error) {
-    const code = errorCode(error);
-    const transient = isRetryableEmailError(error) || isTransientDbError(error);
-    if (transient && row.attempts < OUTBOX_MAX_ATTEMPTS) {
-      result.retried++;
-      console.warn(`[outbox] send failed, retry later (${code}, attempt ${row.attempts})`);
-      await finishRow(row, {
-        status: "pending",
-        next_attempt_at: new Date(Date.now() + outboxBackoffMs(row.attempts)).toISOString(),
-        locked_until: null,
-        last_error: code,
-      });
+    await finishFailedRow(row, error, result);
+  }
+}
+
+/** Wiersz prośby o fakturę: adres organizatora ustalany przy wysyłce, payload {orderId, origin}. */
+async function processInvoiceRow(row: OutboxRow, payload: OutboxPayload, origin: string, result: OutboxRunResult): Promise<void> {
+  const orderId = typeof payload.orderId === "string" ? payload.orderId : "";
+  if (!orderId || !origin) {
+    result.failed++;
+    await finishRow(row, { status: "failed", locked_until: null, last_error: "invalid_payload" });
+    return;
+  }
+  try {
+    const outcome = await deliverInvoiceRequestEmail({ orderId, eventId: row.event_id, origin }, `outbox/${row.id}`);
+    if (outcome.status === "cancelled") {
+      await finishRow(row, { status: "cancelled", locked_until: null, last_error: outcome.reason });
       return;
     }
-    result.failed++;
-    console.error(`[outbox] send failed permanently (${code}, attempt ${row.attempts})`);
-    await finishRow(row, { status: "failed", locked_until: null, last_error: code });
+    result.sent++;
+    await finishRow(row, { status: "sent", sent_at: new Date().toISOString(), locked_until: null, last_error: null });
+  } catch (error) {
+    await finishFailedRow(row, error, result);
   }
+}
+
+/** Błąd wysyłki: przejściowy → ponowienie z rosnącym odstępem (do limitu prób), inny → 'failed'. */
+async function finishFailedRow(row: OutboxRow, error: unknown, result: OutboxRunResult): Promise<void> {
+  const code = errorCode(error);
+  const transient = isRetryableEmailError(error) || isTransientDbError(error);
+  if (transient && row.attempts < OUTBOX_MAX_ATTEMPTS) {
+    result.retried++;
+    console.warn(`[outbox] send failed, retry later (${code}, attempt ${row.attempts})`);
+    await finishRow(row, {
+      status: "pending",
+      next_attempt_at: new Date(Date.now() + outboxBackoffMs(row.attempts)).toISOString(),
+      locked_until: null,
+      last_error: code,
+    });
+    return;
+  }
+  result.failed++;
+  console.error(`[outbox] send failed permanently (${code}, attempt ${row.attempts})`);
+  await finishRow(row, { status: "failed", locked_until: null, last_error: code });
 }
 
 /**

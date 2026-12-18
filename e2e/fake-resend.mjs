@@ -3,11 +3,21 @@
 // Ten sam serwer udaje API modelu (ANTHROPIC_BASE_URL): POST /v1/messages ze stream: true
 // odpowiada strumieniem SSE „Odpowiedź testowa: …”; zapytania do wglądu pod GET /__anthropic.
 // Słowo ODMOWA w pytaniu = odmowa modelu (stop_reason "refusal"); BEZBETY = 400 dla zapytania z betą.
+// Atrapa bramki Przelewy24 w trybie sandbox (P24_BASE_URL, tylko adres lokalny): rejestracja transakcji
+// zwraca token, strona płatności to zwykła strona HTML, weryfikacja zawsze „success”. Powiadomienie
+// (webhook) wysyła sam test — z podpisem liczonym z CRC konfiguracji. Zapytania pod GET /__p24.
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? 3199);
 const messages = [];
 const anthropicRequests = [];
+const p24Requests = [];
+
+function readJson(req, done) {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => done(JSON.parse(body || "{}")));
+}
 
 function sse(res, events) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });
@@ -63,6 +73,24 @@ http
       return send(res, 200, { ok: true });
     }
     if (req.method === "GET" && url.pathname === "/__anthropic") return send(res, 200, anthropicRequests);
+    if (req.method === "GET" && url.pathname === "/__p24") return send(res, 200, p24Requests);
+    if (req.method === "POST" && url.pathname === "/api/v1/transaction/register") {
+      return readJson(req, (payload) => {
+        const token = `E2E-${p24Requests.length + 1}-${Date.now().toString(36)}`;
+        p24Requests.push({ type: "register", token, body: payload });
+        send(res, 200, { data: { token }, responseCode: 0 });
+      });
+    }
+    if (req.method === "PUT" && url.pathname === "/api/v1/transaction/verify") {
+      return readJson(req, (payload) => {
+        p24Requests.push({ type: "verify", body: payload });
+        send(res, 200, { data: { status: "success" }, responseCode: 0 });
+      });
+    }
+    if (req.method === "GET" && url.pathname.startsWith("/trnRequest/")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end("<!doctype html><title>Atrapa Przelewy24</title><h1>Atrapa Przelewy24 (E2E)</h1>");
+    }
     if (req.method === "POST" && url.pathname === "/v1/messages") return fakeAnthropic(req, res);
     if (req.method === "POST" && url.pathname === "/emails") {
       let body = "";

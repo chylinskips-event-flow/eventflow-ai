@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { APP_PORT, APP_URL, FAKE_RESEND_URL, MAIL_PORT, localSupabase } from "./e2e/env";
+import { APP_PORT, APP_URL, E2E_P24_ENCRYPTION_KEY, FAKE_RESEND_URL, MAIL_PORT, localSupabase } from "./e2e/env";
 
 // Testy end-to-end na lokalnym Supabase (Docker) i lokalnym serwerze Next.
 // Uruchomienie: npm run e2e (reset lokalnej bazy + testy). Wymaga: npx supabase start.
@@ -55,6 +55,10 @@ export default defineConfig({
         VERCEL_API_TOKEN: "",
         VERCEL_PROJECT_ID: "",
         PARTNER_LEADS_ENABLED: "true",
+        // Przelewy24 w trybie sandbox → atrapa bramki na serwerze atrapy maili (tylko adres lokalny,
+        // patrz getP24BaseUrl). Stały klucz szyfrowania: test zapisuje konfigurację płatności sam.
+        P24_BASE_URL: FAKE_RESEND_URL,
+        P24_ENCRYPTION_KEY: E2E_P24_ENCRYPTION_KEY,
         // Przyciski logowania przez Google / Microsoft (lokalny Supabase nie ma dostawców — test
         // sprawdza tylko przekierowanie do autoryzacji).
         AUTH_OAUTH_PROVIDERS: "google,azure",

@@ -17,6 +17,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tag } from "lucide-react";
+import { DEFAULT_INVOICE_COUNTRY, INVOICE_LIMITS, type InvoiceBuyerType } from "@/lib/invoice-request-core";
+import { cn } from "@/lib/utils";
 
 const init: FreeCheckoutState = { status: "idle" };
 const initPaid: PaidCheckoutState = { status: "idle" };
@@ -27,6 +29,7 @@ export function CheckoutForm({
   ticket,
   requiredFields = [],
   interestOptions = [],
+  invoiceIssuer = null,
 }: {
   eventId: string;
   slug: string;
@@ -34,6 +37,8 @@ export function CheckoutForm({
   /** Obowiązkowe pola profilu ustawione przez organizatora. */
   requiredFields?: AttendeeField[];
   interestOptions?: string[];
+  /** Kto wystawia faktury (nazwa organizacji organizatora) — informacja przy prośbie o fakturę. */
+  invoiceIssuer?: string | null;
 }) {
   const isFree = ticket.price === 0;
 
@@ -43,6 +48,8 @@ export function CheckoutForm({
   const [email, setEmail] = useState("");
   const [gdpr, setGdpr] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [invoiceWanted, setInvoiceWanted] = useState(false);
+  const [invoiceType, setInvoiceType] = useState<InvoiceBuyerType>("company");
 
   const freeAction = completeFreeCheckout.bind(null, eventId, slug, ticket.id);
   const paidAction = startPaidCheckout.bind(null, eventId, slug, ticket.id);
@@ -152,6 +159,16 @@ export function CheckoutForm({
               </details>
             )}
 
+            {!isFree && (
+              <InvoiceFields
+                wanted={invoiceWanted}
+                onWantedChange={setInvoiceWanted}
+                type={invoiceType}
+                onTypeChange={setInvoiceType}
+                issuer={invoiceIssuer}
+              />
+            )}
+
             <div className="space-y-3 rounded-lg border p-4">
               <div className="flex items-start gap-3">
                 <Checkbox
@@ -199,7 +216,7 @@ export function CheckoutForm({
             )}
 
             {state.status === "error" && state.message && (
-              <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                 {state.message}
               </p>
             )}
@@ -220,6 +237,161 @@ export function CheckoutForm({
           </form>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * Prośba o fakturę (tylko bilety płatne). Pola są w DOM tylko po zaznaczeniu — serwer i tak
+ * waliduje wszystko sam (parseInvoiceForm). Fakturę wystawia organizator, nie Eventro.
+ */
+function InvoiceFields({
+  wanted,
+  onWantedChange,
+  type,
+  onTypeChange,
+  issuer,
+}: {
+  wanted: boolean;
+  onWantedChange: (v: boolean) => void;
+  type: InvoiceBuyerType;
+  onTypeChange: (v: InvoiceBuyerType) => void;
+  issuer: string | null;
+}) {
+  const company = type === "company";
+  return (
+    <div className="space-y-4 rounded-lg border p-4">
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="co-invoice"
+          name="invoice_requested"
+          value="on"
+          className="mt-0.5"
+          checked={wanted}
+          onCheckedChange={(v) => onWantedChange(Boolean(v))}
+        />
+        <Label htmlFor="co-invoice" className="block font-normal leading-relaxed">
+          Chcę fakturę
+          <span className="block text-xs text-muted-foreground">
+            Fakturę wystawi organizator{issuer ? ` (${issuer})` : ""} i prześle ją na podany adres e-mail.
+          </span>
+        </Label>
+      </div>
+
+      {wanted && (
+        <div className="space-y-4">
+          {/* Natywne pola radio (strzałki i jeden przystanek Tab z przeglądarki), wyglądające jak segmenty. */}
+          <fieldset className="inline-flex rounded-lg border p-0.5">
+            <legend className="sr-only">Rodzaj nabywcy</legend>
+            {(["company", "person"] as const).map((t) => (
+              <label
+                key={t}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                  type === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="invoice_type"
+                  value={t}
+                  checked={type === t}
+                  onChange={() => onTypeChange(t)}
+                  className="sr-only"
+                />
+                {t === "company" ? "Firma" : "Osoba prywatna"}
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="co-inv-name">{company ? "Nazwa firmy *" : "Imię i nazwisko *"}</Label>
+            <Input
+              id="co-inv-name"
+              name="invoice_name"
+              required
+              maxLength={INVOICE_LIMITS.name}
+              autoComplete={company ? "organization" : "name"}
+            />
+          </div>
+
+          {/* Ukryte (nie odmontowane) dla osoby prywatnej — powrót do „Firma” nie kasuje wpisanego NIP-u;
+              wyłączone pole nie trafia do formularza. */}
+          <div className="space-y-1.5" hidden={!company}>
+            <Label htmlFor="co-inv-nip">NIP *</Label>
+            <Input
+              id="co-inv-nip"
+              name="invoice_nip"
+              required={company}
+              disabled={!company}
+              maxLength={INVOICE_LIMITS.nip + 6}
+              inputMode="text"
+              placeholder="np. 123-456-32-18"
+            />
+            <p className="text-xs text-muted-foreground">
+              Firma z innego kraju UE: numer VAT z prefiksem kraju, np. DE123456789. Spoza UE: numer podatkowy
+              firmy i jej kraj w polu „Kraj”.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="co-inv-street">Ulica i numer *</Label>
+            <Input
+              id="co-inv-street"
+              name="invoice_street"
+              required
+              maxLength={INVOICE_LIMITS.street}
+              autoComplete="street-address"
+            />
+          </div>
+
+          <div className="grid grid-cols-[8rem_1fr] gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="co-inv-postal">Kod pocztowy *</Label>
+              <Input
+                id="co-inv-postal"
+                name="invoice_postal_code"
+                required
+                maxLength={INVOICE_LIMITS.postalCode}
+                autoComplete="postal-code"
+                placeholder="00-000"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="co-inv-city">Miasto *</Label>
+              <Input
+                id="co-inv-city"
+                name="invoice_city"
+                required
+                maxLength={INVOICE_LIMITS.city}
+                autoComplete="address-level2"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="co-inv-country">Kraj</Label>
+            <Input
+              id="co-inv-country"
+              name="invoice_country"
+              maxLength={INVOICE_LIMITS.country}
+              defaultValue={DEFAULT_INVOICE_COUNTRY}
+              autoComplete="country-name"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="co-inv-email">E-mail do faktury</Label>
+            <Input
+              id="co-inv-email"
+              name="invoice_email"
+              type="email"
+              maxLength={INVOICE_LIMITS.email}
+              placeholder="Domyślnie adres e-mail kupującego"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
