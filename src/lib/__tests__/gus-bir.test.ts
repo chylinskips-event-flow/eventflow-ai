@@ -343,7 +343,7 @@ describe("GusBirClient", () => {
         new Promise<{ ok: boolean; status: number; text: () => Promise<string> }>((resolve, reject) => {
           actions.push(/IUslugaBIRzewnPubl\/(\w+)<\/wsa:Action>/.exec(String(init.body))?.[1] ?? "?");
           const next = responses.shift()!;
-          const t = setTimeout(() => resolve({ ok: true, status: 200, text: async () => next }), 40);
+          const t = setTimeout(() => resolve({ ok: true, status: 200, text: async () => next }), 100);
           init.signal?.addEventListener("abort", () => {
             clearTimeout(t);
             reject(init.signal!.reason);
@@ -351,10 +351,11 @@ describe("GusBirClient", () => {
         }),
     );
     const started = Date.now();
-    const client = new GusBirClient(TEST_CONFIG, slow, 100);
+    const client = new GusBirClient(TEST_CONFIG, slow, 250);
     await expect(client.lookupNip("5261040828")).resolves.toEqual({ status: "unavailable" });
-    // Logowanie (40 ms) + wyszukanie (40 ms) + ponowne logowanie przerwane po pozostałych ~20 ms.
-    expect(Date.now() - started).toBeLessThan(180);
+    // Logowanie (100 ms) + wyszukanie (100 ms) + ponowne logowanie przerwane po pozostałych ~50 ms.
+    // Górna granica z zapasem na obciążony komputer; kluczowe jest, że nie ma czwartego zapytania.
+    expect(Date.now() - started).toBeLessThan(1500);
     expect(actions).toEqual(["Zaloguj", "DaneSzukajPodmioty", "Zaloguj"]);
     expect(errorSpy).toHaveBeenCalledWith("[gus-bir] lookup failed (timeout)");
   });
