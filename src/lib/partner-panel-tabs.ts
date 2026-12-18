@@ -1,7 +1,7 @@
 // Panel partnera w zakładkach — czysta logika (bez I/O, bez Reacta), testowalna i client-safe:
 // które zakładki są widoczne, ich stan (✓ / ● / ⏳), pasek postępu, karty „Co dalej?”.
 
-export const TAB_KEYS = ["przeglad", "wizytowka", "materialy", "stoisko", "leady", "kontakt"] as const;
+export const TAB_KEYS = ["przeglad", "wizytowka", "materialy", "stoisko", "leady", "bilety", "kontakt"] as const;
 export type TabKey = (typeof TAB_KEYS)[number];
 
 export const TAB_LABELS: Record<TabKey, string> = {
@@ -10,6 +10,7 @@ export const TAB_LABELS: Record<TabKey, string> = {
   materialy: "Materiały",
   stoisko: "Stoisko",
   leady: "Leady",
+  bilety: "Bilety partnera",
   kontakt: "Kontakt",
 };
 
@@ -42,6 +43,12 @@ export type PanelState = {
    * zakładki „Leady” nie ma, panel wygląda jak bez Fazy B. Liczby pytań do znacznika.
    */
   leads: null | { pendingQuestions: number; approvedQuestions: number };
+  /**
+   * Bilety partnera (osoby dodane przez partnera). null / brak = baza bez migracji 20261231140000 —
+   * zakładki nie ma. Zakładka opcjonalna: bez znacznika i poza paskiem postępu (limit 0 też ją pokazuje,
+   * z informacją, że organizator nie przydzielił miejsc).
+   */
+  attendees?: null | { quota: number; used: number };
   contact: { hasContact: boolean };
 };
 
@@ -88,6 +95,7 @@ export function computeTabs(s: PanelState): TabInfo[] {
   ];
   if (s.booth) tabs.push({ key: "stoisko", label: TAB_LABELS.stoisko, status: boothStatus(s.booth) });
   if (s.leads) tabs.push({ key: "leady", label: TAB_LABELS.leady, status: leadsStatus(s.leads) });
+  if (s.attendees) tabs.push({ key: "bilety", label: TAB_LABELS.bilety, status: null });
   tabs.push({ key: "kontakt", label: TAB_LABELS.kontakt, status: s.contact.hasContact ? "done" : "todo" });
   return tabs;
 }
@@ -98,9 +106,9 @@ export function resolveTab(raw: unknown, visible: Pick<TabInfo, "key">[]): TabKe
   return typeof value === "string" && visible.some((t) => t.key === value) ? (value as TabKey) : DEFAULT_TAB;
 }
 
-/** „Uzupełnione X z Y” — tylko widoczne zakładki z zadaniem (bez „Co dalej?” i opcjonalnych „Leady”). */
+/** „Uzupełnione X z Y” — tylko widoczne zakładki z zadaniem (bez „Co dalej?” i opcjonalnych „Leady”, „Bilety partnera”). */
 export function computeProgress(tabs: TabInfo[]): { done: number; total: number } {
-  const counted = tabs.filter((t) => t.key !== "przeglad" && t.key !== "leady");
+  const counted = tabs.filter((t) => t.key !== "przeglad" && t.key !== "leady" && t.key !== "bilety");
   return { done: counted.filter((t) => t.status === "done").length, total: counted.length };
 }
 
