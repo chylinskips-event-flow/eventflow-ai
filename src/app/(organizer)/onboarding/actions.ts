@@ -6,6 +6,7 @@ import { slugCandidate, slugFromName } from "@/lib/slug";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isBillingEnabled } from "@/lib/entitlements";
 import { findPublicPlan, type PublicPlan } from "@/lib/plans-public";
+import { invalidatePublicOrg } from "@/lib/public-event-tags";
 
 export type OnboardingState = {
   status: "idle" | "error";
@@ -119,5 +120,8 @@ async function finishWithPlan(
     console.error("[onboarding] plan selection failed:", error.message);
     redirect("/admin/billing?error=selection_failed");
   }
+  // Flagi planu organizacji są w cache (jak po wyborze pakietu w /admin/billing) — bez tego
+  // panel i strony wydarzeń widziałyby nowy pakiet dopiero po wygaśnięciu wpisu.
+  invalidatePublicOrg(organization.id);
   redirect(`/admin?pakiet=${key}`);
 }
