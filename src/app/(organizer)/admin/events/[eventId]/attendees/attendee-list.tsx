@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DoorOpen, Search, Upload, UserRound } from "lucide-react";
+import { DoorOpen, Search, Ticket, Upload, UserRound } from "lucide-react";
 import type { OrganizerAttendee as Attendee } from "@/lib/attendees";
 import { EmptyList } from "@/components/admin-section";
 import { Input } from "@/components/ui/input";
@@ -47,10 +47,10 @@ function normalize(value: string) {
   return value.toLocaleLowerCase("pl-PL").replace(/ł/g, "l").normalize("NFD").replace(/\p{M}/gu, "");
 }
 
-function matches(attendee: Attendee, query: string) {
+function matches(attendee: Attendee, query: string, partnerName?: string) {
   if (!query) return true;
   const haystack = normalize(
-    [attendee.first_name, attendee.last_name, attendee.email, attendee.company, attendee.job_title]
+    [attendee.first_name, attendee.last_name, attendee.email, attendee.company, attendee.job_title, partnerName]
       .filter(Boolean)
       .join(" "),
   );
@@ -60,7 +60,7 @@ function matches(attendee: Attendee, query: string) {
     .every((word) => haystack.includes(word));
 }
 
-function AttendeeRow({ eventId, attendee }: { eventId: string; attendee: Attendee }) {
+function AttendeeRow({ eventId, attendee, partnerName }: { eventId: string; attendee: Attendee; partnerName?: string }) {
   const name = attendeeName(attendee);
   const initials = attendeeInitials(attendee);
   const role = [attendee.job_title, attendee.company].filter(Boolean).join(" · ");
@@ -94,6 +94,12 @@ function AttendeeRow({ eventId, attendee }: { eventId: string; attendee: Attende
               <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">
                 <DoorOpen className="size-3" aria-hidden="true" />
                 Na miejscu
+              </span>
+            )}
+            {partnerName && (
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200">
+                <Ticket className="size-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">Od partnera: {partnerName}</span>
               </span>
             )}
             {attendee.imported_at && (
@@ -132,21 +138,27 @@ function AttendeeRow({ eventId, attendee }: { eventId: string; attendee: Attende
 export function AttendeeList({
   eventId,
   attendees,
+  partnerLabels = {},
   tabs,
   initialTab,
   defaultTab,
 }: {
   eventId: string;
   attendees: Attendee[];
+  /** id uczestnika → nazwa partnera (bilety partnera). */
+  partnerLabels?: Record<string, string>;
   tabs: TabBarItem<AttendeeTabKey>[];
   initialTab: AttendeeTabKey;
   defaultTab: AttendeeTabKey;
 }) {
   const [active, setActive] = useState<AttendeeTabKey>(initialTab);
   const [query, setQuery] = useState("");
+  const [fromPartners, setFromPartners] = useState(false);
+  const hasPartnerAttendees = attendees.some((attendee) => partnerLabels[attendee.id]);
   const status = ATTENDEE_TAB_STATUS[active];
-  const inTab = status ? attendees.filter((attendee) => attendee.status === status) : attendees;
-  const filtered = inTab.filter((attendee) => matches(attendee, query.trim()));
+  const inStatus = status ? attendees.filter((attendee) => attendee.status === status) : attendees;
+  const inTab = fromPartners ? inStatus.filter((attendee) => partnerLabels[attendee.id]) : inStatus;
+  const filtered = inTab.filter((attendee) => matches(attendee, query.trim(), partnerLabels[attendee.id]));
 
   function select(key: AttendeeTabKey) {
     setActive(key);
@@ -170,6 +182,17 @@ export function AttendeeList({
             />
           </div>
         )}
+        {hasPartnerAttendees && (
+          <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={fromPartners}
+              onChange={(event) => setFromPartners(event.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Tylko od partnerów (bilety partnera)
+          </label>
+        )}
         {filtered.length === 0 ? (
           <EmptyList
             icon={query.trim() ? Search : UserRound}
@@ -185,7 +208,7 @@ export function AttendeeList({
             )}
             <ul className="flex flex-col gap-2">
               {filtered.map((attendee) => (
-                <AttendeeRow key={attendee.id} eventId={eventId} attendee={attendee} />
+                <AttendeeRow key={attendee.id} eventId={eventId} attendee={attendee} partnerName={partnerLabels[attendee.id]} />
               ))}
             </ul>
           </>

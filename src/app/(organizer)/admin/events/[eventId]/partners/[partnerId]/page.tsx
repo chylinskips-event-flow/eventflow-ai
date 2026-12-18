@@ -30,6 +30,8 @@ import { partnerDetailTabs } from "@/lib/organizer-tabs";
 import { resolveTabKey } from "@/lib/url-tabs";
 import { PartnerLeadsAdmin } from "./partner-leads-admin";
 import { BoothRequestAdmin, type AdminBoothRequestView } from "./booth-request-admin";
+import { PartnerAttendeesAdmin } from "./partner-attendees-admin";
+import { getPartnerAttendees } from "@/lib/partner-attendees";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -50,7 +52,7 @@ export default async function PartnerPortalAdminPage({
   if (!partner) notFound();
 
   const leadsEnabled = isPartnerLeadsEnabled();
-  const [access, draft, materials, contact, boothData, questions, leadCount, audit, stats] = await Promise.all([
+  const [access, draft, materials, contact, boothData, questions, leadCount, audit, stats, partnerAttendees] = await Promise.all([
     getPartnerAccessList(partnerId),
     getProfileDraft(partnerId),
     getPartnerMaterials(partnerId),
@@ -61,6 +63,8 @@ export default async function PartnerPortalAdminPage({
     leadsEnabled ? getPartnerLeadCount(partnerId) : Promise.resolve(0),
     leadsEnabled ? getLeadAudit(partnerId) : Promise.resolve([]),
     getPartnerStats(eventId),
+    // Bilety partnera: bez migracji 20261231140000 → available = false, zakładki nie ma.
+    getPartnerAttendees(partner, eventId),
   ]);
   const tz = event.timezone;
   const [boothRequest, catalog] = boothData.ok ? boothData.value : [null, []];
@@ -91,6 +95,7 @@ export default async function PartnerPortalAdminPage({
     pendingMaterials: materials.filter((m) => m.status === "pending").length,
     pendingBoothItems: boothData.ok ? (boothRequest?.items.filter((i) => i.status === "pending").length ?? 0) : null,
     leads: leadsEnabled ? { pendingQuestions: questions.filter((q) => q.status === "pending").length } : null,
+    partnerAttendees: partnerAttendees.available,
   });
   const accessView = access.map((a) => {
     const status = accessStatus(a, now);
@@ -245,6 +250,15 @@ export default async function PartnerPortalAdminPage({
               questions={questions}
               leadCount={leadCount}
               audit={audit}
+              timezone={event.timezone}
+            />
+          ) : null,
+          bilety: partnerAttendees.available ? (
+            <PartnerAttendeesAdmin
+              eventId={eventId}
+              partnerId={partnerId}
+              quota={partnerAttendees.quota}
+              attendees={partnerAttendees.attendees}
               timezone={event.timezone}
             />
           ) : null,
