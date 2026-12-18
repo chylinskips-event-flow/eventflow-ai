@@ -28,8 +28,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // Build produkcyjny, nie next dev: dev pomija middleware.ts z katalogu głównego przy src/app,
-      // więc testy na dev nie widziałyby przekierowań i blokad, które działają na produkcji.
+      // Build produkcyjny, nie next dev: testy widzą to samo co produkcja — proxy (src/proxy.ts)
+      // z przekierowaniami i blokadami, cache danych i zoptymalizowany bundel.
       // Cache danych Next (publiczne strony wydarzenia) czyścimy przy starcie: reset lokalnej bazy tworzy
       // wydarzenia pod tymi samymi adresami z nowymi id, a stary wpis z dysku byłby podany jeszcze raz.
       command: `node e2e/clear-next-cache.mjs && npx next build && npx next start --port ${APP_PORT} --hostname localhost`,

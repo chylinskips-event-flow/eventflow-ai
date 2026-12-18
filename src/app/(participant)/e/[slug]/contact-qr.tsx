@@ -28,8 +28,8 @@ export async function ContactQr({
   const dataUrl = await qrDataUrl(connectUrl, { width: size, margin: 2 });
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- data-URL, nie zdalny
-    // zasób; next/image tu nie ma czego optymalizować
+    // data-URL, nie zdalny zasób: next/image tu nie ma czego optymalizować.
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={dataUrl}
       alt="Kod QR do wymiany kontaktu"
