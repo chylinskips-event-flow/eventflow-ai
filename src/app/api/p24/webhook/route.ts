@@ -14,6 +14,7 @@ import { getOrganizerEmail } from "@/lib/booth-requests";
 import { sendOrderOverbookedEmail } from "@/lib/email/order-overbooked";
 import { isAttendeeLimitReached } from "@/lib/entitlements";
 import { hasActiveRegistration, isActiveEmailConflict } from "@/lib/duplicate-registration";
+import { isMissingDbFunction } from "@/lib/db-errors";
 
 type P24Notification = {
   merchantId: number;
@@ -135,6 +136,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // P24 can call urlStatus for failed/cancelled payments too.
   // If verify fails → mark order cancelled and release the reserved pool.
   if (!verifyResult.ok || verifyResult.data.status !== "success") {
+    // Anulowanie i zwolnienie miejsc w jednej transakcji (SQL): między osobnymi wywołaniami nocna
+    // korekta licznika mogła obniżyć licznik, a zwolnienie obniżało go drugi raz (nadsprzedaż).
+    // Wynik -1 = zamówienie już nie jest oczekujące (nic do zrobienia).
+    const { error: cancelError } = await supabase.rpc("cancel_pending_order_release", {
+      p_order_id: order.id,
+      p_p24_order_id: String(orderId),
+    });
+    if (!cancelError) return NextResponse.json({ responseCode: 0 });
+    if (!isMissingDbFunction(cancelError)) {
+      // Transakcja wycofana, zamówienie zostaje oczekujące — wygasi je cron (expire_pending_orders).
+      // Odpowiedź jak dotąd przy nieudanym anulowaniu (0, bez ponowienia przez P24).
+      console.error(`[p24-webhook] order ${order.id}: cancel failed (code ${cancelError.code ?? "?"})`);
+      return NextResponse.json({ responseCode: 0 });
+    }
+
+    // Przed migracją 20261231110000: dotychczasowa ścieżka (anulowanie, potem zwolnienie pozycji).
     const { data: cancelled } = await supabase
       .from("orders")
       .update({ status: "cancelled", p24_order_id: String(orderId) })
@@ -240,6 +257,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const buyerProfile = nonEmptyProfile(profileFromStored((profileRow as { buyer_profile?: unknown } | null)?.buyer_profile));
   let firstAttendeeId: string | null = null;
   let duplicateConflicts = 0;
+  /** Miejsca bez biletu przez konflikt adresu, po typie biletu (zwalniane po zmianie statusu). */
+  const conflictSeats = new Map<string, number>();
 
   for (const item of items ?? []) {
     for (let i = 0; i < item.quantity; i++) {
@@ -259,17 +278,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         .single();
 
       if (isActiveEmailConflict(attendeeError)) {
-        // Wyścig: adres zarejestrował się między sprawdzeniem (8a) a zapisem. Bez biletu, miejsce
-        // wraca do puli; zamówienie dostaje niżej status 'paid_overbooked' (jak przy braku miejsc).
-        // Bez adresu e-mail i error.details w logach (zawierają adres).
+        // Wyścig: adres zarejestrował się między sprawdzeniem (8a) a zapisem. Bez biletu; zamówienie
+        // dostaje niżej status 'paid_overbooked' (jak przy braku miejsc) i dopiero wtedy miejsce
+        // wraca do puli. Bez adresu e-mail i error.details w logach (zawierają adres).
         duplicateConflicts++;
-        const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
-          p_ticket_type_id: item.ticket_type_id,
-          p_quantity: 1,
-        });
-        if (unreserveError) {
-          console.error(`[p24-webhook] order ${order.id}: seat release failed (code ${unreserveError.code ?? "?"})`);
-        }
+        conflictSeats.set(item.ticket_type_id, (conflictSeats.get(item.ticket_type_id) ?? 0) + 1);
         continue;
       }
       if (attendeeError) {
@@ -297,17 +310,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // biletu nie może zostać 'paid' (liczyłoby się jako sprzedane miejsce, a strona powrotu
     // obiecywałaby bilet): 'paid_overbooked' i zwrot użycia kodu rabatowego, policzonego przez
     // confirm_paid_order. Odpowiedź 0 — ponowienie przez P24 nic nie zmieni.
+    // Kolejność: najpierw status, potem miejsce. Zwolnienie miejsca przy zamówieniu, które zostało
+    // 'paid' (np. nieudana zmiana statusu), rozjeżdża licznik z przeliczeniem: nocna korekta co noc
+    // dokładałaby to miejsce z powrotem. Gdy część biletów powstała, zamówienie zostaje 'paid' i jego
+    // miejsca zostają zajęte (tak liczy ticket_pool_recount).
     console.error(`[p24-webhook] order ${order.id} paid, but the buyer already has an active registration`);
     if (!firstAttendeeId) {
-      const { data: marked, error: markError } = await supabase
-        .from("orders")
-        .update({ status: "paid_overbooked" })
-        .eq("id", order.id)
-        .eq("status", "paid")
-        .select("id");
-      if (markError) {
-        console.error(`[p24-webhook] order ${order.id}: status update failed (code ${markError.code ?? "?"})`);
-      } else if (marked && marked.length > 0 && order.discount_code_id) {
+      const marked = await markPaidOrderOverbooked(supabase, order.id, conflictSeats);
+      if (marked && order.discount_code_id) {
         const { error: releaseError } = await supabase.rpc("release_discount_code_use", { p_code_id: order.discount_code_id });
         if (releaseError) {
           console.error(`[p24-webhook] order ${order.id}: discount release failed (code ${releaseError.code ?? "?"})`);
@@ -351,4 +361,47 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   // P24 expects { responseCode: 0 } on success
   return NextResponse.json({ responseCode: 0 });
+}
+
+/**
+ * Opłacone zamówienie bez żadnego biletu (adres już zarejestrowany) → 'paid_overbooked' i miejsca
+ * wracają do puli. Atomowo w SQL (mark_paid_order_overbooked); przed migracją 20261231110000 —
+ * najpierw zmiana statusu (warunek status = 'paid'), a zwolnienie miejsc tylko po udanej zmianie.
+ * Zwraca true, gdy to wywołanie zmieniło status (wtedy oddajemy też użycie kodu rabatowego).
+ */
+async function markPaidOrderOverbooked(
+  supabase: ReturnType<typeof createAdminClient>,
+  orderId: string,
+  conflictSeats: Map<string, number>,
+): Promise<boolean> {
+  const { data: released, error } = await supabase.rpc("mark_paid_order_overbooked", { p_order_id: orderId });
+  if (!error) return typeof released === "number" && released >= 0;
+  if (!isMissingDbFunction(error)) {
+    // Transakcja wycofana: zamówienie zostaje 'paid', miejsce zajęte (zgodnie z przeliczeniem).
+    console.error(`[p24-webhook] order ${orderId}: status update failed (code ${error.code ?? "?"})`);
+    return false;
+  }
+
+  const { data: marked, error: markError } = await supabase
+    .from("orders")
+    .update({ status: "paid_overbooked" })
+    .eq("id", orderId)
+    .eq("status", "paid")
+    .select("id");
+  if (markError) {
+    console.error(`[p24-webhook] order ${orderId}: status update failed (code ${markError.code ?? "?"})`);
+    return false;
+  }
+  if (!marked || marked.length === 0) return false;
+
+  for (const [ticketTypeId, quantity] of conflictSeats) {
+    const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
+      p_ticket_type_id: ticketTypeId,
+      p_quantity: quantity,
+    });
+    if (unreserveError) {
+      console.error(`[p24-webhook] order ${orderId}: seat release failed (code ${unreserveError.code ?? "?"})`);
+    }
+  }
+  return true;
 }

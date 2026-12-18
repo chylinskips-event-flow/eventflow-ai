@@ -432,6 +432,60 @@ describe("bilet płatny przez Przelewy24", () => {
     expect(db.inserts("orders")[0]).toMatchObject({ status: "pending", total_amount: 4999, discount_code_id: null });
   });
 
+  it("błąd zapisu pozycji zamówienia: zamówienie „failed”, miejsce oddane, bez płatności, komunikat przejściowy", async () => {
+    db.results["order_items:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    db.results["orders:update"] = (c) => ({
+      data: (c.payload as { status?: string }).status === "failed" ? [{ id: "orders-new" }] : null,
+      error: null,
+    });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { url, result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(url).toBeUndefined();
+    expect(result).toEqual(TRANSIENT);
+    const failed = db.calls.find(
+      (c) => c.table === "orders" && c.op === "update" && (c.payload as { status?: string }).status === "failed",
+    );
+    // Tylko oczekujące zamówienie (webhook mógł je już rozliczyć).
+    expect(failed?.filters).toEqual([
+      ["eq:id", "orders-new"],
+      ["eq:status", "pending"],
+    ]);
+    expect(db.rpcCalls).toEqual([
+      { fn: "try_reserve_ticket_quantity", args: { p_ticket_type_id: "tt1", p_quantity: 1 } },
+      { fn: "unreserve_ticket_quantity", args: { p_ticket_type_id: "tt1", p_quantity: 1 } },
+    ]);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+    expect(cookieSets).toHaveLength(0);
+    // W logu tylko kod błędu.
+    const logged = err.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).toContain("57014");
+    expect(logged).not.toContain("anna@example.com");
+    expect(logged).not.toContain("statement timeout");
+    err.mockRestore();
+  });
+
+  it("błąd zapisu pozycji i nieudana zmiana statusu: miejsce zostaje zajęte (bez ryzyka nadsprzedaży)", async () => {
+    db.results["order_items:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    db.results["orders:update"] = () => ({ data: null, error: DB_TIMEOUT });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls.map((c) => c.fn)).toEqual(["try_reserve_ticket_quantity"]);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("błąd zapisu pozycji przy typie bez limitu: zamówienie „failed”, bez oddawania miejsca", async () => {
+    ticketType = { ...ticketType, quantity_total: null };
+    db.results["order_items:insert"] = () => ({ data: null, error: DB_TIMEOUT });
+    db.results["orders:update"] = () => ({ data: [{ id: "orders-new" }], error: null });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form()));
+    expect(result).toEqual(TRANSIENT);
+    expect(db.rpcCalls).toHaveLength(0);
+    err.mockRestore();
+  });
+
   it("przeglądarka rozpoczynająca płatność dostaje ciasteczko sesji; limit liczy trwające płatności", async () => {
     cookieSets.length = 0;
     limitCalls.length = 0;

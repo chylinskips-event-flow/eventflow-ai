@@ -161,6 +161,13 @@ export const STATS_RANGES = [
 ] as const;
 export type StatsRangeKey = (typeof STATS_RANGES)[number]["key"];
 
+/**
+ * Ile dni trzymamy surowe odsłony (event_page_visits). Panel czyta najwyżej najdłuższy zakres
+ * STATS_RANGES; 10 dni zapasu na strefy czasowe i opóźnienie crona. Nowy, dłuższy zakres
+ * automatycznie podnosi retencję (pilnuje tego test w page-visits-purge.test.ts).
+ */
+export const VISIT_RETENTION_DAYS = Math.max(...STATS_RANGES.map((r) => r.days)) + 10;
+
 export function parseRange(raw: unknown): (typeof STATS_RANGES)[number] {
   return STATS_RANGES.find((r) => r.key === raw) ?? STATS_RANGES[1];
 }

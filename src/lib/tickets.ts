@@ -1,7 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { throwIfDbError } from "@/lib/db-errors";
+import { isMissingDbFunction, throwIfDbError } from "@/lib/db-errors";
 import { selectAllById } from "@/lib/paginate";
 import { orderReservationHeld } from "@/lib/checkout-core";
+import { effectiveSold } from "@/lib/ticket-availability-core";
 
 // ---- Types ---------------------------------------------------------------
 
@@ -24,6 +25,11 @@ export type TicketType = {
   // paid_quantity + active_pending_quantity = effective_sold (expired pending excluded).
   paid_quantity?: number;
   active_pending_quantity?: number;
+  /**
+   * Z get_public_ticket_availability: quantity_sold minus wygasłe rezerwacje (ten sam warunek co
+   * try_reserve_ticket_quantity). null = typ bez limitu. Ma pierwszeństwo przed paid + active_pending.
+   */
+  effective_sold?: number | null;
 };
 
 export type DiscountKind = "percent" | "amount";
@@ -119,24 +125,16 @@ export function isTicketTypeAvailable(tt: TicketType): boolean {
   return true;
 }
 
+// Zajęte miejsca: effective_sold (jak w kasie), potem paid + active_pending, na końcu quantity_sold
+// (może chwilowo zawyżać, bo obejmuje wygasłe rezerwacje do nocnego sprzątania).
 export function isTicketTypeSoldOut(tt: TicketType): boolean {
   if (tt.quantity_total === null) return false;
-  // Use accurate paid+active_pending when available (from RPC); otherwise fall back
-  // to quantity_sold (may briefly over-report soldout if expired pending not swept yet)
-  const effectiveSold =
-    tt.paid_quantity !== undefined
-      ? tt.paid_quantity + (tt.active_pending_quantity ?? 0)
-      : tt.quantity_sold;
-  return effectiveSold >= tt.quantity_total;
+  return effectiveSold(tt) >= tt.quantity_total;
 }
 
 export function availableQuantity(tt: TicketType): number | null {
   if (tt.quantity_total === null) return null;
-  const effectiveSold =
-    tt.paid_quantity !== undefined
-      ? tt.paid_quantity + (tt.active_pending_quantity ?? 0)
-      : tt.quantity_sold;
-  return Math.max(0, tt.quantity_total - effectiveSold);
+  return Math.max(0, tt.quantity_total - effectiveSold(tt));
 }
 
 // ---- Data access (service_role only) ------------------------------------
@@ -169,22 +167,56 @@ export async function eventUsesTickets(eventId: string): Promise<boolean> {
 export const TICKETS_ONLY_MESSAGE =
   "Na to wydarzenie obowiązują bilety. Wybierz bilet na stronie wydarzenia.";
 
-/** Enabled types within their sale window — for public display. Includes paid/pending breakdown. */
-export async function getPublicTicketTypes(eventId: string): Promise<TicketType[]> {
+/**
+ * Wszystkie typy biletów wydarzenia (także wyłączone) z effective_sold — get_public_ticket_availability:
+ * koszt zależy od liczby oczekujących zamówień, nie od sprzedaży. Bez tej funkcji w bazie (migracja
+ * 20261231110000 niewgrana) — dotychczasowe get_ticket_types_with_availability (paid + active_pending).
+ * Błąd bazy zwracany, nie rzucany (wywołujący decyduje).
+ */
+export async function readTicketTypesWithAvailability(
+  eventId: string,
+): Promise<{ data: TicketType[] | null; error: { code?: string | null } | null }> {
   const supabase = createAdminClient();
-  const { data, error } = await supabase.rpc("get_ticket_types_with_availability", {
-    p_event_id: eventId,
-  });
+  const fresh = await supabase.rpc("get_public_ticket_availability", { p_event_id: eventId });
+  if (!isMissingDbFunction(fresh.error)) {
+    return { data: (fresh.data as TicketType[] | null) ?? null, error: fresh.error };
+  }
+  const legacy = await supabase.rpc("get_ticket_types_with_availability", { p_event_id: eventId });
+  return { data: (legacy.data as TicketType[] | null) ?? null, error: legacy.error };
+}
+
+/** Typy włączone, bez filtra okna sprzedaży (zależy od czasu — liczy się po odczycie, także z cache). */
+export async function readEnabledTicketTypes(eventId: string): Promise<TicketType[]> {
+  const { data, error } = await readTicketTypesWithAvailability(eventId);
   // Błąd bazy to nie „brak biletów w sprzedaży”.
   throwIfDbError("ticket availability", error);
-  if (!data) return [];
-  const now = new Date();
-  return (data as TicketType[]).filter(
+  return (data ?? []).filter((tt) => tt.enabled);
+}
+
+/** Typy włączone w oknie sprzedaży (do wyświetlenia). */
+export function filterTicketTypesOnSale(types: TicketType[], now: Date = new Date()): TicketType[] {
+  return types.filter(
     (tt) =>
       tt.enabled &&
       (tt.sales_start == null || new Date(tt.sales_start) <= now) &&
       (tt.sales_end == null || new Date(tt.sales_end) >= now),
   );
+}
+
+/**
+ * Enabled types within their sale window — świeży odczyt (kasa). Strona wydarzenia czyta przez krótki
+ * cache: getPublicTicketTypesCached z public-event-cache.ts.
+ */
+export async function getPublicTicketTypes(eventId: string): Promise<TicketType[]> {
+  return filterTicketTypesOnSale(await readEnabledTicketTypes(eventId));
+}
+
+/**
+ * Liczba sprzedanych do API i asystenta AI (pola „quantity_sold” / „sold” zostają dla zgodności):
+ * typ z limitem — zajęte miejsca jak w kasie; typ bez limitu — dotychczasowy quantity_sold.
+ */
+export function reportedSold(tt: TicketType): number {
+  return tt.quantity_total === null ? (tt.quantity_sold ?? 0) : effectiveSold(tt);
 }
 
 export async function getDiscountCodes(eventId: string): Promise<DiscountCode[]> {

@@ -6,6 +6,8 @@
 // trafiają na stronę organizatora (rejestracja, kasa, panel uczestnika i linki z maili działają
 // w Eventro bez zmian).
 
+import { effectiveSold } from "@/lib/ticket-availability-core";
+
 export const EXTERNAL_SITE_MAX = 500;
 
 const INVALID = "Podaj poprawny adres strony, np. https://twojafirma.pl/wydarzenie.";
@@ -101,6 +103,8 @@ export type TicketLinkInput = {
   paid_quantity?: number;
   active_pending_quantity?: number;
   quantity_sold?: number;
+  /** Z get_public_ticket_availability — ma pierwszeństwo (ten sam warunek co kasa). */
+  effective_sold?: number | null;
 };
 
 /**
@@ -115,10 +119,6 @@ export function ticketLinkNote(
   if (tt.price > 0 && !paidTicketsAllowed) return { kind: "paid_locked" };
   if (tt.sales_start && new Date(tt.sales_start) > now) return { kind: "before", from: tt.sales_start };
   if (tt.sales_end && new Date(tt.sales_end) < now) return { kind: "ended" };
-  if (tt.quantity_total !== null) {
-    const sold =
-      tt.paid_quantity !== undefined ? tt.paid_quantity + (tt.active_pending_quantity ?? 0) : (tt.quantity_sold ?? 0);
-    if (sold >= tt.quantity_total) return { kind: "sold_out" };
-  }
+  if (tt.quantity_total !== null && effectiveSold(tt) >= tt.quantity_total) return { kind: "sold_out" };
   return null;
 }
