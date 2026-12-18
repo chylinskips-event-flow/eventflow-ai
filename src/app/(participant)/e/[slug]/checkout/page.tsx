@@ -11,6 +11,7 @@ import { CheckoutForm } from "./checkout-form";
 import { parseRequiredFields } from "@/lib/attendee-fields";
 import { DEFAULT_INTEREST_OPTIONS } from "@/lib/events";
 import { getInvoiceIssuerName } from "@/lib/invoice-requests";
+import { isGusBirEnabled } from "@/lib/gus-bir";
 
 export default async function CheckoutPage({
   params,
@@ -83,6 +84,7 @@ export default async function CheckoutPage({
         requiredFields={parseRequiredFields(event.required_attendee_fields)}
         interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
         invoiceIssuer={invoiceIssuer}
+        gusLookupEnabled={ticket.price > 0 && isGusBirEnabled()}
       />
     </EventFormShell>
   );

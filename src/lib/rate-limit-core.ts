@@ -27,12 +27,16 @@ export function rateLimitKey(scope: string, rule: string, value: string): string
 /**
  * Zużywa jedno żądanie ze wszystkich reguł naraz (wszystko albo nic).
  * Błąd bazy albo brak funkcji → przepuszczamy (dostępność rejestracji ważniejsza), w logu tylko kod.
+ * `failClosed: true` (np. zapytania do zewnętrznego API z limitowanym kluczem) → przy błędzie
+ * odmowa z regułą "error".
  */
 export async function consumeRateLimit(
   rpc: RateLimitRpc,
-  input: { scope: string; windowSeconds: number; rules: RateLimitRule[] },
+  input: { scope: string; windowSeconds: number; rules: RateLimitRule[]; failClosed?: boolean },
 ): Promise<RateLimitDecision> {
   if (input.rules.length === 0) return { allowed: true };
+  const mode = input.failClosed ? "fail-closed" : "fail-open";
+  const onError = (): RateLimitDecision => (input.failClosed ? { allowed: false, rule: "error" } : { allowed: true });
 
   let result: { data: unknown; error: { code?: string | null } | null };
   try {
@@ -44,18 +48,18 @@ export async function consumeRateLimit(
     });
   } catch {
     // Zerwane połączenie itp. — bez treści wyjątku (mogłaby zawierać dane zapytania).
-    console.error(`[rate-limit] ${input.scope}: check threw, fail-open`);
-    return { allowed: true };
+    console.error(`[rate-limit] ${input.scope}: check threw, ${mode}`);
+    return onError();
   }
 
   const { data, error } = result;
   if (error) {
     if (isMissingDbFunction(error)) {
-      console.warn(`[rate-limit] ${input.scope}: function missing (${error.code}), fail-open`);
+      console.warn(`[rate-limit] ${input.scope}: function missing (${error.code}), ${mode}`);
     } else {
-      console.error(`[rate-limit] ${input.scope}: check failed (${error.code ?? "unknown"}), fail-open`);
+      console.error(`[rate-limit] ${input.scope}: check failed (${error.code ?? "unknown"}), ${mode}`);
     }
-    return { allowed: true };
+    return onError();
   }
 
   const hit = typeof data === "number" ? data : Number(data);

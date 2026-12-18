@@ -10,6 +10,7 @@ import { APP_URL, E2E_P24_ENCRYPTION_KEY } from "../env";
 // transakcję w atrapie, a powiadomienie o płatności (webhook) wysyła test z podpisem liczonym z CRC.
 // Plik jest niezależny od innych: loguje się sam, tworzy własne wydarzenie i konfigurację płatności
 // organizacji E2E (usuwaną na końcu — inne pliki zakładają jej brak).
+// „Pobierz dane z GUS”: atrapa API BIR1.1 GUS na tym samym serwerze (GUS_BIR_URL w playwright.config.ts).
 
 test.describe.configure({ mode: "serial" });
 
@@ -158,7 +159,7 @@ test("kupujący: bilet płatny z fakturą — walidacja NIP, dane zapisane na za
   await expect(p.locator("#co-inv-nip")).toHaveValue("123-456-32-19");
 
   await p.getByRole("button", { name: /Przejd[zź] do p[lł]atno[sś]ci/ }).click();
-  await expect(p.getByRole("alert")).toContainText(/Nieprawidłowy NIP/);
+  await expect(p.getByRole("alert").filter({ hasText: /Nieprawidłowy NIP/ })).toBeVisible();
   const db = admin();
   const { data: none } = await db.from("orders").select("id").eq("event_id", eventId);
   expect(none, "błędny NIP: bez zamówienia").toHaveLength(0);
@@ -321,4 +322,49 @@ test.describe("zalogowany organizator", () => {
     expect(await res.text()).not.toContain(COMPANY);
     await ctx.close();
   });
+});
+
+// Opcjonalna funkcja (atrapa GUS) na końcu pliku: w trybie serial jej porażka nie pomija testów faktur.
+test("kupujący: „Pobierz dane z GUS” uzupełnia nazwę i adres, nieznany NIP — komunikat", async ({ browser }) => {
+  const { slug, ticketId } = await ensureFixture();
+  const ctx = await browser.newContext(NO_SESSION);
+  const p = await ctx.newPage();
+  await p.goto(`/e/${slug}/checkout?ticket=${ticketId}`);
+  await p.locator("#co-invoice").click();
+  await p.locator("#co-inv-country").fill("Niemcy");
+  const gus = p.getByRole("button", { name: "Pobierz dane z GUS" });
+  const status = p.locator("#co-inv-gus-status");
+
+  // Firma z atrapy rejestru (encje XML w nazwie, adres z numerem lokalu); kraj wraca na Polskę.
+  await p.locator("#co-inv-nip").fill("526-104-08-28");
+  await gus.click();
+  await expect(status).toHaveText("Uzupełniono dane z GUS — sprawdź je.");
+  await expect(p.locator("#co-inv-name")).toHaveValue('TESTOWA SPÓŁKA "GUS" & S-KA SP. Z O.O.');
+  await expect(p.locator("#co-inv-street")).toHaveValue("ul. Test-Krucza 208/3");
+  await expect(p.locator("#co-inv-postal")).toHaveValue("00-925");
+  await expect(p.locator("#co-inv-city")).toHaveValue("Warszawa");
+  await expect(p.locator("#co-inv-country")).toHaveValue("Polska");
+  // Pola można dalej poprawić ręcznie.
+  await p.locator("#co-inv-street").fill("ul. Test-Krucza 208 lok. 3");
+  await expect(p.locator("#co-inv-street")).toHaveValue("ul. Test-Krucza 208 lok. 3");
+
+  // Zmiana NIP-u chowa komunikat dotyczący poprzedniego NIP-u.
+  await p.locator("#co-inv-nip").fill("1234563218");
+  await expect(status).toHaveText("");
+  // NIP z poprawną sumą kontrolną, ale spoza rejestru → komunikat; dane poprzedniej firmy usunięte
+  // (poza polami poprawionymi ręcznie), żeby nie trafiły na fakturę z innym NIP-em.
+  await gus.click();
+  await expect(status).toHaveText(
+    "Nie znaleziono firmy o tym NIP-ie w rejestrze GUS. Usunięto dane pobrane dla poprzedniego NIP-u.",
+  );
+  await expect(p.locator("#co-inv-name")).toHaveValue("");
+  await expect(p.locator("#co-inv-postal")).toHaveValue("");
+  await expect(p.locator("#co-inv-city")).toHaveValue("");
+  await expect(p.locator("#co-inv-street")).toHaveValue("ul. Test-Krucza 208 lok. 3");
+
+  // Zła cyfra kontrolna → komunikat walidacji (bez zapytania do GUS).
+  await p.locator("#co-inv-nip").fill("1234563219");
+  await gus.click();
+  await expect(status).toContainText("Nieprawidłowy NIP");
+  await ctx.close();
 });

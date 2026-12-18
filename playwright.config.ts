@@ -59,6 +59,10 @@ export default defineConfig({
         // patrz getP24BaseUrl). Stały klucz szyfrowania: test zapisuje konfigurację płatności sam.
         P24_BASE_URL: FAKE_RESEND_URL,
         P24_ENCRYPTION_KEY: E2E_P24_ENCRYPTION_KEY,
+        // „Pobierz dane z GUS” → atrapa API BIR1.1 na tym samym serwerze. Adres lokalny działa tylko
+        // z publicznym kluczem testowym GUS (patrz getGusBirConfig) — prawdziwy klucz nie wyjdzie poza GUS.
+        GUS_BIR_KEY: "abcde12345abcde12345",
+        GUS_BIR_URL: `${FAKE_RESEND_URL}/wsBIR/UslugaBIRzewnPubl.svc`,
         // Przyciski logowania przez Google / Microsoft (lokalny Supabase nie ma dostawców — test
         // sprawdza tylko przekierowanie do autoryzacji).
         AUTH_OAUTH_PROVIDERS: "google,azure",
