@@ -43,7 +43,7 @@ const VIEWS: { key: EmbedView; label: string; path: string; title: string; heigh
     label: "Formularz rejestracji",
     path: "",
     title: "Rejestracja na wydarzenie",
-    height: 900,
+    height: 740,
     intro:
       "Uczestnicy zapiszą się bez przechodzenia na Eventro. Rejestracja działa tak samo jak na stronie wydarzenia: pola i zgody, akceptacja zgłoszeń, e-mail z biletem i kodem QR, lista uczestników i recepcja.",
   },
