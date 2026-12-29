@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import {
   getEventBySlugForRegistration,
-  getRegistrationUnavailableReason,
   DEFAULT_INTEREST_OPTIONS,
 } from "@/lib/events";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EventFormShell } from "@/components/participant/event-form-shell";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { RegisterForm } from "./register-form";
-import { parseRequiredFields } from "@/lib/attendee-fields";
+import { getFormUnavailableReason, toRegisterFormEvent } from "@/lib/register-form-event";
 import { eventUsesTickets, TICKETS_ONLY_MESSAGE } from "@/lib/tickets";
 import { getOrigin } from "@/lib/request-origin";
 import { ReturnAccessLink } from "../return-access-link";
@@ -45,7 +44,7 @@ export default async function RegisterPage({
   }
 
   const unavailableReason =
-    getRegistrationUnavailableReason(event) ??
+    getFormUnavailableReason(event) ??
     ((await eventUsesTickets(event.id)) ? TICKETS_ONLY_MESSAGE : null);
 
   const isPublic = event.status === "published" || event.status === "live";
@@ -74,12 +73,7 @@ export default async function RegisterPage({
   return (
     <EventFormShell event={event} eyebrow="Rejestracja" title={event.name} backHref={backHref}>
       <RegisterForm
-        event={{
-          id: event.id,
-          slug: event.slug,
-          name: event.name,
-          requiredFields: parseRequiredFields(event.required_attendee_fields),
-        }}
+        event={toRegisterFormEvent(event)}
         interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
       />
       <ReturnAccessLink slug={slug} origin={origin} />

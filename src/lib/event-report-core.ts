@@ -15,7 +15,10 @@ export type Attendance = {
   /** Zatwierdzeni (mają dostęp i kod QR). */
   registered: number;
   pending: number;
+  /** Odrzuceni przez organizatora. */
   rejected: number;
+  /** Sami odwołali rezerwację; brak = baza bez tej informacji (wtedy liczą się jako odrzuceni). */
+  cancelled?: number;
   checkedIn: number;
   /** Obecni / zatwierdzeni (0–100) albo null, gdy nikt nie jest zatwierdzony. */
   rate: number | null;

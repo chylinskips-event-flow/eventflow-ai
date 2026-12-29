@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
+import { toast } from "sonner";
 import { approveAttendee, rejectAttendee } from "./actions";
 import { Button } from "@/components/ui/button";
 
@@ -21,6 +22,9 @@ export function AttendeeActions({
       const result = await approveAttendee(eventId, attendeeId);
       if (result.status === "error") {
         setError(result.message ?? "Nie udało się zatwierdzić uczestnika.");
+      } else if (result.notice) {
+        // Wiersz znika z listy oczekujących, więc informacja jest w powiadomieniu.
+        toast.info(result.notice);
       }
     });
   }

@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Clock, DoorOpen, Upload, UserCheck, Users } from "lucide-react";
+import { Clock, DoorOpen, Upload, UserCheck, UserX, Users } from "lucide-react";
 import { StatTile } from "@/components/admin-section";
 import { getOwnEvent } from "@/lib/events";
 import { getEventAttendees } from "@/lib/attendees";
 import { getPartnerAttendeeLabels } from "@/lib/partner-attendees";
+import { getNoShowConfig, hasNoShowColumns } from "@/lib/no-show-core";
+import { getEventCancellations, hasAcceptedFees, type AttendeeCancellation } from "@/lib/registration-terms";
+import { formatDate } from "@/lib/format";
 import { AttendeeList } from "./attendee-list";
 import { BadgesButton } from "../badges/badges-button";
 import { featureGate } from "@/lib/entitlements";
@@ -33,19 +36,35 @@ export default async function EventAttendeesPage({
   // kompletna (stronami po id, ponad limit 1000 wierszy PostgREST), więc kafelki i liczniki
   // zakładek liczone z niej są poprawne. Paginacja/wyszukiwanie po stronie serwera to osobny temat.
   // Oznaczenie „Od partnera” (bilety partnera); stara baza → pusta mapa, lista jak dotąd.
-  const [attendees, partnerLabels] = await Promise.all([getEventAttendees(eventId), getPartnerAttendeeLabels(eventId)]);
+  // Osoby, które same odwołały rezerwację, i lista „Nieobecni do obciążenia” — tylko gdy baza ma migrację.
+  const noShowReady = hasNoShowColumns(event);
+  const [attendees, partnerLabels, cancelled, showCharges] = await Promise.all([
+    getEventAttendees(eventId),
+    getPartnerAttendeeLabels(eventId),
+    noShowReady ? getEventCancellations(eventId) : ({} as Record<string, AttendeeCancellation>),
+    noShowReady && (getNoShowConfig(event).feeNet !== null || hasAcceptedFees(eventId)),
+  ]);
+  const cancellations = Object.fromEntries(
+    Object.entries(cancelled).map(([id, c]) => [id, { date: formatDate(c.cancelledAt, event.timezone) ?? "", late: c.late }]),
+  );
+  const cancelledCount = attendees.filter((a) => a.status === "rejected" && cancellations[a.id]).length;
   const count = (status: string) => attendees.filter((a) => a.status === status).length;
   const { tabs, defaultTab } = attendeeTabs({
     pending: count("pending"),
     approved: count("approved"),
     rejected: count("rejected"),
+    cancelled: cancelledCount,
   });
 
   const approved = attendees.filter((a) => a.status === "approved");
   const onSite = approved.filter((a) => a.checked_in_at).length;
   const ticketsSent = approved.filter((a) => a.ticket_sent_at).length;
   const pending = count("pending");
-  const rejected = count("rejected");
+  const rejected = count("rejected") - cancelledCount;
+  const inactiveHint = [
+    rejected > 0 && `odrzucone: ${rejected}`,
+    cancelledCount > 0 && `odwołane: ${cancelledCount}`,
+  ].filter(Boolean);
 
   return (
     <PageShell
@@ -58,6 +77,12 @@ export default async function EventAttendeesPage({
             <Upload className="mr-1.5 size-4" />
             Import gości
           </Link>
+          {showCharges && (
+            <Link href={`/admin/events/${eventId}/attendees/nieobecni`} className={buttonVariants({ variant: "outline" })}>
+              <UserX className="mr-1.5 size-4" />
+              Nieobecni do obciążenia
+            </Link>
+          )}
           {badgesGate.ok && <BadgesButton eventId={eventId} />}
         </>
       }
@@ -68,7 +93,7 @@ export default async function EventAttendeesPage({
             icon={Users}
             label="Zgłoszenia"
             value={attendees.length}
-            hint={rejected > 0 ? `odrzucone: ${rejected}` : undefined}
+            hint={inactiveHint.length > 0 ? inactiveHint.join(", ") : undefined}
           />
           <StatTile
             icon={UserCheck}
@@ -98,6 +123,7 @@ export default async function EventAttendeesPage({
         eventId={eventId}
         attendees={attendees}
         partnerLabels={partnerLabels}
+        cancellations={cancellations}
         tabs={tabs}
         defaultTab={defaultTab}
         initialTab={resolveTabKey(tab, tabs.map((t) => t.key), defaultTab)}

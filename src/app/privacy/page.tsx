@@ -91,6 +91,13 @@ export default function PrivacyPage() {
           zdjęcie/awatar (opcjonalnie);
         </li>
         <li>
+          dane do faktury (nazwa lub imię i nazwisko, NIP, adres, e‑mail),
+          jeśli organizator zbiera je przy rejestracji lub zakupie biletu:
+          organizator używa ich do wystawienia faktury, a przy rejestracji
+          z opłatą za nieobecność tylko wtedy, gdy opłata jest należna;
+          zapisujemy też treść i datę akceptacji warunków tej opłaty;
+        </li>
+        <li>
           indywidualny kod kontaktowy (QR) służący wymianie kontaktów;
         </li>
         <li>
@@ -294,6 +301,12 @@ export default function PrivacyPage() {
           a wcześniej na Twoje żądanie. Jeśli dojdzie do zawarcia umowy, dane
           potrzebne do jej realizacji przechowujemy przez okres jej
           obowiązywania i przedawnienia roszczeń;
+        </li>
+        <li>
+          dane do faktury podane przy rejestracji: usuwamy je, gdy uczestnik
+          odwoła rezerwację bez opłaty; w pozostałych przypadkach tak jak dane
+          związane z wydarzeniem, a po wystawieniu faktury jak dane
+          rozliczeniowe;
         </li>
         <li>
           dane rozliczeniowe: przez okres wymagany przepisami prawa;

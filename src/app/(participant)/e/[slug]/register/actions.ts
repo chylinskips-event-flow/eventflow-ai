@@ -9,7 +9,7 @@ import { queueAttendeeEmail } from "@/lib/email/outbox";
 import {
   setAttendeeSessionCookie,
 } from "@/lib/attendee-session";
-import { getRegistrationUnavailableReason, type Event } from "@/lib/events";
+import { type Event } from "@/lib/events";
 import { ATTENDEE_LIMIT_MESSAGE, isAttendeeLimitReached } from "@/lib/entitlements";
 import {
   DUPLICATE_REGISTRATION_ERROR_MESSAGE,
@@ -28,6 +28,15 @@ import {
   profileFromForm,
 } from "@/lib/attendee-fields";
 import {
+  getNoShowConfig,
+  parseRegistrationTermsForm,
+  type NoShowTerms,
+  type RegistrationInvoiceMode,
+} from "@/lib/no-show-core";
+import { cancelCookieName } from "@/lib/cancel-link";
+import { getFormUnavailableReason } from "@/lib/register-form-event";
+import { registerAttendeeWithTerms } from "@/lib/registration-terms";
+import {
   checkRegistrationRateLimit,
   REGISTRATION_RATE_LIMITED_MESSAGE,
 } from "@/lib/registration-rate-limit";
@@ -37,6 +46,12 @@ export type RegisterAttendeeState = {
   message?: string;
   /** Chwilowy problem z bazą — ponowienie za chwilę ma sens (dane formularza są poprawne). */
   retryable?: boolean;
+  /** Krok formularza, w którym trzeba coś poprawić (brak = zostań w bieżącym). */
+  step?: 1 | 2;
+  /** Aktualne ustawienia wydarzenia, gdy błąd dotyczy warunków udziału albo danych do faktury. */
+  current?: { terms: NoShowTerms | null; invoiceMode: RegistrationInvoiceMode };
+  /** Warunki zmieniły się od otwarcia formularza — trzeba je przeczytać i zaakceptować ponownie. */
+  termsChanged?: boolean;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -85,7 +100,7 @@ async function registerAttendeeUnsafe(
   const marketingConsent = formData.get("marketing_consent");
 
   if (typeof firstName !== "string" || !firstName.trim()) {
-    return { status: "error", message: "Podaj imię." };
+    return { status: "error", message: "Podaj imię.", step: 1 };
   }
 
   if (
@@ -93,21 +108,22 @@ async function registerAttendeeUnsafe(
     (typeof lastName === "string" && lastName.trim().length > NAME_MAX) ||
     (typeof email === "string" && email.trim().length > EMAIL_MAX)
   ) {
-    return { status: "error", message: "Imię, nazwisko albo e-mail są za długie." };
+    return { status: "error", message: "Imię, nazwisko albo e-mail są za długie.", step: 1 };
   }
 
   if (typeof lastName !== "string" || !lastName.trim()) {
-    return { status: "error", message: "Podaj nazwisko." };
+    return { status: "error", message: "Podaj nazwisko.", step: 1 };
   }
 
   if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
-    return { status: "error", message: "Podaj poprawny adres email." };
+    return { status: "error", message: "Podaj poprawny adres email.", step: 1 };
   }
 
   if (!gdprConsent) {
     return {
       status: "error",
       message: "Zgoda na przetwarzanie danych jest wymagana, żeby się zarejestrować.",
+      step: 1,
     };
   }
 
@@ -135,15 +151,27 @@ async function registerAttendeeUnsafe(
   }
 
   // Strona rejestracji sprawdza to samo, ale akcję da się wywołać z pominięciem strony.
-  const unavailable = getRegistrationUnavailableReason(event);
+  const unavailable = getFormUnavailableReason(event);
   if (unavailable) return { status: "error", message: unavailable };
   const missing = missingFieldMessage(
     missingRequiredFields(parseRequiredFields(event.required_attendee_fields), {
       ...profile,
     }),
   );
-  if (missing) return { status: "error", message: missing };
+  if (missing) return { status: "error", message: missing, step: 1 };
   if (await usesTicketsPromise) return { status: "error", message: TICKETS_ONLY_MESSAGE };
+
+  // Opłata za nieobecność i dane do faktury — według ustawień wydarzenia odczytanych przed chwilą.
+  const terms = parseRegistrationTermsForm(event, formData, trimmedEmail);
+  if (!terms.ok) {
+    return {
+      status: "error",
+      message: terms.message,
+      step: terms.code === "invoice_invalid" ? 2 : 1,
+      current: { terms: terms.terms, invoiceMode: getNoShowConfig(event).invoiceMode },
+      ...(terms.code === "terms_changed" ? { termsChanged: true } : {}),
+    };
+  }
 
   const requestHeaders = await headers();
   // Odczyty duplikatu i limitu uczestników (same SELECT-y) ruszają równolegle z limitem prób.
@@ -174,20 +202,33 @@ async function registerAttendeeUnsafe(
     return { status: "error", message: ATTENDEE_LIMIT_MESSAGE };
   }
 
-  const { data: attendee, error } = await supabase
-    .from("attendees")
-    .insert({
-      event_id: eventId,
-      first_name: trimmedFirstName,
-      last_name: lastName.trim(),
-      email: trimmedEmail,
-      ...profile,
-      gdpr_consent_at: new Date().toISOString(),
-      marketing_consent: marketingConsent === "on",
-      status: event.requires_approval ? "pending" : "approved",
-    })
-    .select("id, qr_code_token, check_in_token")
-    .single();
+  const status = event.requires_approval ? "pending" : "approved";
+  // Z warunkami: uczestnik i zaakceptowana treść (oraz dane do faktury) zapisują się razem albo wcale.
+  const { data: attendee, error } = terms.record
+    ? await registerAttendeeWithTerms({
+        eventId: event.id,
+        firstName: trimmedFirstName,
+        lastName: lastName.trim(),
+        email: trimmedEmail,
+        profile,
+        marketingConsent: marketingConsent === "on",
+        status,
+        terms: terms.record,
+      })
+    : await supabase
+        .from("attendees")
+        .insert({
+          event_id: eventId,
+          first_name: trimmedFirstName,
+          last_name: lastName.trim(),
+          email: trimmedEmail,
+          ...profile,
+          gdpr_consent_at: new Date().toISOString(),
+          marketing_consent: marketingConsent === "on",
+          status,
+        })
+        .select("id, qr_code_token, check_in_token")
+        .single();
 
   // Równoległa rejestracja tego samego adresu wygrała wyścig (unikalny indeks w bazie):
   // traktujemy to jak duplikat wykryty wyżej — bez cookie i bez maila potwierdzającego.
@@ -225,13 +266,14 @@ async function registerAttendeeUnsafe(
 
   const cookieStore = await cookies();
   setAttendeeSessionCookie(cookieStore, event.id, attendee.qr_code_token);
+  // Strona odwołania ma dotyczyć osoby zapisanej teraz, a nie rezerwacji z wcześniej otwartego linku.
+  if (cookieStore.has(cancelCookieName(event.id))) cookieStore.delete(cancelCookieName(event.id));
 
   // Uwaga: cookie ustawiamy też dla statusu 'pending' — getCurrentAttendee()
   // (Krok 2.3) i tak nie uzna takiego attendee za zalogowanego, dopóki
   // status nie zmieni się na 'approved'. Dzięki temu, gdy organizator
   // zatwierdzi zgłoszenie, ta sama przeglądarka automatycznie odzyska dostęp
   // bez konieczności ponownego klikania linku z emaila.
-  const status = event.requires_approval ? "pending" : "approved";
   // Formularz osadzony na stronie organizatora: podziękowanie zostaje w ramce.
   if (formData.get("embed") === "1") {
     redirect(`/embed/${encodeURIComponent(slug)}/gotowe?name=${encodeURIComponent(firstName.trim())}&status=${status}`);

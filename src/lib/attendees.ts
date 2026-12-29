@@ -30,6 +30,10 @@ export type Attendee = {
   check_in_token: string;
   imported_at: string | null;
   ticket_sent_at: string | null;
+  /** Bilet partnera: od którego partnera jest osoba; brak kolumny przed migracją = undefined. */
+  partner_id?: string | null;
+  /** Uczestnik sam odwołał rezerwację (status 'rejected'); brak kolumny przed migracją = undefined. */
+  cancelled_at?: string | null;
   matches_generated_at: string | null;
   created_at: string;
   updated_at: string;

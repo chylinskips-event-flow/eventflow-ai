@@ -6,11 +6,12 @@ import { getEventBySlugForRegistration, getRegistrationUnavailableReason } from 
 import { getPublicTicketTypes } from "@/lib/tickets";
 import { hasFeature } from "@/lib/entitlements";
 import { INVOICE_LIMITS, parseNip } from "@/lib/invoice-request-core";
+import { getNoShowConfig } from "@/lib/no-show-core";
 import { isGusBirEnabled, lookupCompanyByNip, type GusCompany } from "@/lib/gus-bir";
 
-// „Pobierz dane z GUS” w kasie: tylko z formularza kasy istniejącego, publicznego wydarzenia
-// z biletami płatnymi (bez otwartego pośrednika do GUS), z limitem na IP i limitem dziennym.
-// Wynik jest wyłącznie podpowiedzią — serwer waliduje formularz kasy jak dotąd (parseInvoiceForm).
+// „Pobierz dane z GUS” w kasie i przy zapisie: tylko dla istniejącego, publicznego wydarzenia
+// z biletami płatnymi albo z danymi do faktury w formularzu zapisu (bez otwartego pośrednika do GUS), z limitem na IP i limitem dziennym.
+// Wynik jest wyłącznie podpowiedzią — serwer waliduje formularz jak dotąd (parseInvoiceForm).
 
 export const GUS_LOOKUP_SCOPE = "gus_lookup";
 export const GUS_LOOKUP_MAX_PER_IP_PER_MINUTE = 10;
@@ -74,10 +75,14 @@ export async function gusLookupRateLimit(input: { windowSeconds: number; rules: 
   }
 }
 
-/** Kasa tego wydarzenia może sprzedawać bilety płatne (te same warunki co strona kasy). */
-async function defaultIsEventAllowed(slug: string): Promise<boolean> {
+/**
+ * Kasa tego wydarzenia może sprzedawać bilety płatne (te same warunki co strona kasy) albo formularz
+ * zapisu zbiera dane do faktury. Eksport dla testów.
+ */
+export async function defaultIsEventAllowed(slug: string): Promise<boolean> {
   const event = await getEventBySlugForRegistration(slug);
   if (!event || getRegistrationUnavailableReason(event)) return false;
+  if (getNoShowConfig(event).invoiceMode !== "off") return true;
   const tickets = await getPublicTicketTypes(event.id);
   if (!tickets.some((t) => t.price > 0)) return false;
   return hasFeature(event.organization_id, "tickets_paid");

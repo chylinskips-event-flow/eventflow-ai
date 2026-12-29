@@ -10,6 +10,7 @@ import { checkEventSlug, suggestEventSlug, takenSlugMessage } from "@/lib/event-
 import { matchShiftedSessions, parseCopyOptions, suggestSeriesName } from "@/lib/event-series-core";
 import { copyEditionAssets } from "@/lib/event-series-assets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getNoShowConfig, hasNoShowColumns } from "@/lib/no-show-core";
 
 export type EditionFormState = {
   status: "idle" | "error" | "success";
@@ -109,6 +110,21 @@ export async function createNextEdition(
     })
     .eq("id", newId);
   if (settingsError) console.error("[editions] settings copy failed:", settingsError.message);
+
+  // Opłata za nieobecność i dane do faktury (kolumny z migracji 20261231160000); termin odwołania
+  // liczy się od daty nowej edycji.
+  if (hasNoShowColumns(event)) {
+    const noShow = getNoShowConfig(event);
+    const { error: noShowError } = await admin
+      .from("events")
+      .update({
+        no_show_fee_net: noShow.feeNet,
+        free_cancel_days: noShow.freeCancelDays,
+        registration_invoice: noShow.invoiceMode,
+      })
+      .eq("id", newId);
+    if (noShowError) console.error("[editions] no-show settings copy failed:", noShowError.code);
+  }
 
   // Nowa edycja zaczyna od premiery: skopiowany program i partnerzy są ukryci, dopóki organizator
   // nie zamknie etapu (event-stages.ts). Osobno, żeby brak kolumn nie blokował kopii ustawień.

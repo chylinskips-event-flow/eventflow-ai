@@ -292,7 +292,7 @@ export async function resendTicket(
       checkInToken: attendee.check_in_token ?? undefined,
       origin,
       templateType: "registration_approved",
-      ...(partnerName ? { partnerName } : {}),
+      ...(partnerName ? { partnerName } : { attendeeId }),
     });
   } catch (error) {
     console.error("[guest-import] ticket email failed:", error instanceof Error ? error.message : "unknown");

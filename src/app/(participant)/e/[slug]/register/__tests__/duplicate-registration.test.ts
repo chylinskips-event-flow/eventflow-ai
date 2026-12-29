@@ -95,7 +95,7 @@ vi.mock("@/lib/access-link", () => ({
 }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": "1.2.3.4", origin: "https://eventro.pl" }),
-  cookies: async () => ({ set: (name: string) => void cookieSets.push(name) }),
+  cookies: async () => ({ has: () => false, set: (name: string) => void cookieSets.push(name) }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {

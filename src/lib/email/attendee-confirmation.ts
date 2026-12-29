@@ -17,6 +17,7 @@ import {
   type EmailTheme,
 } from "@/lib/email/layout";
 import { loadEmailLogo, logoAttachments } from "@/lib/email/logo";
+import { loadCancelNote, withCancelNote } from "@/lib/email/cancel-note";
 
 /** Organizator jako administrator danych w mailu z biletem partnera: nazwa i adres kontaktowy. */
 export type OrganizerContact = { name: string | null; email: string | null };
@@ -96,6 +97,8 @@ export async function sendAttendeeConfirmationEmail(params: {
    * (RODO, art. 14) i odpowiedź (replyTo) na adres organizatora.
    */
   partnerName?: string;
+  /** Id uczestnika — do warunków udziału i linku „Odwołaj rezerwację” (cancel-note.ts); bez niego bez dopisku. */
+  attendeeId?: string;
 }) {
   const {
     to,
@@ -107,6 +110,7 @@ export async function sendAttendeeConfirmationEmail(params: {
     templateType = "registration_confirmed",
     idempotencyKey,
     partnerName,
+    attendeeId,
   } = params;
 
   const accessUrl = `${buildEventApexUrl(event.slug, origin)}/a/${qrCodeToken}`;
@@ -140,7 +144,10 @@ export async function sendAttendeeConfirmationEmail(params: {
     const template = await getTemplate(event.id, templateType, theme, brand?.logo);
     const vars = { imię: firstName, nazwa_eventu: event.name, "link_dostępu": accessUrl };
     subject = applySubjectVariables(template.subject ?? "", vars);
-    html = applyVariables(template.body, vars);
+    html = withCancelNote(
+      applyVariables(template.body, vars),
+      attendeeId ? await loadCancelNote({ event, attendeeId, qrCodeToken, origin }) : null,
+    );
   }
 
   await sendAppEmail({
@@ -161,14 +168,19 @@ export async function sendAttendeePendingApprovalEmail(params: {
   firstName: string;
   event: Event;
   idempotencyKey?: string;
+  /** Do dopisku z warunkami i linkiem „Odwołaj rezerwację” (cancel-note.ts); bez tego mail jak dotąd. */
+  registration?: { attendeeId: string; qrCodeToken: string; origin: string };
 }) {
-  const { to, firstName, event, idempotencyKey } = params;
+  const { to, firstName, event, idempotencyKey, registration } = params;
 
   const brand = await loadEmailLogo(event.logo_url, event.name);
   const template = await getTemplate(event.id, "registration_pending", emailTheme(event.primary_color), brand?.logo);
   const vars = { imię: firstName, nazwa_eventu: event.name, "link_dostępu": "" };
   const subject = applySubjectVariables(template.subject ?? "", vars);
-  const html = applyVariables(template.body, vars);
+  const html = withCancelNote(
+    applyVariables(template.body, vars),
+    registration ? await loadCancelNote({ event, ...registration }) : null,
+  );
 
   await sendAppEmail({ to, subject, html, eventId: event.id, attachments: logoAttachments(brand) }, { idempotencyKey });
 }
