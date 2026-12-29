@@ -16,6 +16,8 @@ export type Partner = {
   offer: string | null;
   social_links: unknown;
   qr_code_token: string;
+  /** Limit osób z biletem partnera (migracja 20261231140000); brak = stara baza, funkcja niedostępna. */
+  attendee_quota?: number | null;
   created_at: string;
   updated_at: string;
 };

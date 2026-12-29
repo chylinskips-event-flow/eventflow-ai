@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils";
 import { signOutPartner } from "../actions";
 import type { PartnerQuestion } from "@/lib/partner-leads";
 import { PartnerLeadsCard, PartnerQuestionsCard } from "./leads-panel";
+import { PartnerAttendeesCard } from "./attendees-panel";
+import type { PartnerAttendeeView } from "@/lib/partner-attendees-core";
 import { BOOTH_ERROR_HINT_PARTNER, BOOTH_ERROR_TITLE, BoothLoadError } from "@/components/booth-load-error";
 import { BoothRequestCard } from "./booth-request-card";
 import { NextSteps, ProgressLine, TabBar, panelId, tabId } from "./panel-tabs";
@@ -68,6 +70,7 @@ export function PartnerPanel({
   tabs,
   initialTab,
   leadsFeature,
+  attendeesFeature = null,
   brand,
 }: {
   /** Znak w nagłówku (white-label: logo/nazwa wydarzenia zamiast Eventro). */
@@ -95,6 +98,8 @@ export function PartnerPanel({
    * włączonej funkcji (PARTNER_LEADS_ENABLED + bramka prawna). null = brak zakładki.
    */
   leadsFeature: { questions: PartnerQuestion[]; leadCount: number; timezone: string | null } | null;
+  /** Bilety partnera (osoby dodane przez partnera); null = baza bez migracji — brak zakładki. */
+  attendeesFeature?: { quota: number; attendees: PartnerAttendeeView[]; timezone: string | null } | null;
 }) {
   const [active, setActive] = useState<TabKey>(initialTab);
   const dirty = useRef(false);
@@ -224,6 +229,14 @@ export function PartnerPanel({
               <PartnerQuestionsCard partnerId={partnerId} questions={leadsFeature.questions} />
               <PartnerLeadsCard partnerId={partnerId} leadCount={leadsFeature.leadCount} timezone={leadsFeature.timezone} />
             </>
+          )}
+          {active === "bilety" && attendeesFeature && (
+            <PartnerAttendeesCard
+              partnerId={partnerId}
+              quota={attendeesFeature.quota}
+              attendees={attendeesFeature.attendees}
+              timezone={attendeesFeature.timezone}
+            />
           )}
           {active === "kontakt" && <ContactForm partnerId={partnerId} contact={contact} />}
         </div>

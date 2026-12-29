@@ -4,6 +4,7 @@ import { Clock, DoorOpen, Upload, UserCheck, Users } from "lucide-react";
 import { StatTile } from "@/components/admin-section";
 import { getOwnEvent } from "@/lib/events";
 import { getEventAttendees } from "@/lib/attendees";
+import { getPartnerAttendeeLabels } from "@/lib/partner-attendees";
 import { AttendeeList } from "./attendee-list";
 import { BadgesButton } from "../badges/badges-button";
 import { featureGate } from "@/lib/entitlements";
@@ -31,7 +32,8 @@ export default async function EventAttendeesPage({
   // Najnowsze zgłoszenia na górze (getEventAttendees sortuje po created_at desc). Lista jest
   // kompletna (stronami po id, ponad limit 1000 wierszy PostgREST), więc kafelki i liczniki
   // zakładek liczone z niej są poprawne. Paginacja/wyszukiwanie po stronie serwera to osobny temat.
-  const attendees = await getEventAttendees(eventId);
+  // Oznaczenie „Od partnera” (bilety partnera); stara baza → pusta mapa, lista jak dotąd.
+  const [attendees, partnerLabels] = await Promise.all([getEventAttendees(eventId), getPartnerAttendeeLabels(eventId)]);
   const count = (status: string) => attendees.filter((a) => a.status === status).length;
   const { tabs, defaultTab } = attendeeTabs({
     pending: count("pending"),
@@ -95,6 +97,7 @@ export default async function EventAttendeesPage({
       <AttendeeList
         eventId={eventId}
         attendees={attendees}
+        partnerLabels={partnerLabels}
         tabs={tabs}
         defaultTab={defaultTab}
         initialTab={resolveTabKey(tab, tabs.map((t) => t.key), defaultTab)}

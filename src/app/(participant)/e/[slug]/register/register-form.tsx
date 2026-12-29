@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { Fragment, startTransition, useActionState, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { registerAttendee, type RegisterAttendeeState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { GOAL_OPTIONS, NO_GOAL_VALUE } from "@/lib/attendee-options";
 import { cn } from "@/lib/utils";
-import type { AttendeeField } from "@/lib/attendee-fields";
+import { OPTIONAL_ATTENDEE_FIELDS, type AttendeeField } from "@/lib/attendee-fields";
 
 const initialState: RegisterAttendeeState = { status: "idle" };
 
@@ -36,6 +37,9 @@ export type RegisterFormEvent = {
   name: string;
   requiredFields: AttendeeField[];
 };
+
+/** W ramce pola idą parami, więc zainteresowania (cała szerokość) są na końcu. */
+const EMBED_FIELD_ORDER: AttendeeField[] = ["company", "job_title", "industry", "goal", "interests"];
 
 export function RegisterForm({
   event,
@@ -66,6 +70,7 @@ export function RegisterForm({
   const [industry, setIndustry] = useState("");
   const [goal, setGoal] = useState(NO_GOAL_VALUE);
   const [interests, setInterests] = useState<string[]>([]);
+  const [showOptional, setShowOptional] = useState(false);
 
   function toggleInterest(value: string) {
     setInterests((prev) =>
@@ -74,6 +79,115 @@ export function RegisterForm({
         : [...prev, value],
     );
   }
+
+  // W ramce na stronie organizatora formularz jest zwarty: pary pól obok siebie już od 420 px
+  // (breakpoint liczy się od szerokości ramki), niższe pola, dane opcjonalne zwinięte.
+  const inputClass = embed ? "h-10 text-base" : "h-12 text-base";
+  const pairGrid = embed ? "grid gap-3 min-[420px]:grid-cols-2" : "grid gap-4 sm:grid-cols-2";
+  const requiredExtra = EMBED_FIELD_ORDER.filter((f) => required.includes(f));
+  const optionalExtra = EMBED_FIELD_ORDER.filter((f) => !required.includes(f));
+
+  const extraFields: Record<AttendeeField, ReactNode> = {
+    company: (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="company">Firma{mark("company")}</Label>
+        <Input
+          id="company"
+          name="company"
+          required={required.includes("company")}
+          value={company}
+          onChange={(e) => setCompany(e.target.value)}
+          autoComplete="organization"
+          className={inputClass}
+        />
+      </div>
+    ),
+    job_title: (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="job_title">Stanowisko{mark("job_title")}</Label>
+        <Input
+          id="job_title"
+          name="job_title"
+          required={required.includes("job_title")}
+          value={jobTitle}
+          onChange={(e) => setJobTitle(e.target.value)}
+          autoComplete="organization-title"
+          className={inputClass}
+        />
+      </div>
+    ),
+    industry: (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="industry">Branża{mark("industry")}</Label>
+        <Input
+          id="industry"
+          name="industry"
+          required={required.includes("industry")}
+          value={industry}
+          onChange={(e) => setIndustry(e.target.value)}
+          className={inputClass}
+        />
+      </div>
+    ),
+    interests: (
+      <fieldset className={cn("flex flex-col gap-2", embed && "col-span-full")}>
+        <legend className="mb-2 text-sm font-medium leading-none">Zainteresowania{mark("interests")}</legend>
+        <div className="flex flex-wrap gap-2">
+          {interestOptions.map((option) => {
+            const selected = interests.includes(option);
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => toggleInterest(option)}
+                className={cn(
+                  "rounded-full border px-4 py-2 text-sm transition-colors",
+                  selected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-input bg-background text-foreground hover:border-primary/50",
+                )}
+              >
+                {option}
+              </button>
+            );
+          })}
+        </div>
+        {interests.map((interest) => (
+          <input
+            key={interest}
+            type="hidden"
+            name="interests"
+            value={interest}
+          />
+        ))}
+      </fieldset>
+    ),
+    goal: (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="goal">Cel udziału{mark("goal")}</Label>
+        <input
+          type="hidden"
+          name="goal"
+          value={goal === NO_GOAL_VALUE ? "" : goal}
+        />
+        <Select value={goal} onValueChange={setGoal}>
+          <SelectTrigger id="goal" className={cn("w-full", inputClass, embed && "data-[size=default]:h-10")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_GOAL_VALUE}>Nie wybrano</SelectItem>
+            {GOAL_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    ),
+  };
+  const renderField = (f: AttendeeField) => <Fragment key={f}>{extraFields[f]}</Fragment>;
 
   if (state.status === "already_registered") {
     return (
@@ -91,9 +205,9 @@ export function RegisterForm({
   }
 
   return (
-    <Card className="w-full shadow-lg">
+    <Card className={cn("w-full shadow-lg", embed && "gap-4 py-5")}>
         <CardHeader>
-          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardTitle className={embed ? "text-lg" : "text-xl"}>{title}</CardTitle>
           <CardDescription>Pola oznaczone * są wymagane.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -105,10 +219,10 @@ export function RegisterForm({
               const data = new FormData(e.currentTarget);
               startTransition(() => formAction(data));
             }}
-            className="flex flex-col gap-5"
+            className={cn("flex flex-col", embed ? "gap-4" : "gap-5")}
           >
             {embed && <input type="hidden" name="embed" value="1" />}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className={pairGrid}>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="first_name">Imię *</Label>
                 <Input
@@ -118,7 +232,7 @@ export function RegisterForm({
                   onChange={(e) => setFirstName(e.target.value)}
                   required
                   autoComplete="given-name"
-                  className="h-12 text-base"
+                  className={inputClass}
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -130,7 +244,7 @@ export function RegisterForm({
                   onChange={(e) => setLastName(e.target.value)}
                   required
                   autoComplete="family-name"
-                  className="h-12 text-base"
+                  className={inputClass}
                 />
               </div>
             </div>
@@ -145,98 +259,38 @@ export function RegisterForm({
                 required
                 autoComplete="email"
                 inputMode="email"
-                className="h-12 text-base"
+                className={inputClass}
               />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="company">Firma{mark("company")}</Label>
-              <Input
-                id="company"
-                name="company"
-                required={required.includes("company")}
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                autoComplete="organization"
-                className="h-12 text-base"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="job_title">Stanowisko{mark("job_title")}</Label>
-              <Input
-                id="job_title"
-                name="job_title"
-                required={required.includes("job_title")}
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                autoComplete="organization-title"
-                className="h-12 text-base"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="industry">Branża{mark("industry")}</Label>
-              <Input
-                id="industry"
-                name="industry"
-                required={required.includes("industry")}
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
-                className="h-12 text-base"
-              />
-            </div>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium leading-none">Zainteresowania{mark("interests")}</legend>
-              <div className="flex flex-wrap gap-2">
-                {interestOptions.map((option) => {
-                  const selected = interests.includes(option);
-                  return (
+            {embed ? (
+              <>
+                {requiredExtra.length > 0 && <div className={pairGrid}>{requiredExtra.map(renderField)}</div>}
+                {optionalExtra.length > 0 && (
+                  <div className="flex flex-col gap-3">
                     <button
-                      key={option}
                       type="button"
-                      aria-pressed={selected}
-                      onClick={() => toggleInterest(option)}
-                      className={cn(
-                        "rounded-full border px-4 py-2 text-sm transition-colors",
-                        selected
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-input bg-background text-foreground hover:border-primary/50",
-                      )}
+                      aria-expanded={showOptional}
+                      aria-controls="optional-fields"
+                      onClick={() => setShowOptional((v) => !v)}
+                      className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-dashed px-3 py-2 text-left text-sm font-medium transition-colors hover:border-primary/50"
                     >
-                      {option}
+                      {showOptional ? "Ukryj dodatkowe informacje" : "Dodaj więcej informacji (opcjonalnie)"}
+                      <ChevronDown
+                        className={cn("size-4 shrink-0 transition-transform", showOptional && "rotate-180")}
+                        aria-hidden="true"
+                      />
                     </button>
-                  );
-                })}
-              </div>
-              {interests.map((interest) => (
-                <input
-                  key={interest}
-                  type="hidden"
-                  name="interests"
-                  value={interest}
-                />
-              ))}
-            </fieldset>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="goal">Cel udziału{mark("goal")}</Label>
-              <input
-                type="hidden"
-                name="goal"
-                value={goal === NO_GOAL_VALUE ? "" : goal}
-              />
-              <Select value={goal} onValueChange={setGoal}>
-                <SelectTrigger id="goal" className="h-12 w-full text-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NO_GOAL_VALUE}>Nie wybrano</SelectItem>
-                  {GOAL_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-4 border-t pt-4">
+                    {/* Zwinięte pola zostają w formularzu — wpisane dane wysyłają się także po zwinięciu. */}
+                    <div id="optional-fields" className={showOptional ? pairGrid : "hidden"}>
+                      {optionalExtra.map(renderField)}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              OPTIONAL_ATTENDEE_FIELDS.map(renderField)
+            )}
+            <div className={cn("flex flex-col border-t pt-4", embed ? "gap-3" : "gap-4")}>
               <div className="flex items-start gap-3">
                 <Checkbox
                   id="gdpr_consent"
@@ -279,7 +333,7 @@ export function RegisterForm({
                 </p>
               )}
             </div>
-            <Button type="submit" size="lg" disabled={isPending} className="h-12 text-base">
+            <Button type="submit" size="lg" disabled={isPending} className={embed ? "h-11 text-base" : "h-12 text-base"}>
               {isPending ? "Rejestrowanie..." : "Zarejestruj się"}
             </Button>
           </form>

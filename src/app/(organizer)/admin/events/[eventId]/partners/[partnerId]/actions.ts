@@ -12,6 +12,7 @@ import { getOrigin } from "@/lib/request-origin";
 import { sendPartnerInviteEmail } from "@/lib/email/partner-invite";
 import { INVITE_TTL_DAYS, REVIEW_NOTE_MAX_LENGTH, normalizeEmail } from "@/lib/partner-portal-core";
 import { PARTNER_DELETED_NOTE } from "@/lib/partner-leads-core";
+import { PARTNER_ATTENDEE_QUOTA_MAX, isMissingPartnerAttendeesSchema, parseAttendeeQuota } from "@/lib/partner-attendees-core";
 
 export type PortalAdminState = {
   status: "idle" | "success" | "error";
@@ -47,6 +48,42 @@ function revalidate(eventId: string, partnerId: string) {
 
 function inviteExpiry() {
   return new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+// ── Bilety partnera ────────────────────────────────────────────────────────
+
+/**
+ * Limit osób z biletem partnera (0 = partner nie dodaje nikogo). Zmniejszenie poniżej liczby już
+ * dodanych osób nikogo nie usuwa — partner po prostu nie doda kolejnych.
+ */
+export async function setPartnerAttendeeQuota(
+  eventId: string,
+  partnerId: string,
+  _prev: PortalAdminState,
+  formData: FormData,
+): Promise<PortalAdminState> {
+  const ctx = await organizerContext(eventId, partnerId);
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+
+  const quota = parseAttendeeQuota(formData.get("attendee_quota"));
+  if (quota === null) {
+    return { status: "error", message: `Podaj liczbę od 0 do ${PARTNER_ATTENDEE_QUOTA_MAX}.` };
+  }
+  const { error } = await createAdminClient()
+    .from("partners")
+    .update({ attendee_quota: quota })
+    .eq("id", partnerId)
+    .eq("event_id", eventId);
+  if (error) {
+    if (isMissingPartnerAttendeesSchema(error)) {
+      return { status: "error", message: "Bilety partnera nie są jeszcze dostępne. Spróbuj później." };
+    }
+    console.error("[partner-portal] attendee quota save failed:", error.code ?? "unknown");
+    return { status: "error", message: "Nie udało się zapisać limitu." };
+  }
+  revalidatePath(`/admin/events/${eventId}/partners/${partnerId}`);
+  revalidatePath(`/partner/${partnerId}`);
+  return { status: "success", message: quota === 0 ? "Zapisano. Partner nie może dodawać osób." : `Zapisano. Partner może dodać do ${quota} os.` };
 }
 
 // ── Dostępy ────────────────────────────────────────────────────────────────

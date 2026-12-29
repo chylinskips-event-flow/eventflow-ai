@@ -10,6 +10,8 @@ export const DAILY_LIMITS = {
   api_requests: 20_000,
   /** Maile z biletem wysłane przez API (dodanie uczestnika z send_ticket). */
   api_ticket_emails: 500,
+  /** Maile z biletem partnera (dodanie osoby i ponowna wysyłka w panelu partnera). */
+  partner_ticket_emails: 500,
 } as const;
 
 export type UsageKind = keyof typeof DAILY_LIMITS;
@@ -19,13 +21,21 @@ export type UsageKind = keyof typeof DAILY_LIMITS;
  * Błąd bazy (np. przed migracją) nie blokuje działania — zapisujemy go w logu i przepuszczamy.
  */
 export async function consumeDailyUsage(organizationId: string, kind: UsageKind): Promise<boolean> {
+  return consumeDailyUsageKey(organizationId, kind, DAILY_LIMITS[kind]);
+}
+
+/**
+ * Jak consumeDailyUsage, ale z własnym kluczem i limitem — np. licznik jednego partnera
+ * (`partner_ticket_emails:<partner_id>`) w ramach organizacji. Klucz to identyfikatory, nigdy dane osobowe.
+ */
+export async function consumeDailyUsageKey(organizationId: string, key: string, limit: number): Promise<boolean> {
   const { data, error } = await createAdminClient().rpc("consume_usage", {
     p_org: organizationId,
-    p_kind: kind,
-    p_limit: DAILY_LIMITS[kind],
+    p_kind: key,
+    p_limit: limit,
   });
   if (error) {
-    console.error(`[usage-limits] ${kind} check failed:`, error.message);
+    console.error(`[usage-limits] ${key.split(":")[0]} check failed:`, error.code ?? error.message);
     return true;
   }
   return data === true;

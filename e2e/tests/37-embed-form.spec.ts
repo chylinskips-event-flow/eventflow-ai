@@ -93,6 +93,51 @@ test("formularz na stronie organizatora: rejestracja w ramce, wysokość, nagł�
     .toBe("registration,view");
 });
 
+test("formularz w ramce jest zwarty: pary pól obok siebie, dane opcjonalne zwinięte, wymagane widoczne", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const ev = await makeEvent("zwarty", { required_attendee_fields: ["job_title"] });
+  await page.route(`${HOST}/waska`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html><body><div style="width:550px"><div data-eventro-event="${ev.slug}"></div></div>
+        <script src="${baseURL}/embed.js" async></script></body></html>`,
+    }),
+  );
+  await page.goto(`${HOST}/waska`);
+  const selector = `iframe[src^="${baseURL}/embed/${ev.slug}"]`;
+  const frame = page.frameLocator(selector);
+  const height = () => page.locator(selector).evaluate((el) => (el as HTMLIFrameElement).offsetHeight);
+  const toggle = frame.getByRole("button", { name: "Dodaj więcej informacji (opcjonalnie)" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false", { timeout: 20_000 });
+
+  // Imię i nazwisko w jednym rzędzie; pole wymagane przez organizatora widoczne od razu.
+  const first = await frame.getByLabel("Imię *").boundingBox();
+  const last = await frame.getByLabel("Nazwisko *").boundingBox();
+  expect(Math.abs(first!.y - last!.y)).toBeLessThan(2);
+  await expect(frame.getByLabel("Stanowisko *")).toBeVisible();
+  await expect(frame.getByLabel("Firma (opcjonalnie)")).toBeHidden();
+  await expect.poll(height).toBeLessThan(720);
+  const collapsed = await height();
+
+  // Rozwinięcie powiększa ramkę; dane wpisane przed zwinięciem trafiają do zgłoszenia.
+  await toggle.click();
+  await frame.getByLabel("Firma (opcjonalnie)").fill("Zwarta Sp. z o.o.");
+  await expect.poll(height).toBeGreaterThan(collapsed);
+  await frame.getByRole("button", { name: "Ukryj dodatkowe informacje" }).click();
+  await expect.poll(height).toBe(collapsed);
+
+  const email = `zwarty.${RUN}@e2e.test`;
+  await frame.getByLabel("Imię *").fill("Ewa");
+  await frame.getByLabel("Nazwisko *").fill("Zwarta");
+  await frame.getByLabel(/^E-?mail/i).fill(email);
+  await frame.getByLabel("Stanowisko *").fill("Kierowniczka");
+  await frame.locator("#gdpr_consent").click();
+  await frame.getByRole("button", { name: /Zarejestruj/ }).click();
+  await expect(frame.getByRole("heading", { name: "Gotowe, Ewa!" })).toBeVisible({ timeout: 20_000 });
+  const { data } = await admin().from("attendees").select("company, job_title").eq("event_id", ev.id).eq("email", email).single();
+  expect(data).toEqual({ company: "Zwarta Sp. z o.o.", job_title: "Kierowniczka" });
+});
+
 test("wydarzenie z biletami: przycisk zakupu w nowej karcie; szkic: brak formularza", async ({ page }) => {
   const ev = await makeEvent("bilety");
   await admin().from("ticket_types").insert({ event_id: ev.id, name: "Wejściówka", price: 0, currency: "PLN", enabled: true });
