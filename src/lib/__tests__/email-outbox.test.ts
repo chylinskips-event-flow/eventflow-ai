@@ -399,3 +399,33 @@ describe("purgeOldEmailOutbox", () => {
     expect(logs.join("\n")).toContain("table missing");
   });
 });
+
+describe("bilet partnera w kolejce", () => {
+  it("partnerName i markTicketSent w wierszu; po wysyłce mail z informacją o partnerze i ticket_sent_at", async () => {
+    await queueAttendeeEmail({ ...JOB, templateType: "registration_approved", partnerName: "Firma A", markTicketSent: true });
+    const [insert] = db.calls.filter((c) => c.op === "insert");
+    const insertedId = (insert.payload as { id: string }).id;
+    expect((insert.payload as { payload: Record<string, unknown> }).payload).toMatchObject({
+      partnerName: "Firma A",
+      markTicketSent: true,
+    });
+
+    db.claimQueue.push({
+      data: [row({ id: insertedId, payload: { ...row().payload, templateType: "registration_approved", partnerName: "Firma A", markTicketSent: true } })],
+      error: null,
+    });
+    await processOutbox({ id: insertedId });
+    expect(mail.confirmation.mock.calls[0][0]).toMatchObject({ partnerName: "Firma A", templateType: "registration_approved" });
+    const stamp = db.calls.find((c) => c.table === "attendees" && c.op === "update");
+    expect(stamp?.payload).toMatchObject({ ticket_sent_at: expect.any(String) });
+    expect(stamp?.filters).toContainEqual(["eq", "id", "a1"]);
+  });
+
+  it("zwykły mail (bez markTicketSent) nie zmienia ticket_sent_at", async () => {
+    db.claimQueue.push({ data: [row()], error: null });
+    await processOutbox({ id: "ob1" });
+    expect(mail.confirmation).toHaveBeenCalledTimes(1);
+    expect(mail.confirmation.mock.calls[0][0].partnerName).toBeUndefined();
+    expect(db.calls.some((c) => c.table === "attendees" && c.op === "update")).toBe(false);
+  });
+});

@@ -8,6 +8,7 @@ import {
   FileText,
   MessageSquare,
   Store,
+  Ticket,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -82,6 +83,7 @@ const TAB_ICONS: Partial<Record<TabKey, LucideIcon>> = {
   materialy: FileText,
   stoisko: Store,
   leady: MessageSquare,
+  bilety: Ticket,
   kontakt: UserRound,
 };
 

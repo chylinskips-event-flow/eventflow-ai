@@ -88,3 +88,15 @@ describe("uczestnicy — zakładki statusu", () => {
     expect(ATTENDEE_TAB_STATUS.wszyscy).toBeNull();
   });
 });
+
+describe("szczegóły partnera — „Bilety partnera”", () => {
+  const base: PartnerDetailState = { draftPending: false, pendingMaterials: 0, pendingBoothItems: 0, leads: null };
+  const keys = (s: PartnerDetailState) => partnerDetailTabs(s).tabs.map((t) => t.key);
+  it("zakładka tylko przy bazie z migracją, przed „Kontakt”, bez znacznika", () => {
+    expect(keys({ ...base, partnerAttendees: false })).not.toContain("bilety");
+    expect(keys({ ...base, partnerAttendees: true })).toEqual(["wizytowka", "materialy", "stoisko", "bilety", "kontakt", "dostep"]);
+    const { tabs, defaultTab } = partnerDetailTabs({ ...base, partnerAttendees: true });
+    expect(tabs.find((t) => t.key === "bilety")?.mark).toBeUndefined();
+    expect(defaultTab).toBe("wizytowka");
+  });
+});

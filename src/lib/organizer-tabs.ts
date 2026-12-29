@@ -18,7 +18,7 @@ export const SETTINGS_TAB_KEYS = SETTINGS_TABS.map((t) => t.key) as SettingsTabK
 
 // ── Partner (szczegóły) ────────────────────────────────────────────────────
 
-export type PartnerDetailTabKey = "wizytowka" | "materialy" | "stoisko" | "leady" | "kontakt" | "dostep";
+export type PartnerDetailTabKey = "wizytowka" | "materialy" | "stoisko" | "leady" | "bilety" | "kontakt" | "dostep";
 
 export type PartnerDetailState = {
   /** Zmiany wizytówki czekają na decyzję organizatora. */
@@ -28,13 +28,15 @@ export type PartnerDetailState = {
   pendingBoothItems: number | null;
   /** Faza B: null = funkcja wyłączona (flaga / bramka prawna) — zakładki „Leady” nie ma. */
   leads: null | { pendingQuestions: number };
+  /** Bilety partnera: false / brak = baza bez migracji 20261231140000 — zakładki nie ma. */
+  partnerAttendees?: boolean;
 };
 
 const toReview = (n: number): TabMark | null =>
   n > 0 ? { symbol: "●", label: `do akceptacji: ${n}`, className: "text-amber-600 dark:text-amber-400" } : null;
 
 /**
- * Zakładki szczegółów partnera: Wizytówka · Materiały · Stoisko · (Leady) · Kontakt · Dostęp.
+ * Zakładki szczegółów partnera: Wizytówka · Materiały · Stoisko · (Leady) · (Bilety partnera) · Kontakt · Dostęp.
  * Znacznik ● przy zakładkach z czymś do akceptacji; domyślna = pierwsza taka, inaczej Wizytówka.
  */
 export function partnerDetailTabs(s: PartnerDetailState): {
@@ -47,6 +49,7 @@ export function partnerDetailTabs(s: PartnerDetailState): {
     { key: "stoisko", label: "Stoisko", mark: toReview(s.pendingBoothItems ?? 0) },
   ];
   if (s.leads) tabs.push({ key: "leady", label: "Leady", mark: toReview(s.leads.pendingQuestions) });
+  if (s.partnerAttendees) tabs.push({ key: "bilety", label: "Bilety partnera" });
   tabs.push({ key: "kontakt", label: "Kontakt" }, { key: "dostep", label: "Dostęp" });
   const defaultTab = tabs.find((t) => t.mark)?.key ?? "wizytowka";
   return { tabs, defaultTab };

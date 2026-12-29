@@ -13,6 +13,7 @@ import {
 import { partnerTierLabel } from "@/lib/partner-options";
 import { getOrigin } from "@/lib/request-origin";
 import { getPartnerLeadCount, getPartnerQuestions, isPartnerLeadsEnabled } from "@/lib/partner-leads";
+import { getPartnerAttendees } from "@/lib/partner-attendees";
 import { formatDate, formatDateTime, getCurrentTimestamp } from "@/lib/format";
 import {
   ensureDefaultCatalog,
@@ -54,7 +55,7 @@ export default async function PartnerPanelPage({
   // Faza B: flaga PARTNER_LEADS_ENABLED + bramka prawna (na produkcji legalApproved) — wyłączona
   // = brak zakładki „Leady” i żadnych odczytów leadowych, panel jak bez Fazy B.
   const leadsEnabled = isPartnerLeadsEnabled();
-  const [draft, materials, contact, , boothData, questions, leadCount] = await Promise.all([
+  const [draft, materials, contact, , boothData, questions, leadCount, partnerAttendees] = await Promise.all([
     getProfileDraft(partnerId),
     getPartnerMaterials(partnerId),
     getPartnerContact(partnerId),
@@ -66,6 +67,8 @@ export default async function PartnerPanelPage({
     }),
     leadsEnabled ? getPartnerQuestions(partnerId) : Promise.resolve([]),
     leadsEnabled ? getPartnerLeadCount(partnerId) : Promise.resolve(0),
+    // Bilety partnera: bez migracji 20261231140000 → available = false, zakładki nie ma.
+    getPartnerAttendees(ctx.partner, ctx.event.id),
   ]);
   const tz = ctx.event.timezone;
   const hidePlatform = await hidesPlatformBranding(ctx.event.organization_id);
@@ -134,6 +137,9 @@ export default async function PartnerPanelPage({
           approvedQuestions: questions.filter((q) => q.status === "approved").length,
         }
       : null,
+    attendees: partnerAttendees.available
+      ? { quota: partnerAttendees.quota, used: partnerAttendees.attendees.length }
+      : null,
     contact: { hasContact: !!(contact?.contact_name?.trim() || contact?.contact_email?.trim() || contact?.contact_phone?.trim()) },
   };
   const tabs = computeTabs(panelState);
@@ -157,6 +163,11 @@ export default async function PartnerPanelPage({
       tabs={tabs}
       initialTab={resolveTab(tab, tabs)}
       leadsFeature={leadsEnabled ? { questions, leadCount, timezone: ctx.event.timezone } : null}
+      attendeesFeature={
+        partnerAttendees.available
+          ? { quota: partnerAttendees.quota, attendees: partnerAttendees.attendees, timezone: ctx.event.timezone }
+          : null
+      }
     />
   );
 }

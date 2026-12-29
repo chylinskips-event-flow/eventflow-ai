@@ -4,6 +4,7 @@ import { sendAttendeeConfirmationEmail } from "@/lib/email/attendee-confirmation
 import { getLimit } from "@/lib/entitlements";
 import type { Event } from "@/lib/events";
 import type { GuestRow } from "@/lib/guest-import-core";
+import { isMissingPartnerAttendeesSchema } from "@/lib/partner-attendees-core";
 import { dedupeById, fetchAllRows } from "@/lib/paginate";
 
 export const TICKET_BATCH_SIZE = 10;
@@ -230,22 +231,57 @@ export async function sendTicketBatch(
   return { sent, failed, remaining: await countTicketQueue(event.id) };
 }
 
-/** Bilet dla jednej osoby: pierwszy albo ponowny, także dla zapisanych samodzielnie. */
+type TicketAttendee = {
+  email: string | null;
+  first_name: string | null;
+  status: string;
+  qr_code_token: string;
+  check_in_token: string | null;
+  partner_id?: string | null;
+};
+
+const TICKET_COLUMNS = "email, first_name, status, qr_code_token, check_in_token";
+
+/** Osoba do wysyłki biletu; z partner_id, gdy kolumna istnieje (migracja 20261231140000). */
+async function readTicketAttendee(eventId: string, attendeeId: string): Promise<TicketAttendee | null> {
+  const db = createAdminClient();
+  const read = (columns: string) =>
+    db.from("attendees").select(columns).eq("id", attendeeId).eq("event_id", eventId).maybeSingle();
+  let { data, error } = await read(`${TICKET_COLUMNS}, partner_id`);
+  if (error && isMissingPartnerAttendeesSchema(error)) ({ data, error } = await read(TICKET_COLUMNS));
+  if (error) console.error("[guest-import] ticket attendee read failed:", error.code ?? "unknown");
+  return (data as TicketAttendee | null) ?? null;
+}
+
+/** Nazwa partnera osoby z biletem partnera — mail ma wtedy treść „Bilet partnera” i dopisek RODO. */
+async function partnerNameFor(eventId: string, partnerId: string | null | undefined): Promise<string | undefined> {
+  if (!partnerId) return undefined;
+  const { data, error } = await createAdminClient()
+    .from("partners")
+    .select("name")
+    .eq("id", partnerId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (error) console.error("[guest-import] partner name read failed:", error.code ?? "unknown");
+  const name = (data as { name?: unknown } | null)?.name;
+  return typeof name === "string" && name.trim() ? name : undefined;
+}
+
+/**
+ * Bilet dla jednej osoby: pierwszy albo ponowny, także dla zapisanych samodzielnie. Osoba partnera
+ * dostaje ten sam mail co z panelu partnera (nazwa partnera, informacja o źródle danych).
+ */
 export async function resendTicket(
   event: Event,
   origin: string,
   attendeeId: string,
 ): Promise<TicketResendResult> {
   const db = createAdminClient();
-  const { data: attendee } = await db
-    .from("attendees")
-    .select("email, first_name, status, qr_code_token, check_in_token")
-    .eq("id", attendeeId)
-    .eq("event_id", event.id)
-    .maybeSingle();
+  const attendee = await readTicketAttendee(event.id, attendeeId);
   if (!attendee || attendee.status !== "approved" || !attendee.email) {
     return { ok: false, error: "Bilet można wysłać tylko zatwierdzonej osobie z adresem e-mail." };
   }
+  const partnerName = await partnerNameFor(event.id, attendee.partner_id);
 
   try {
     await sendAttendeeConfirmationEmail({
@@ -253,9 +289,10 @@ export async function resendTicket(
       firstName: attendee.first_name ?? "",
       event,
       qrCodeToken: attendee.qr_code_token,
-      checkInToken: attendee.check_in_token,
+      checkInToken: attendee.check_in_token ?? undefined,
       origin,
       templateType: "registration_approved",
+      ...(partnerName ? { partnerName } : {}),
     });
   } catch (error) {
     console.error("[guest-import] ticket email failed:", error instanceof Error ? error.message : "unknown");
