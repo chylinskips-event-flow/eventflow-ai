@@ -732,3 +732,148 @@ describe("limit prób rejestracji (e-mail i IP)", () => {
     expect(JSON.stringify(args)).not.toContain("anna@example.com");
   });
 });
+
+describe("prośba o fakturę w kasie", () => {
+  const INVOICE_FIELDS = {
+    invoice_requested: "on",
+    invoice_type: "company",
+    invoice_name: "Firma Testowa sp. z o.o.",
+    invoice_nip: "PL 123-456-32-18",
+    invoice_street: "ul. Prosta 1/2",
+    invoice_postal_code: "00950",
+    invoice_city: "Warszawa",
+  };
+
+  beforeEach(() => {
+    ticketType = { id: "tt1", price: 4999, quantity_total: 10, sales_start: null, sales_end: null };
+    discountCode = { id: "dc1", kind: "percent", value: 20, max_uses: 5, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    db.rpcResults.create_pending_order_with_discount = () => ({ data: "order-1", error: null });
+  });
+
+  it("bez kodu: dane do faktury zapisane w tym samym insercie zamówienia (wersja schematu, NIP bez separatorów)", async () => {
+    const { url } = await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form(INVOICE_FIELDS)));
+    expect(url).toContain("/trnRequest/tok");
+    const [order] = db.inserts("orders");
+    expect(order.invoice_data).toEqual({
+      v: 1,
+      type: "company",
+      name: "Firma Testowa sp. z o.o.",
+      nip: "1234563218",
+      street: "ul. Prosta 1/2",
+      postal_code: "00-950",
+      city: "Warszawa",
+      country: "Polska",
+      email: "anna@example.com",
+      requested_at: expect.any(String),
+    });
+  });
+
+  it("bez zaznaczenia „Chcę fakturę”: invoice_data null, pola faktury ignorowane", async () => {
+    const rest: Record<string, string> = { ...INVOICE_FIELDS };
+    delete rest.invoice_requested;
+    await catchRedirect(startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form(rest)));
+    expect(db.inserts("orders")[0].invoice_data).toBeNull();
+  });
+
+  it("z kodem częściowym: funkcja SQL bez zmian, dane do faktury dopisane UPDATE-em przed płatnością", async () => {
+    const { url } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, discount_code: "lato", invoice_email: "faktury@firma.pl" })),
+    );
+    expect(url).toContain("/trnRequest/tok");
+    const update = db.calls.find((c) => c.table === "orders" && c.op === "update" && (c.payload as Record<string, unknown>).invoice_data);
+    expect(update?.filters).toContainEqual(["eq:id", "order-1"]);
+    expect((update?.payload as { invoice_data: Record<string, unknown> }).invoice_data).toMatchObject({
+      nip: "1234563218",
+      email: "faktury@firma.pl",
+    });
+  });
+
+  it("z kodem: nieudany zapis danych do faktury — zamówienie „failed”, miejsce oddane, bez płatności", async () => {
+    db.results["orders:update"] = (c) => {
+      const p = c.payload as Record<string, unknown>;
+      if (p.invoice_data) return { data: null, error: DB_TIMEOUT };
+      return { data: p.status === "failed" ? [{ id: "order-1" }] : null, error: null };
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { result } = await catchRedirect(
+        startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, discount_code: "lato" })),
+      );
+      expect(result).toEqual(TRANSIENT);
+      expect(p24.registerTransaction).not.toHaveBeenCalled();
+      expect(db.rpcCalls.map((c) => c.fn)).toContain("unreserve_ticket_quantity");
+      expect(db.inserts("order_items")).toHaveLength(0);
+      // W logu tylko kod błędu — bez NIP-u ani nazwy firmy.
+      expect(JSON.stringify(errors.mock.calls)).not.toMatch(/1234563218|Firma Testowa/);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it.each([
+    [{ invoice_nip: "1234563219" }, /Nieprawidłowy NIP/],
+    [{ invoice_nip: "" }, /Podaj NIP/],
+    [{ invoice_name: "" }, /nazwę firmy/],
+    [{ invoice_postal_code: "0095" }, /00-000/],
+    [{ invoice_name: "x".repeat(201) }, /za długa/],
+    [{ invoice_email: "nie-mail" }, /e-mail do faktury/],
+  ])("niepoprawne dane faktury (%o): komunikat, bez rezerwacji i zamówienia", async (override, message) => {
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, ...override })),
+    );
+    expect(result).toMatchObject({ status: "error", message: expect.stringMatching(message) });
+    expect(db.rpcCalls).toHaveLength(0);
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(rateLimitCheck).not.toHaveBeenCalled();
+  });
+
+  it("osoba prywatna: bez NIP-u", async () => {
+    await catchRedirect(
+      startPaidCheckout(
+        "ev1",
+        "konf",
+        "tt1",
+        { status: "idle" },
+        form({ ...INVOICE_FIELDS, invoice_type: "person", invoice_name: "Anna Kowalska", invoice_nip: "" }),
+      ),
+    );
+    expect(db.inserts("orders")[0].invoice_data).toMatchObject({ type: "person", name: "Anna Kowalska", nip: null });
+  });
+
+  it("rabat 100% (zamówienie na 0 zł): bez faktury, nawet gdy zaznaczono", async () => {
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: 5, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    const { url } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, discount_code: "prelegent" })),
+    );
+    expect(url).toContain("/checkout/success");
+    expect(db.inserts("orders")[0]).not.toHaveProperty("invoice_data");
+    expect(db.calls.filter((c) => c.table === "orders" && c.op === "update")).toHaveLength(0);
+  });
+
+  it.each(["", "1234563219"])("rabat 100%, NIP „%s” (pusty albo zły): bilet wydany, walidacja faktury pominięta", async (nip) => {
+    discountCode = { id: "dc1", kind: "percent", value: 100, max_uses: 5, uses_count: 0, ticket_type_id: null, valid_from: null, valid_until: null };
+    const { url, result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, invoice_nip: nip, discount_code: "prelegent" })),
+    );
+    expect(result).toBeUndefined();
+    expect(url).toContain("/checkout/success");
+    expect(db.inserts("orders")[0]).not.toHaveProperty("invoice_data");
+  });
+
+  it("kod częściowy z błędnym NIP-em: komunikat faktury przed rezerwacją puli i zamówieniem", async () => {
+    const { result } = await catchRedirect(
+      startPaidCheckout("ev1", "konf", "tt1", { status: "idle" }, form({ ...INVOICE_FIELDS, invoice_nip: "1234563219", discount_code: "lato" })),
+    );
+    expect(result).toMatchObject({ status: "error", message: expect.stringMatching(/Nieprawidłowy NIP/) });
+    expect(db.rpcCalls.map((c) => c.fn)).not.toContain("try_reserve_ticket_quantity");
+    expect(db.rpcCalls.map((c) => c.fn)).not.toContain("create_pending_order_with_discount");
+    expect(db.inserts("orders")).toHaveLength(0);
+    expect(p24.registerTransaction).not.toHaveBeenCalled();
+  });
+
+  it("bilet darmowy: pola faktury ignorowane", async () => {
+    ticketType = { id: "tt1", price: 0, quantity_total: 10, sales_start: null, sales_end: null };
+    await catchRedirect(completeFreeCheckout("ev1", "konf", "tt1", { status: "idle" }, form(INVOICE_FIELDS)));
+    expect(db.inserts("orders")[0]).not.toHaveProperty("invoice_data");
+  });
+});

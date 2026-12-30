@@ -88,9 +88,30 @@ export async function getPaymentConfig(
 // ---- P24 utilities ---------------------------------------------------------
 
 export function getP24BaseUrl(sandbox: boolean): string {
+  if (sandbox) {
+    const local = localSandboxOverride(process.env.P24_BASE_URL);
+    if (local) return local;
+  }
   return sandbox
     ? "https://sandbox.przelewy24.pl"
     : "https://secure.przelewy24.pl";
+}
+
+/**
+ * Atrapa bramki w testach E2E (e2e/fake-resend.mjs): P24_BASE_URL działa tylko dla konfiguracji
+ * w trybie sandbox i tylko z adresem lokalnym (localhost / 127.0.0.1) — produkcyjnej bramki
+ * nie da się w ten sposób podmienić, a ustawiona przez pomyłkę zmienna nie wyśle danych na zewnątrz.
+ */
+export function localSandboxOverride(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
 }
 
 function basicAuth(posId: string, apiKey: string): string {

@@ -43,6 +43,7 @@ import {
   checkRegistrationRateLimit,
   REGISTRATION_RATE_LIMITED_MESSAGE,
 } from "@/lib/registration-rate-limit";
+import { parseInvoiceForm } from "@/lib/invoice-request-core";
 
 export type FreeCheckoutState = {
   status: "idle" | "error" | "already_registered";
@@ -474,6 +475,12 @@ async function startPaidCheckoutUnsafe(
     return { status: "error", message: TOO_LONG_MESSAGE };
   if (!gdprConsent)
     return { status: "error", message: "Zgoda na przetwarzanie danych jest wymagana." };
+  // Prośba o fakturę: walidacja po stronie serwera przed jakimkolwiek zapisem (formularz bywa obchodzony).
+  // Z kodem rabatowym błąd czeka na wyliczenie kwoty: przy rabacie 100% faktury nie ma, więc błędne
+  // dane faktury nie mogą blokować biletu (zwracamy go dopiero w ścieżce płatnej, przed rezerwacją).
+  const invoice = parseInvoiceForm(formData, email);
+  const hasDiscountCode = typeof discountCodeRaw === "string" && discountCodeRaw.trim() !== "";
+  if (!invoice.ok && !hasDiscountCode) return { status: "error", message: invoice.message };
 
   const supabase = createAdminClient();
   const trimmedEmail = email.trim();
@@ -547,7 +554,8 @@ async function startPaidCheckoutUnsafe(
 
   // 4. Rabat pokrywa całą cenę (np. kod dla prelegenta): zamówienie bez płatności, bez P24
   // (bramka odrzuca transakcje na 0 zł). Użycie kodu liczone od razu, atomowo z limitem.
-  // Duplikat adresu sprawdzony wyżej (przed limitem uczestników).
+  // Duplikat adresu sprawdzony wyżej (przed limitem uczestników). Zamówienie na 0 zł nie ma
+  // faktury — dane z formularza faktury są wtedy pomijane.
   if (totalAmount <= 0 && discountCodeId) {
     const { data: codeUsed, error: codeUseError } = await supabase.rpc("try_use_discount_code", { p_code_id: discountCodeId });
     // Błąd bazy to nie „kod wyczerpany”.
@@ -577,6 +585,8 @@ async function startPaidCheckoutUnsafe(
       ? failed
       : { status: "error", message: failed.message, ...(failed.retryable ? { retryable: true } : {}) };
   }
+
+  if (!invoice.ok) return { status: "error", message: invoice.message };
 
   // 5. Payment config (tylko gdy jest co płacić)
   const cfg = await getPaymentConfig(event.organization_id);
@@ -637,6 +647,7 @@ async function startPaidCheckoutUnsafe(
         currency: "PLN",
         p24_session_id: sessionId,
         discount_code_id: null,
+        invoice_data: invoice.data,
       })
       .select("id")
       .single();
@@ -649,6 +660,21 @@ async function startPaidCheckoutUnsafe(
       await supabase.rpc("unreserve_ticket_quantity", { p_ticket_type_id: ticketTypeId, p_quantity: 1 });
     }
     return { status: "error", message: "Nie udało się utworzyć zamówienia. Spróbuj ponownie." };
+  }
+
+  // Dane do faktury przy kodzie rabatowym: funkcja SQL ich nie przyjmuje, więc zapis osobno.
+  // Kupujący poprosił o fakturę — bez zapisu nie przechodzimy do płatności (zamówienie
+  // oznaczone jako nieudane, miejsce wraca do puli; licznik kodu rośnie dopiero po płatności).
+  if (discountCodeId && invoice.data) {
+    const { error: invoiceError } = await supabase
+      .from("orders")
+      .update({ invoice_data: invoice.data })
+      .eq("id", order.id);
+    if (invoiceError) {
+      console.error("[checkout] invoice data save failed:", invoiceError.code ?? "unknown");
+      await failPendingOrder(supabase, order.id, tt.quantity_total !== null ? ticketTypeId : null);
+      return TRANSIENT_STATE;
+    }
   }
 
   // Dane profilu z kasy — na uczestnika trafią po opłaceniu (webhook). Brak kolumny przed
@@ -672,21 +698,7 @@ async function startPaidCheckoutUnsafe(
     // nawet zmiana statusu, miejsce zostaje zajęte (bezpieczniej niż nadsprzedaż) — nocna kontrola
     // puli (reconcile_ticket_pools) je odda. Tylko kody błędów w logu.
     console.error("[checkout] order item write failed:", itemError.code ?? "unknown");
-    const { data: marked, error: markError } = await supabase
-      .from("orders")
-      .update({ status: "failed" })
-      .eq("id", order.id)
-      .eq("status", "pending")
-      .select("id");
-    if (markError) {
-      console.error("[checkout] failed order mark failed:", markError.code ?? "unknown");
-    } else if (tt.quantity_total !== null && Array.isArray(marked) && marked.length > 0) {
-      const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
-        p_ticket_type_id: ticketTypeId,
-        p_quantity: 1,
-      });
-      if (unreserveError) console.error("[checkout] seat release failed:", unreserveError.code ?? "unknown");
-    }
+    await failPendingOrder(supabase, order.id, tt.quantity_total !== null ? ticketTypeId : null);
     return TRANSIENT_STATE;
   }
 
@@ -738,4 +750,32 @@ async function startPaidCheckoutUnsafe(
   // 12. Redirect to P24 payment page
   const base = getP24BaseUrl(cfg.sandbox);
   redirect(`${base}/trnRequest/${p24Result.data.token}`);
+}
+
+/**
+ * Oczekujące zamówienie, którego nie da się dokończyć (np. brak pozycji albo danych do faktury):
+ * status 'failed', a dopiero po udanej zmianie statusu zwolnienie miejsca w puli (typ z limitem).
+ * Gdy nie uda się nawet zmiana statusu, miejsce zostaje zajęte (bezpieczniej niż nadsprzedaż) —
+ * nocna kontrola puli (reconcile_ticket_pools) je odda. Tylko kody błędów w logu.
+ */
+async function failPendingOrder(
+  supabase: ReturnType<typeof createAdminClient>,
+  orderId: string,
+  limitedTicketTypeId: string | null,
+): Promise<void> {
+  const { data: marked, error: markError } = await supabase
+    .from("orders")
+    .update({ status: "failed" })
+    .eq("id", orderId)
+    .eq("status", "pending")
+    .select("id");
+  if (markError) {
+    console.error("[checkout] failed order mark failed:", markError.code ?? "unknown");
+  } else if (limitedTicketTypeId && Array.isArray(marked) && marked.length > 0) {
+    const { error: unreserveError } = await supabase.rpc("unreserve_ticket_quantity", {
+      p_ticket_type_id: limitedTicketTypeId,
+      p_quantity: 1,
+    });
+    if (unreserveError) console.error("[checkout] seat release failed:", unreserveError.code ?? "unknown");
+  }
 }

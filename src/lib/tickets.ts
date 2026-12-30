@@ -61,6 +61,8 @@ export type Order = {
   buyer_email: string;
   marketing_consent: boolean;
   invoice_data: Record<string, unknown> | null;
+  /** Oznaczenie „Faktura wystawiona” (migracja 20261231150000; wcześniej brak w wyniku). */
+  invoice_issued_at?: string | null;
   status: OrderStatus;
   total_amount: number;
   currency: string;

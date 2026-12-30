@@ -97,4 +97,23 @@ describe("consumeRateLimit", () => {
     expect(await consumeRateLimit(rpc, { scope: "registration", windowSeconds: 600, rules: [] })).toEqual({ allowed: true });
     expect(rpc).not.toHaveBeenCalled();
   });
+
+  it("failClosed: błąd rpc, brak funkcji i wyjątek → odmowa z regułą „error”", async () => {
+    const input = { scope: "gus_lookup", windowSeconds: 60, rules, failClosed: true };
+    expect(await consumeRateLimit(rpcReturning({ data: null, error: { code: "57014" } }), input)).toEqual({
+      allowed: false,
+      rule: "error",
+    });
+    expect(await consumeRateLimit(rpcReturning({ data: null, error: { code: "PGRST202" } }), input)).toEqual({
+      allowed: false,
+      rule: "error",
+    });
+    const thrower = vi.fn(async () => {
+      throw new Error("fetch failed for ania@example.com");
+    });
+    expect(await consumeRateLimit(thrower, input)).toEqual({ allowed: false, rule: "error" });
+    expect(String(error.mock.calls[0][0])).toContain("fail-closed");
+    // Prawdziwa decyzja bez zmian.
+    expect(await consumeRateLimit(rpcReturning({ data: 0, error: null }), input)).toEqual({ allowed: true });
+  });
 });

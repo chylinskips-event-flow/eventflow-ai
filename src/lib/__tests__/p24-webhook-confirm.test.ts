@@ -5,7 +5,7 @@ import { createCheckoutDbMock } from "./helpers/checkout-db-mock";
 // licznik kodu), bilet z danymi z formularza, a przy braku miejsc — bez biletu i z powiadomieniem.
 
 const db = createCheckoutDbMock();
-const sent = { confirmation: [] as unknown[], overbooked: [] as { to: string; info: Record<string, unknown> }[] };
+const sent = { confirmation: [] as unknown[], invoice: [] as unknown[], overbooked: [] as { to: string; info: Record<string, unknown> }[] };
 let order: Record<string, unknown>;
 const verify = { result: { ok: true, data: { status: "success" } } as Record<string, unknown> };
 
@@ -18,6 +18,7 @@ vi.mock("@/lib/p24", () => ({
 // Mail z biletem idzie przez kolejkę (wysyłka po odpowiedzi) — sprawdzamy zakolejkowane.
 vi.mock("@/lib/email/outbox", () => ({
   queueAttendeeEmail: async (job: unknown) => void sent.confirmation.push(job),
+  queueInvoiceRequestEmail: async (job: unknown) => void sent.invoice.push(job),
 }));
 vi.mock("@/lib/booth-requests", () => ({ getOrganizerEmail: async () => "org@example.com" }));
 vi.mock("@/lib/email/order-overbooked", () => ({
@@ -37,6 +38,7 @@ const notify = () =>
 beforeEach(() => {
   db.reset();
   sent.confirmation = [];
+  sent.invoice = [];
   sent.overbooked = [];
   verify.result = { ok: true, data: { status: "success" } };
   order = {
@@ -381,5 +383,67 @@ describe("webhook P24: płatność nieudana", () => {
       { fn: "unreserve_ticket_quantity", args: { p_ticket_type_id: "tt1", p_quantity: 2 } },
       { fn: "unreserve_ticket_quantity", args: { p_ticket_type_id: "tt2", p_quantity: 1 } },
     ]);
+  });
+});
+
+describe("webhook P24: prośba o fakturę", () => {
+  const INVOICE = {
+    v: 1,
+    type: "company",
+    name: "Firma SA",
+    nip: "1234563218",
+    street: "Prosta 1",
+    postal_code: "00-950",
+    city: "Warszawa",
+    country: "Polska",
+    email: "faktury@firma.pl",
+    requested_at: "2026-11-20T10:00:00.000Z",
+  };
+
+  it("opłacone zamówienie z danymi do faktury: mail do organizatora zakolejkowany raz", async () => {
+    order.invoice_data = INVOICE;
+    const res = await notify();
+    expect(res.status).toBe(200);
+    expect(sent.invoice).toEqual([{ eventId: "ev1", orderId: "o1", origin: expect.any(String) }]);
+    // Bilet i mail do kupującego jak zawsze.
+    expect(sent.confirmation).toHaveLength(1);
+  });
+
+  it("ponowione powiadomienie (zamówienie już opłacone): bez drugiego maila o fakturze", async () => {
+    order.invoice_data = INVOICE;
+    await notify();
+    order.status = "paid";
+    await notify();
+    expect(sent.invoice).toHaveLength(1);
+  });
+
+  it("równoległy webhook rozliczył zamówienie (noop): bez maila o fakturze", async () => {
+    order.invoice_data = INVOICE;
+    db.rpcResults.confirm_paid_order = () => ({ data: "noop", error: null });
+    await notify();
+    expect(sent.invoice).toHaveLength(0);
+  });
+
+  it("płatność bez miejsca (paid_overbooked): organizator i tak dostaje prośbę o fakturę (pieniądze wpłynęły)", async () => {
+    order.invoice_data = INVOICE;
+    db.rpcResults.confirm_paid_order = () => ({ data: "paid_overbooked", error: null });
+    await notify();
+    expect(sent.invoice).toHaveLength(1);
+    expect(sent.overbooked).toHaveLength(1);
+  });
+
+  it("bez prośby o fakturę albo z uszkodzonymi danymi: bez maila", async () => {
+    await notify();
+    order.status = "pending";
+    order.invoice_data = { v: 99, name: "x" };
+    await notify();
+    expect(sent.invoice).toHaveLength(0);
+  });
+
+  it("nieudana płatność: bez maila o fakturze", async () => {
+    order.invoice_data = INVOICE;
+    verify.result = { ok: true, data: { status: "failed" } };
+    await notify();
+    expect(sent.invoice).toHaveLength(0);
   });
 });

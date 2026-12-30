@@ -7,7 +7,8 @@ import {
   computeNotifySign,
   verifyTransaction,
 } from "@/lib/p24";
-import { queueAttendeeEmail } from "@/lib/email/outbox";
+import { queueAttendeeEmail, queueInvoiceRequestEmail } from "@/lib/email/outbox";
+import { parseStoredInvoiceData } from "@/lib/invoice-request-core";
 import type { Event } from "@/lib/events";
 import { buyerNameParts, orderReservationHeld } from "@/lib/checkout-core";
 import { getOrganizerEmail } from "@/lib/booth-requests";
@@ -60,7 +61,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, event_id, status, total_amount, currency, buyer_name, buyer_first_name, buyer_last_name, buyer_email, marketing_consent, p24_session_id, created_at, discount_code_id",
+      "id, event_id, status, total_amount, currency, buyer_name, buyer_first_name, buyer_last_name, buyer_email, marketing_consent, p24_session_id, created_at, discount_code_id, invoice_data",
     )
     .eq("p24_session_id", sessionId)
     .maybeSingle();
@@ -205,6 +206,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Płatność potwierdzona, zapis nieudany: 500, żeby P24 ponowiło powiadomienie.
     console.error("[p24-webhook] order confirmation failed:", confirmError.message);
     return NextResponse.json({ error: "Confirm failed" }, { status: 500 });
+  }
+
+  // Prośba o fakturę: płatność potwierdzona tym wywołaniem ('paid' albo 'paid_overbooked' — pieniądze
+  // wpłynęły), więc organizator dostaje mail raz. Ponowione powiadomienie kończy się wyżej (status
+  // już nie 'pending') albo dostaje 'noop'; kolejka i tak ma stały identyfikator wiersza na zamówienie.
+  if ((outcome === "paid" || outcome === "paid_overbooked") && order.total_amount > 0 && parseStoredInvoiceData(order.invoice_data)) {
+    await queueInvoiceRequestEmail({ eventId: event.id, orderId: order.id, origin: getOrigin(req.headers) });
   }
 
   if (outcome === "paid_overbooked") {

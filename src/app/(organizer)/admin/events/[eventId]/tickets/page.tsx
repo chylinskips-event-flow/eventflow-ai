@@ -17,6 +17,8 @@ import {
 import { orderReservationHeld } from "@/lib/checkout-core";
 import { StatTile } from "@/components/admin-section";
 import { OrdersPanel, type OrderView } from "./orders-panel";
+import { getEventInvoiceOrders } from "@/lib/invoice-requests";
+import { invoiceView, mergeInvoiceOrders } from "./invoice-view";
 import { Badge } from "@/components/ui/badge";
 import { CreateTicketTypeButton, EditTicketTypeButton } from "./ticket-type-form";
 import { CreateDiscountCodeButton } from "./discount-code-form";
@@ -52,9 +54,9 @@ export default async function TicketsPage({
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; filtr?: string | string[] }>;
 }) {
-  const [{ eventId }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ eventId }, { tab, filtr }] = await Promise.all([params, searchParams]);
   const event = await getOwnEvent(eventId);
   if (!event) notFound();
 
@@ -62,11 +64,13 @@ export default async function TicketsPage({
 
   const now = getCurrentTimestamp();
   // Lista: najnowsze ORDERS_LIST_LIMIT zamówień; kafelki: komplet zamówień (keyset), więc nie zaniżają się od 501.
-  const [ticketTypes, discountCodes, orders, orderStats] = await Promise.all([
+  // Opłacone z prośbą o fakturę: komplet (keyset), dołączany do listy — filtr „Do zafakturowania” bez luk.
+  const [ticketTypes, discountCodes, orders, orderStats, invoiceOrders] = await Promise.all([
     getTicketTypes(eventId),
     getDiscountCodes(eventId),
     getEventOrdersWithItems(eventId, ORDERS_LIST_LIMIT),
     getEventOrderStats(eventId, { withItems: true, now }),
+    getEventInvoiceOrders(eventId),
   ]);
 
   const totalPaid = ticketTypes.reduce((sum, tt) => sum + (tt.paid_quantity ?? tt.quantity_sold), 0);
@@ -268,11 +272,14 @@ export default async function TicketsPage({
   // ---- Orders ----
   const ordersPanel = buildOrdersPanel(
     orders,
+    invoiceOrders,
     orderStats,
     ticketNames,
     new Map(discountCodes.map((dc) => [dc.id, dc.code])),
     event.timezone,
     now,
+    eventId,
+    typeof filtr === "string" ? filtr : undefined,
   );
 
   return (
@@ -302,12 +309,15 @@ export default async function TicketsPage({
 const ORDERS_LIST_LIMIT = 500;
 
 function buildOrdersPanel(
-  orders: OrderWithItems[],
+  listOrders: OrderWithItems[],
+  invoiceOrders: { orders: OrderWithItems[]; complete: boolean },
   stats: EventOrderStats,
   ticketNames: Map<string, string>,
   codeNames: Map<string, string>,
   timeZone: string | null,
   now: number,
+  eventId: string,
+  initialFilter: string | undefined,
 ) {
   const fmt = new Intl.DateTimeFormat("pl-PL", {
     timeZone: timeZone || DEFAULT_TIMEZONE,
@@ -316,6 +326,7 @@ function buildOrdersPanel(
     hour: "2-digit",
     minute: "2-digit",
   });
+  const orders = mergeInvoiceOrders(listOrders, invoiceOrders.orders);
   const views: OrderView[] = orders.map((o) => ({
     id: o.id,
     buyerName: o.buyer_name || [o.buyer_first_name, o.buyer_last_name].filter(Boolean).join(" ") || o.buyer_email,
@@ -328,12 +339,14 @@ function buildOrdersPanel(
     items: o.order_items.map((i) => ({ name: ticketNames.get(i.ticket_type_id) ?? "Usunięty typ", quantity: i.quantity })),
     code: o.discount_code_id ? (codeNames.get(o.discount_code_id) ?? "kod usunięty") : null,
     reference: o.p24_session_id ?? o.id,
+    invoice: invoiceView(o, fmt),
   }));
 
   const { revenue, paidOrders, paidTickets, held, expired, overbooked, refunded } = stats;
   // Zamówienia mogą przybyć między odczytami listy i statystyk — nie pokazujemy „500 z 499”.
   const totalOrders = Math.max(stats.total, orders.length);
-  const truncated = orders.length >= ORDERS_LIST_LIMIT && totalOrders > orders.length;
+  const truncated = listOrders.length >= ORDERS_LIST_LIMIT && totalOrders > listOrders.length;
+  const olderInvoices = orders.length - listOrders.length;
 
   return (
     <section className="flex flex-col gap-4" aria-label="Zamówienia">
@@ -350,10 +363,18 @@ function buildOrdersPanel(
       </div>
       {truncated && (
         <p className="text-xs text-muted-foreground">
-          Pokazano {orders.length} najnowszych z {totalOrders} zamówień. Liczby powyżej obejmują wszystkie zamówienia.
+          Pokazano {listOrders.length} najnowszych z {totalOrders} zamówień
+          {olderInvoices > 0 ? ` oraz ${olderInvoices} starszych z prośbą o fakturę` : ""}. Filtr „Do zafakturowania” i eksport
+          CSV faktur obejmują wszystkie opłacone zamówienia, a liczby powyżej — wszystkie zamówienia.
         </p>
       )}
-      <OrdersPanel orders={views} />
+      {!invoiceOrders.complete && (
+        <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+          Nie udało się wczytać wszystkich zamówień z prośbą o fakturę — filtr „Do zafakturowania” może być niepełny.
+          Odśwież stronę albo skorzystaj z eksportu CSV faktur.
+        </p>
+      )}
+      <OrdersPanel orders={views} eventId={eventId} initialFilter={initialFilter} />
     </section>
   );
 }

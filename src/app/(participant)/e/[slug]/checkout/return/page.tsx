@@ -9,6 +9,8 @@ import { CHECKOUT_SESSION_COOKIE, isOwnCheckoutSession } from "@/lib/checkout-re
 import { Button } from "@/components/ui/button";
 import { EventFormShell } from "@/components/participant/event-form-shell";
 import { CheckoutResultCard } from "../result-card";
+import { parseStoredInvoiceData } from "@/lib/invoice-request-core";
+import { getInvoiceIssuerName } from "@/lib/invoice-requests";
 
 export default async function CheckoutReturnPage({
   params,
@@ -54,7 +56,7 @@ export default async function CheckoutReturnPage({
   const supabase = createAdminClient();
   const { data: order } = await supabase
     .from("orders")
-    .select("status, buyer_email, buyer_name")
+    .select("status, buyer_email, buyer_name, invoice_data")
     .eq("p24_session_id", sessionId)
     .maybeSingle();
 
@@ -69,6 +71,10 @@ export default async function CheckoutReturnPage({
       (await cookies()).get(CHECKOUT_SESSION_COOKIE)?.value,
       sessionId,
     );
+    // Prośba o fakturę: fakturę wystawia organizator (nie Eventro). Adres do faktury tylko
+    // w przeglądarce, która rozpoczęła płatność.
+    const invoice = parseStoredInvoiceData(order!.invoice_data);
+    const issuer = invoice && event ? await getInvoiceIssuerName(event.organization_id) : null;
     return shell(
       <CheckoutResultCard
         icon={CheckCircle2}
@@ -98,6 +104,20 @@ export default async function CheckoutReturnPage({
           <strong className="break-words text-foreground">{email}</strong>. W wiadomości znajdziesz kod QR
           i link do panelu uczestnika.
         </p>
+        {invoice && (
+          <p className="mt-2 text-sm text-muted-foreground" data-testid="invoice-info">
+            Fakturę wystawi organizator{issuer ? <> <strong className="text-foreground">{issuer}</strong></> : null} i
+            prześle ją na{" "}
+            {ownSession ? (
+              <>
+                adres <strong className="break-words text-foreground">{invoice.email}</strong>
+              </>
+            ) : (
+              "adres podany w zamówieniu"
+            )}
+            .
+          </p>
+        )}
       </CheckoutResultCard>,
     );
   }

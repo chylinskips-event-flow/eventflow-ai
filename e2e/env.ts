@@ -46,3 +46,5 @@ export const MAIL_PORT = 3199;
 // a zmiana hosta w trakcie logowania gubi ciasteczka sesji.
 export const APP_URL = `http://localhost:${APP_PORT}`;
 export const FAKE_RESEND_URL = `http://127.0.0.1:${MAIL_PORT}`;
+/** Klucz szyfrowania konfiguracji Przelewy24 w E2E (64 znaki hex) — test szyfruje nim dane atrapy bramki. */
+export const E2E_P24_ENCRYPTION_KEY = "e2e0".repeat(16);
