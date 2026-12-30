@@ -96,6 +96,13 @@ describe("dopisek o odwołaniu rezerwacji", () => {
     expect(sent[1].html).toContain(URL);
   });
 
+  it("dopisek leży wewnątrz komórki szkieletu, nie poza tabelą (przycinany w Gmailu)", async () => {
+    await confirm();
+    const { html } = sent[0];
+    const tail = html.slice(html.indexOf(URL));
+    expect(tail).toMatch(/<\/td>\s*<\/tr>\s*<\/table>\s*<\/body>/);
+  });
+
   it("własny szablon organizatora też ma dopisek", async () => {
     ctx.template = { subject: "Bilet", body: "<p>Mój szablon</p>", body_mode: "html" };
     await confirm();
