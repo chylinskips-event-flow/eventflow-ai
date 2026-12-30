@@ -35,6 +35,11 @@ const STATUS_TONES: Record<Attendee["status"], { pill: string; dot: string }> = 
   },
 };
 
+/** Uczestnik sam odwołał rezerwację (w bazie status 'rejected') — inne oznaczenie niż odrzucenie. */
+export type CancellationLabel = { date: string; late: boolean };
+
+const CANCELLED_TONE = { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" };
+
 function attendeeName(attendee: Attendee) {
   return [attendee.first_name, attendee.last_name].filter(Boolean).join(" ") || "–";
 }
@@ -60,11 +65,22 @@ function matches(attendee: Attendee, query: string, partnerName?: string) {
     .every((word) => haystack.includes(word));
 }
 
-function AttendeeRow({ eventId, attendee, partnerName }: { eventId: string; attendee: Attendee; partnerName?: string }) {
+function AttendeeRow({
+  eventId,
+  attendee,
+  partnerName,
+  cancellation,
+}: {
+  eventId: string;
+  attendee: Attendee;
+  partnerName?: string;
+  cancellation?: CancellationLabel;
+}) {
   const name = attendeeName(attendee);
   const initials = attendeeInitials(attendee);
   const role = [attendee.job_title, attendee.company].filter(Boolean).join(" · ");
-  const tone = STATUS_TONES[attendee.status];
+  const cancelled = attendee.status === "rejected" ? cancellation : undefined;
+  const tone = cancelled ? CANCELLED_TONE : STATUS_TONES[attendee.status];
 
   return (
     <li
@@ -88,7 +104,9 @@ function AttendeeRow({ eventId, attendee, partnerName }: { eventId: string; atte
             <span className="truncate font-medium">{name}</span>
             <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs", tone.pill)}>
               <span className={cn("size-1.5 rounded-full", tone.dot)} aria-hidden="true" />
-              {STATUS_LABELS[attendee.status]}
+              {cancelled
+                ? `Odwołany ${cancelled.date}${cancelled.late ? " · po terminie" : ""}`
+                : STATUS_LABELS[attendee.status]}
             </span>
             {attendee.checked_in_at && (
               <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200">
@@ -139,6 +157,7 @@ export function AttendeeList({
   eventId,
   attendees,
   partnerLabels = {},
+  cancellations = {},
   tabs,
   initialTab,
   defaultTab,
@@ -147,6 +166,8 @@ export function AttendeeList({
   attendees: Attendee[];
   /** id uczestnika → nazwa partnera (bilety partnera). */
   partnerLabels?: Record<string, string>;
+  /** id uczestnika → kiedy sam odwołał rezerwację. */
+  cancellations?: Record<string, CancellationLabel>;
   tabs: TabBarItem<AttendeeTabKey>[];
   initialTab: AttendeeTabKey;
   defaultTab: AttendeeTabKey;
@@ -208,7 +229,13 @@ export function AttendeeList({
             )}
             <ul className="flex flex-col gap-2">
               {filtered.map((attendee) => (
-                <AttendeeRow key={attendee.id} eventId={eventId} attendee={attendee} partnerName={partnerLabels[attendee.id]} />
+                <AttendeeRow
+                  key={attendee.id}
+                  eventId={eventId}
+                  attendee={attendee}
+                  partnerName={partnerLabels[attendee.id]}
+                  cancellation={cancellations[attendee.id]}
+                />
               ))}
             </ul>
           </>

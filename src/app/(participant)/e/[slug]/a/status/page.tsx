@@ -1,9 +1,10 @@
 import { headers } from "next/headers";
 import Link from "next/link";
-import { Clock, LinkIcon, ShieldX, type LucideIcon } from "lucide-react";
+import { CalendarX2, Clock, LinkIcon, ShieldX, type LucideIcon } from "lucide-react";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getEventBySlugForRegistration, type Event } from "@/lib/events";
+import { getFormUnavailableReason } from "@/lib/register-form-event";
 import { isTransientDbError } from "@/lib/db-errors";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,13 @@ const CONTENT: Record<string, { title: string; message: string; icon: LucideIcon
     message: "Rejestracja na to wydarzenie nie została zatwierdzona.",
     icon: ShieldX,
     tone: "bg-destructive/10 text-destructive",
+  },
+  // Osoba sama odwołała rezerwację (nie mylić z odrzuceniem przez organizatora).
+  cancelled: {
+    title: "Udział odwołany",
+    message: "Ta rezerwacja została odwołana. Bilet i kod QR już nie działają.",
+    icon: CalendarX2,
+    tone: "bg-muted text-muted-foreground",
   },
   invalid: {
     title: "Link jest nieprawidłowy",
@@ -85,6 +93,11 @@ export default async function AttendeeAccessStatusPage({
             {event && (
               <Button asChild variant={reason === "invalid" ? "outline" : "default"}>
                 <Link href={eventRoot}>Strona wydarzenia</Link>
+              </Button>
+            )}
+            {reason === "cancelled" && event && !getFormUnavailableReason(event) && (
+              <Button asChild variant="outline">
+                <Link href={buildEventInternalPath(slug, "/register", origin)}>Zapisz się ponownie</Link>
               </Button>
             )}
           </div>

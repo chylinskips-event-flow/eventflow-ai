@@ -130,6 +130,21 @@ describe("createNextEdition", () => {
     expect(copyAssets).toHaveBeenCalledWith(EVENT.id, "e0000000-0000-4000-8000-000000000002");
   });
 
+  it("kopiuje ustawienia opłaty za nieobecność; bez kolumn w bazie nie próbuje", async () => {
+    const copied = () => ops.filter((o) => o.op === "update" && "registration_invoice" in (o.payload as object));
+    await run(actions.createNextEdition(EVENT.id, idle, form(valid)));
+    expect(copied()).toHaveLength(0);
+    state.event = { ...EVENT, no_show_fee_net: 25000, free_cancel_days: 5, registration_invoice: "required" } as typeof EVENT;
+    await run(actions.createNextEdition(EVENT.id, idle, form(valid)));
+    expect(copied()).toEqual([
+      expect.objectContaining({
+        table: "events",
+        payload: { no_show_fee_net: 25000, free_cancel_days: 5, registration_invoice: "required" },
+        filters: [["id", "e0000000-0000-4000-8000-000000000002"]],
+      }),
+    ]);
+  });
+
   it("bez funkcji w pakiecie albo cudze wydarzenie → błąd bez kopii", async () => {
     state.gate = false;
     expect(await run(actions.createNextEdition(EVENT.id, idle, form(valid)))).toMatchObject({ status: "error", message: expect.stringContaining("Enterprise") });

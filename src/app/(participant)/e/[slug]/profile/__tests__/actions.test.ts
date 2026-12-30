@@ -22,6 +22,13 @@ vi.mock("@/lib/attendee-session", () => ({
 vi.mock("@/lib/events", () => ({ getEventBySlugForRegistration: async () => ({ id: "ev-1", required_attendee_fields: null }) }));
 vi.mock("@/lib/gamification", () => ({ checkProfileQuestProgress: async () => {} }));
 vi.mock("@/lib/attendee-deletion", () => ({ deleteAttendeeCompletely: vi.fn(async () => ({ error: null })) }));
+const deletion = { effect: "none", fail: false };
+vi.mock("@/lib/registration-terms", () => ({
+  getDeletionEffect: async () => {
+    if (deletion.fail) throw new TransientDbError("registration terms", "57014");
+    return deletion.effect;
+  },
+}));
 vi.mock("@/lib/image-sanitize", () => ({
   IMAGE_SANITIZE_ERROR: "x",
   PUBLIC_IMAGE_SIZES: { logo: { maxWidth: 512, quality: 80 } },
@@ -35,11 +42,14 @@ const redirect = vi.fn((url: string) => {
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 
 const actions = await import("../actions");
+const { deleteAttendeeCompletely } = await import("@/lib/attendee-deletion");
 
 beforeEach(() => {
   db.reset();
   redirect.mockClear();
   session.fail = false;
+  Object.assign(deletion, { effect: "none", fail: false });
+  vi.mocked(deleteAttendeeCompletely).mockClear();
   session.attendee = { id: "att-1", event_id: "ev-1", avatar_url: null, qr_code_token: "t" };
 });
 
@@ -67,6 +77,28 @@ describe("profil — błąd bazy ≠ wygasła sesja", () => {
     session.fail = true;
     await expect(actions.deleteMyAttendeeData("expo")).resolves.toEqual({ error: TRANSIENT_MESSAGE });
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteMyAttendeeData — opłata za nieobecność", () => {
+  it("nierozliczona opłata po terminie: nic nie usunięte, odesłanie do organizatora", async () => {
+    deletion.effect = "blocked";
+    const { error } = await actions.deleteMyAttendeeData("expo");
+    expect(error).toContain("napisz do organizatora");
+    expect(deleteAttendeeCompletely).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("błąd odczytu warunków: nic nie usunięte", async () => {
+    deletion.fail = true;
+    expect(await actions.deleteMyAttendeeData("expo")).toEqual({ error: TRANSIENT_MESSAGE });
+    expect(deleteAttendeeCompletely).not.toHaveBeenCalled();
+  });
+
+  it.each(["none", "cancels"])("%s: usuwa jak dotąd", async (effect) => {
+    deletion.effect = effect;
+    await expect(actions.deleteMyAttendeeData("expo")).rejects.toThrow("deleted=1");
+    expect(deleteAttendeeCompletely).toHaveBeenCalledWith("att-1");
   });
 });
 

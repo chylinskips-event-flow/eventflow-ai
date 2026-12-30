@@ -10,7 +10,7 @@ import type { LucideIcon } from "lucide-react";
 import { Fragment } from "react";
 import { ATTENDEE_FIELD_LABELS, missingRequiredFields, parseRequiredFields } from "@/lib/attendee-fields";
 import {
-  Calendar, MapPin,
+  Calendar, CalendarX2, MapPin,
   CalendarDays, Users, Handshake, Trophy, Gift, User, CalendarCheck, Network, ChevronRight, Building2, Images, BellRing,
   ExternalLink,
 } from "lucide-react";
@@ -25,6 +25,9 @@ import { eventTimingLabel } from "@/lib/event-timing";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getAttendeeAccessNames } from "@/lib/access-levels";
 import { canSeeGallery } from "@/lib/gallery-participant";
+import { canCancelRegistration } from "@/lib/cancel-session";
+import { CANCEL_PATH } from "@/lib/cancel-link";
+import { getNoShowConfig, isFeeEventOver } from "@/lib/no-show-core";
 import {
   attendeeHasVisibleMixer,
   getPublicActiveCustomDomain,
@@ -50,6 +53,7 @@ import { parsePageStyle, splitAccent } from "@/lib/event-page-style";
 import { parseRegisterIntro } from "@/lib/register-intro";
 import { SectionTitle } from "@/components/event-sections/accent-text";
 import { RegisterForm } from "./register/register-form";
+import { toRegisterFormEvent } from "@/lib/register-form-event";
 import { renderMarkdown } from "@/lib/markdown";
 import { isDefaultSectionStyle, parseSectionStyle, sectionAnchor } from "@/lib/event-section-style";
 import { SectionHeading } from "@/components/participant/section-heading";
@@ -187,7 +191,7 @@ export default async function ParticipantEventPage({
     // Liczniki i flagi wspólne dla wydarzenia — ze wspólnego cache (public-event-cache.ts); per uczestnik
     // pytamy tylko o to, co może coś pokazać (mixer, wejścia — gdy wydarzenie je ma).
     const isLive = event.status === "live";
-    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp, rewardCount, sessions, agendaSessionIds] =
+    const [hasMixer, hasGallery, partnerCount, extraAccess, toFollowUp, rewardCount, sessions, agendaSessionIds, canCancel] =
       await Promise.all([
         attendeeHasVisibleMixer(event.id, attendee.id),
         canSeeGallery(event, attendee),
@@ -211,6 +215,8 @@ export default async function ParticipantEventPage({
         // Program ukryty do premiery etapu — „Teraz trwa” bez sesji.
         isLive && isProgramVisible(event) ? getPublicSessions(event.id) : Promise.resolve([]),
         isLive ? getAttendeeAgendaSessionIds(attendee.id) : Promise.resolve(new Set<string>()),
+        // „Odwołaj rezerwację” — pytamy bazę tylko przy opłacie za nieobecność albo danych do faktury.
+        getNoShowConfig(event).active ? canCancelRegistration(event, attendee) : Promise.resolve(false),
       ]);
     const hasRewards = rewardCount > 0;
     if (event.gamification_enabled) {
@@ -420,6 +426,7 @@ export default async function ParticipantEventPage({
     if (hasGallery) secondaryItems.push({ href: buildEventInternalPath(slug, "/zdjecia", origin), icon: Images, label: "Zdjęcia" });
     if (partnerCount > 0) secondaryItems.push({ href: buildEventInternalPath(slug, "/partners", origin), icon: Building2, label: "Partnerzy" });
     secondaryItems.push({ href: buildEventInternalPath(slug, "/profile", origin), icon: User, label: "Mój profil" });
+    if (canCancel) secondaryItems.push({ href: buildEventInternalPath(slug, CANCEL_PATH, origin), icon: CalendarX2, label: "Odwołaj rezerwację" });
 
     const navGrid = (
       <nav aria-labelledby="panel-nav-title" className="flex flex-col gap-3">
@@ -540,7 +547,6 @@ export default async function ParticipantEventPage({
   // Zamknięta rejestracja nie ukrywa strony: opis, agenda i partnerzy zostają widoczne,
   // a sekcja rejestracji i przyciski mówią, że zapisy są zamknięte. Podgląd szkicu pokazuje
   // stronę tak, jak zobaczą ją goście po publikacji.
-  const registrationClosed = !event.registration_open;
   const unavailableReason = previewMode || isPublic
     ? null
     : getRegistrationUnavailableReason(event);
@@ -589,6 +595,8 @@ export default async function ParticipantEventPage({
   if (ticketTypesRead.error && usesTickets) throw ticketTypesRead.error;
   const publicTicketTypes = ticketTypesRead.types;
   const hasTickets = publicTicketTypes.length > 0;
+  // Po wydarzeniu z opłatą za nieobecność formularz jest zamknięty (jak w getFormUnavailableReason).
+  const registrationClosed = !event.registration_open || (!usesTickets && isFeeEventOver(event));
   // Wydarzenie z biletami nie ma darmowej rejestracji, także po zamknięciu sprzedaży.
   const registerHref = usesTickets ? "#register" : buildEventInternalPath(slug, "/register", origin);
 
@@ -867,12 +875,7 @@ export default async function ParticipantEventPage({
     ) : (
       <div className="flex flex-col gap-3">
         <RegisterForm
-          event={{
-            id: event.id,
-            slug: event.slug,
-            name: event.name,
-            requiredFields: parseRequiredFields(event.required_attendee_fields),
-          }}
+          event={toRegisterFormEvent(event)}
           interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
           title={registerIntro.form_title ?? "Zarejestruj się"}
         />

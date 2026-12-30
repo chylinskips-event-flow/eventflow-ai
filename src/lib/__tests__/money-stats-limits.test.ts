@@ -144,6 +144,20 @@ describe("getEventOrderStats — komplet zamówień, nie 1000", () => {
 });
 
 describe("getEventReport — liczby z całego wydarzenia", () => {
+  it("osoby, które same odwołały rezerwację, nie są liczone jako odrzucone", async () => {
+    const row = (n: number, status: string, cancelled_at: string | null) => ({ id: id("a", n), event_id: "ev1", status, checked_in_at: null, cancelled_at, points: 0 });
+    db.tables.attendees = [
+      row(1, "rejected", "2026-12-01T10:00:00Z"),
+      row(2, "rejected", "2026-12-02T10:00:00Z"),
+      row(3, "rejected", null),
+      row(4, "approved", null),
+    ];
+    const event = { id: "ev1", gamification_enabled: false };
+    expect((await getEventReport({ ...event, registration_invoice: "off" })).attendance).toMatchObject({ rejected: 1, cancelled: 2 });
+    // Baza bez kolumny: jak dotąd.
+    expect((await getEventReport(event)).attendance).toMatchObject({ rejected: 3 });
+  });
+
   it("frekwencja, przychód, oceny, wizyty, kontakty, leady i posiłki ponad 1000 wierszy", async () => {
     const attendees: Row[] = [];
     for (let i = 0; i < 3000; i++) {

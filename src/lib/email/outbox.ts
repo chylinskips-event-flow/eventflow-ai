@@ -10,6 +10,7 @@ import {
   sendAttendeeRejectedEmail,
 } from "@/lib/email/attendee-confirmation";
 import { deliverInvoiceRequestEmail } from "@/lib/email/invoice-request";
+import { deliverAttendeeCancelledEmail } from "@/lib/email/attendee-cancelled";
 
 // Kolejka maili do uczestników (tabela email_outbox, migracja 20261227100000).
 //
@@ -22,12 +23,14 @@ import { deliverInvoiceRequestEmail } from "@/lib/email/invoice-request";
 // Do organizatora: prośba o fakturę za opłacone zamówienie (order_invoice_request, migracja
 // 20261231150000) — payload {orderId, origin}, adres organizatora i dane zamówienia czytane przy wysyłce.
 //
+// Odwołanie rezerwacji przez uczestnika: attendee_cancelled (migracja 20261231160000).
+//
 // W wierszu nie ma gotowej treści: szablon, logo, QR i branding liczymy w chwili wysyłki.
 // W logach tylko kody błędów — nigdy adresy ani treść.
 
 const TABLE = "email_outbox";
 
-type AttendeeOutboxKind = "attendee_confirmation" | "attendee_pending" | "attendee_rejected";
+type AttendeeOutboxKind = "attendee_confirmation" | "attendee_pending" | "attendee_rejected" | "attendee_cancelled";
 export type OutboxKind = AttendeeOutboxKind | "order_invoice_request";
 
 export type AttendeeEmailJob = {
@@ -145,7 +148,7 @@ function scheduleAfter(label: string, task: () => Promise<unknown>): void {
 
 type DeliveryOutcome = { status: "sent" } | { status: "cancelled"; reason: string };
 
-const REQUIRED_STATUS: Record<AttendeeOutboxKind, string> = {
+const REQUIRED_STATUS: Record<Exclude<AttendeeOutboxKind, "attendee_cancelled">, string> = {
   attendee_confirmation: "approved",
   attendee_pending: "pending",
   attendee_rejected: "rejected",
@@ -160,6 +163,13 @@ async function deliver(
   idempotencyKey?: string,
 ): Promise<DeliveryOutcome> {
   if (!job.attendeeId) return { status: "cancelled", reason: "no_attendee" };
+  // Odwołanie przez uczestnika: własne odczyty (cancelled_at, zaakceptowane warunki).
+  if (job.kind === "attendee_cancelled") {
+    return deliverAttendeeCancelledEmail(
+      { eventId: job.eventId, attendeeId: job.attendeeId, to: job.to, firstName: job.firstName },
+      idempotencyKey,
+    );
+  }
   const admin = createAdminClient();
 
   const { data: attendee, error: attendeeError } = await admin
@@ -189,6 +199,7 @@ async function deliver(
       origin: job.origin,
       templateType: job.templateType,
       partnerName: job.partnerName,
+      attendeeId: job.attendeeId,
     });
     if (job.markTicketSent) {
       const { error } = await admin
@@ -199,7 +210,13 @@ async function deliver(
       if (error) console.error(`[outbox] ticket_sent_at update failed (${errorCode(error)})`);
     }
   } else if (job.kind === "attendee_pending") {
-    await sendAttendeePendingApprovalEmail(base);
+    await sendAttendeePendingApprovalEmail({
+      ...base,
+      // Bez adresu strony (origin) nie da się zbudować linku do odwołania — wtedy mail jak dotąd.
+      ...(job.origin
+        ? { registration: { attendeeId: job.attendeeId, qrCodeToken: attendee.qr_code_token, origin: job.origin } }
+        : {}),
+    });
   } else {
     await sendAttendeeRejectedEmail(base);
   }

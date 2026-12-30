@@ -72,7 +72,13 @@ export const ATTENDEE_TAB_STATUS: Record<AttendeeTabKey, "pending" | "approved" 
  * Zakładki listy uczestników (filtr statusu) z licznikami; ● przy „Oczekujący”, gdy ktoś czeka.
  * Domyślna jak dotąd: „Oczekujący”, jeśli są zgłoszenia do decyzji, inaczej „Wszyscy”.
  */
-export function attendeeTabs(counts: { pending: number; approved: number; rejected: number }): {
+export function attendeeTabs(counts: {
+  pending: number;
+  approved: number;
+  rejected: number;
+  /** Ile z odrzuconych to osoby, które same odwołały rezerwację. */
+  cancelled?: number;
+}): {
   tabs: TabBarItem<AttendeeTabKey>[];
   defaultTab: AttendeeTabKey;
 } {
@@ -82,7 +88,7 @@ export function attendeeTabs(counts: { pending: number; approved: number; reject
       { key: "wszyscy", label: `Wszyscy (${total})` },
       { key: "oczekujacy", label: `Oczekujący (${counts.pending})`, mark: toReview(counts.pending) },
       { key: "zatwierdzeni", label: `Zatwierdzeni (${counts.approved})` },
-      { key: "odrzuceni", label: `Odrzuceni (${counts.rejected})` },
+      { key: "odrzuceni", label: `${counts.cancelled ? "Odrzuceni i odwołani" : "Odrzuceni"} (${counts.rejected})` },
     ],
     defaultTab: counts.pending > 0 ? "oczekujacy" : "wszyscy",
   };

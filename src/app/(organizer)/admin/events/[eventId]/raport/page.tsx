@@ -124,10 +124,11 @@ export default async function EventReportPage({ params }: { params: Promise<{ ev
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Frekwencja" icon={BadgeCheck}>
           <Meter label="Obecni na miejscu" value={a.checkedIn} max={a.registered} />
-          <dl className="grid grid-cols-3 gap-2 text-center text-sm">
+          <dl className={cn("grid gap-2 text-center text-sm", a.cancelled ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
             <Stat label="Zatwierdzeni" value={a.registered} />
             <Stat label="Oczekujący" value={a.pending} />
             <Stat label="Odrzuceni" value={a.rejected} />
+            {a.cancelled ? <Stat label="Odwołani" value={a.cancelled} /> : null}
           </dl>
         </Card>
 

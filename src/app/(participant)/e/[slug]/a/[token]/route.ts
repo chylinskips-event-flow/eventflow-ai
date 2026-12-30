@@ -6,6 +6,7 @@ import {
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { isTransientDbError } from "@/lib/db-errors";
+import { accessNextPath, cancelCookieName, cancelCookieOptions } from "@/lib/cancel-link";
 
 // Statyczna strona (bez danych z żądania): nie wymaga bazy, która właśnie nie odpowiada.
 const UNAVAILABLE_HTML = `<!doctype html>
@@ -56,12 +57,24 @@ export async function GET(
     return NextResponse.redirect(eventPath("/a/status?reason=invalid"));
   }
 
+  // ?next=odwolaj (link z maila): strona odwołania rezerwacji. Tylko wartości z listy, a cel to zawsze
+  // podścieżka tego wydarzenia. Token idzie w krótkim cookie, nie w adresie — działa też dla osoby
+  // oczekującej (bez sesji) i po odwołaniu (potwierdzenie). Tu niczego nie odwołujemy.
+  const next = accessNextPath(request.nextUrl.searchParams.get("next"));
+  const isCancelled = attendee.status === "rejected" && Boolean(attendee.cancelled_at);
+  if (next && (attendee.status !== "rejected" || isCancelled)) {
+    const response = NextResponse.redirect(eventPath(next));
+    if (attendee.status === "approved") setAttendeeSessionCookie(response.cookies, attendee.event_id, token);
+    response.cookies.set(cancelCookieName(attendee.event_id), token, cancelCookieOptions());
+    return response;
+  }
+
   if (attendee.status === "pending") {
     return NextResponse.redirect(eventPath("/a/status?reason=pending"));
   }
 
   if (attendee.status === "rejected") {
-    return NextResponse.redirect(eventPath("/a/status?reason=rejected"));
+    return NextResponse.redirect(eventPath(`/a/status?reason=${isCancelled ? "cancelled" : "rejected"}`));
   }
 
   // status === 'approved' — token może pochodzić z innego urządzenia niż to,
@@ -71,5 +84,9 @@ export async function GET(
   const response = NextResponse.redirect(eventPath(""));
   // Cookie per wydarzenie — nie wylogowuje z innych wydarzeń w tej przeglądarce.
   setAttendeeSessionCookie(response.cookies, attendee.event_id, token);
+  // Strona odwołania ma dotyczyć tej osoby, a nie rezerwacji z wcześniej otwartego linku.
+  if (request.cookies.has(cancelCookieName(attendee.event_id))) {
+    response.cookies.delete(cancelCookieName(attendee.event_id));
+  }
   return response;
 }

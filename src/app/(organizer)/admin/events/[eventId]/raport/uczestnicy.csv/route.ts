@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { toExcelCsv } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
 import { fetchAllByKey } from "@/lib/paginate";
+import { hasNoShowColumns } from "@/lib/no-show-core";
+import { getEventCancellations } from "@/lib/registration-terms";
 
 const STATUS: Record<string, string> = { approved: "zatwierdzony", pending: "oczekujący", rejected: "odrzucony" };
 
@@ -50,13 +52,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 
+  // Osoby, które same odwołały rezerwację, mają w bazie status 'rejected'.
+  const cancellations = hasNoShowColumns(event) ? await getEventCancellations(eventId) : {};
   const rows = data.map((a) => [
     a.first_name ?? "",
     a.last_name ?? "",
     a.email ?? "",
     a.company ?? "",
     a.job_title ?? "",
-    STATUS[a.status] ?? a.status,
+    a.status === "rejected" && cancellations[a.id] ? "odwołany" : (STATUS[a.status] ?? a.status),
     formatDateTime(a.created_at, event.timezone) ?? "",
     a.checked_in_at ? (formatDateTime(a.checked_in_at, event.timezone) ?? "tak") : "",
   ]);

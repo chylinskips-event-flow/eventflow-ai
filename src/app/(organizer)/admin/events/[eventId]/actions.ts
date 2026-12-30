@@ -19,6 +19,8 @@ import { IMAGE_SANITIZE_ERROR, IMMUTABLE_CACHE_CONTROL, PUBLIC_IMAGE_SIZES, stri
 import { ORGANIZER_IMAGE_MAX_BYTES } from "@/lib/upload-validation";
 import { normalizeEventColorInput } from "@/lib/event-theme";
 import { badgeBgStoragePath, eventLogoStoragePath } from "@/lib/event-assets";
+import { hasNoShowColumns } from "@/lib/no-show-core";
+import { parseNoShowSettings } from "@/lib/no-show-settings";
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN ?? "eventro.pl";
 const hasVercelConfig = () => vercelDomainsConfigured();
@@ -109,6 +111,11 @@ export async function updateEvent(
     };
   }
 
+  // Opłata za nieobecność i dane do faktury: tylko pola obecne w formularzu i tylko gdy baza ma kolumny.
+  const noShow = parseNoShowSettings(formData);
+  if (!noShow.ok) return { status: "error", message: noShow.message };
+  const noShowUpdate = hasNoShowColumns(ownEvent) ? noShow.update : {};
+
   const supabase = await createClient();
 
   // Odczytaj aktualny slug i status — potrzebne do ewentualnej rotacji domeny.
@@ -163,6 +170,7 @@ export async function updateEvent(
       required_attendee_fields: requiredAttendeeFields,
       gamification_enabled: gamificationEnabled,
       lottery_points_per_ticket: lotteryPointsPerTicket,
+      ...noShowUpdate,
     })
     .eq("id", eventId);
 

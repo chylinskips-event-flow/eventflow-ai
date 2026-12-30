@@ -9,12 +9,20 @@ const state = {
   updateResult: { data: null, error: null } as { data: unknown; error: unknown },
 };
 const updates: unknown[] = [];
+const isFilters: unknown[][] = [];
 
 vi.mock("@/lib/events", () => ({ getOwnEvent: async () => state.event }));
 vi.mock("@/lib/attendee-deletion", () => ({ deleteAttendeeCompletely: vi.fn() }));
 const queueEmail = vi.fn(async (_job: Record<string, unknown>) => {});
 vi.mock("@/lib/email/outbox", () => ({
   queueAttendeeEmail: (job: Record<string, unknown>) => queueEmail(job),
+}));
+const terms = { value: null as Record<string, unknown> | null, fail: false };
+vi.mock("@/lib/registration-terms", () => ({
+  readRegistrationTerms: async () => {
+    if (terms.fail) throw new Error("db");
+    return terms.value;
+  },
 }));
 vi.mock("@/lib/request-origin", () => ({ getOrigin: () => "https://example.test" }));
 // duplicate-registration importuje access-link (wysyłka maili, middleware) — tu niepotrzebne.
@@ -27,6 +35,10 @@ function makeClient() {
       return q;
     },
     eq: () => q,
+    is: (...args: unknown[]) => {
+      isFilters.push(args);
+      return q;
+    },
     select: () => q,
     single: async () => state.updateResult,
     then: (resolve: (v: unknown) => unknown) => Promise.resolve(state.updateResult).then(resolve),
@@ -36,7 +48,7 @@ function makeClient() {
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => makeClient() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => makeClient() }));
 
-const { approveAttendee, updateAttendeeAsOrganizer } = await import("../actions");
+const { approveAttendee, rejectAttendee, updateAttendeeAsOrganizer } = await import("../actions");
 
 const CONFLICT = {
   code: "23505",
@@ -53,7 +65,9 @@ function form(fields: Record<string, string>) {
 beforeEach(() => {
   state.event = EVENT;
   state.updateResult = { data: null, error: null };
+  Object.assign(terms, { value: null, fail: false });
   updates.length = 0;
+  isFilters.length = 0;
   queueEmail.mockClear();
 });
 
@@ -94,6 +108,26 @@ describe("approveAttendee", () => {
   });
 });
 
+describe("zgłoszenie odwołane przez uczestnika (nieodświeżona lista)", () => {
+  it("zatwierdzenie i odrzucenie nie zmieniają zgłoszenia i nie wysyłają maila", async () => {
+    state.event = { ...EVENT, registration_invoice: "required" } as typeof EVENT;
+    state.updateResult = { data: null, error: { code: "PGRST116" } };
+    for (const action of [approveAttendee, rejectAttendee]) {
+      expect(await action("e1", "a1")).toMatchObject({ status: "error", message: expect.stringContaining("odwołał") });
+    }
+    expect(isFilters).toEqual([
+      ["cancelled_at", null],
+      ["cancelled_at", null],
+    ]);
+    expect(queueEmail).not.toHaveBeenCalled();
+  });
+
+  it("baza bez kolumn: bez dodatkowego warunku", async () => {
+    await approveAttendee("e1", "a1");
+    expect(isFilters).toEqual([]);
+  });
+});
+
 describe("updateAttendeeAsOrganizer", () => {
   it("zwraca komunikat o innym aktywnym uczestniku przy konflikcie adresu e-mail", async () => {
     state.updateResult = { data: null, error: CONFLICT };
@@ -129,5 +163,27 @@ describe("updateAttendeeAsOrganizer", () => {
   it("pusty adres nadal jest wymagany", async () => {
     const res = await updateAttendeeAsOrganizer("e1", "a1", form({ email: "   " }));
     expect(res.message).toBe("Adres e-mail jest wymagany.");
+  });
+});
+
+describe("approveAttendee — opłata za nieobecność", () => {
+  const accepted = { feeNet: 25000, freeCancelUntil: "2027-05-10T21:59:59.999Z", acceptedAt: "2027-05-01T10:00:00Z" };
+  beforeEach(() => {
+    state.event = { ...EVENT, registration_invoice: "off", starts_at: "2027-05-13T07:00:00Z", ends_at: "2027-05-13T15:00:00Z" } as never;
+    state.updateResult = { data: { email: null, first_name: "Jan" }, error: null };
+  });
+
+  it("zatwierdzenie po terminie odwołania: organizator dowiaduje się, że opłata nie obejmie tej osoby", async () => {
+    terms.value = { ...accepted, approvedAt: "2027-05-12T10:00:00Z" };
+    expect(await approveAttendee("e1", "a1")).toMatchObject({ status: "success", notice: expect.stringContaining("nie obejmie opłata") });
+  });
+
+  it("w terminie, bez opłaty i przy błędzie odczytu: zwykłe zatwierdzenie", async () => {
+    terms.value = { ...accepted, approvedAt: "2027-05-02T10:00:00Z" };
+    expect(await approveAttendee("e1", "a1")).toEqual({ status: "success", message: "Uczestnik zatwierdzony." });
+    terms.value = null;
+    expect(await approveAttendee("e1", "a1")).not.toHaveProperty("notice");
+    terms.fail = true;
+    expect(await approveAttendee("e1", "a1")).toMatchObject({ status: "success" });
   });
 });

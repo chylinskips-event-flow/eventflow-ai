@@ -17,7 +17,11 @@ import { checkProfileQuestProgress } from "@/lib/gamification";
 import { AVATAR_BUCKET, ownedAvatarPath } from "@/lib/avatar-storage";
 import { deleteAttendeeCompletely } from "@/lib/attendee-deletion";
 import { IMAGE_SANITIZE_ERROR, PUBLIC_IMAGE_SIZES, stripImageMetadata } from "@/lib/image-sanitize";
+import { getDeletionEffect } from "@/lib/registration-terms";
 import { isTransientDbError, TRANSIENT_MESSAGE } from "@/lib/db-errors";
+
+const DELETION_BLOCKED =
+  "Nie możesz teraz samodzielnie usunąć danych: minął termin bezpłatnego odwołania rezerwacji i organizator może ich potrzebować do rozliczenia opłaty za nieobecność. W sprawie usunięcia danych napisz do organizatora.";
 
 const SESSION_EXPIRED = "Sesja wygasła. Odśwież stronę.";
 
@@ -325,12 +329,18 @@ async function removeAttendeeAvatarImpl(
  *
  * Po usunięciu czyścimy cookie tokenu (tą samą ścieżką, którą był ustawiony)
  * i przekierowujemy na stronę eventu z ?deleted=1 → jednorazowy baner.
+ *
+ * Nierozliczona opłata za nieobecność po terminie odwołania wstrzymuje usunięcie (kasowałoby też
+ * zaakceptowane warunki i dane do faktury); organizator nadal może usunąć dane z panelu.
  */
 export async function deleteMyAttendeeData(slug: string): Promise<{ error: string }> {
   const origin = getOrigin(await headers());
   let attendee;
+  let blocked = false;
   try {
     attendee = await getCurrentAttendee(slug);
+    const event = attendee ? await getEventBySlugForRegistration(slug) : null;
+    if (attendee && event) blocked = (await getDeletionEffect(event, attendee)) === "blocked";
   } catch (e) {
     // Chwilowy błąd bazy ≠ brak sesji: nie przekierowujemy, tylko zwracamy komunikat (zwracamy, bo
     // treść rzuconego błędu Next w produkcji zastępuje ogólnym tekstem).
@@ -341,6 +351,8 @@ export async function deleteMyAttendeeData(slug: string): Promise<{ error: strin
   if (!attendee) {
     redirect(buildEventInternalPath(slug, "", origin) || "/");
   }
+
+  if (blocked) return { error: DELETION_BLOCKED };
 
   const { error } = await deleteAttendeeCompletely(attendee.id);
   if (error) {
