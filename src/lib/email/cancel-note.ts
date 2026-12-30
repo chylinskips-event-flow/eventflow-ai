@@ -47,17 +47,27 @@ export async function loadCancelNote(p: {
   };
 }
 
-/** Wstawia dopisek przed </body> (bez </body> — na końcu treści). Tekst warunków jest escapowany. */
+/**
+ * Wstawia dopisek na końcu zewnętrznej komórki szkieletu maila (nad zamknięciem `</td>`), żeby
+ * dziedziczył szerokość 580 px i padding kontenera. Gdy znaczników nie ma (szablon zmieniony przez
+ * organizatora), dopisek trafia przed </body>. Tekst warunków jest escapowany.
+ */
 export function withCancelNote(html: string, note: CancelNote | null): string {
   if (!note) return html;
   const text = note.notice ?? "Jeśli nie możesz przyjść, odwołaj rezerwację, żeby zwolnić miejsce.";
   const block =
-    `<div style="max-width: 580px; margin: 16px auto 0; padding: 0 12px;">` +
+    `<div style="max-width: 580px; margin: 16px auto 0;">` +
     emailNotice(
       `${escapeHtml(text)}<br><a href="${escapeHtml(note.url)}" style="color: inherit; font-weight: bold;">Odwołaj rezerwację</a>`,
       note.notice ? "warning" : "info",
     ) +
     `</div>`;
-  const at = html.toLowerCase().lastIndexOf("</body>");
-  return at === -1 ? html + block : html.slice(0, at) + block + html.slice(at);
+  const lower = html.toLowerCase();
+  const bodyEnd = lower.lastIndexOf("</body>");
+  if (bodyEnd === -1) return html + block;
+  // Zewnętrzna tabela szkieletu jest ostatnią </table> przed </body>; jej komórka kończy się tuż przed nią.
+  const outerTableEnd = lower.lastIndexOf("</table>", bodyEnd);
+  const outerCellEnd = outerTableEnd === -1 ? -1 : lower.lastIndexOf("</td>", outerTableEnd);
+  const at = outerCellEnd === -1 ? bodyEnd : outerCellEnd;
+  return html.slice(0, at) + block + html.slice(at);
 }
