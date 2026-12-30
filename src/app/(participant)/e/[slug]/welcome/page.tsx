@@ -4,6 +4,8 @@ import { CheckCircle2, Clock } from "lucide-react";
 import { getOrigin } from "@/lib/request-origin";
 import { buildEventInternalPath } from "@/lib/event-url";
 import { getEventBySlugForRegistration } from "@/lib/events";
+import { getEventTerms, PENDING_NO_FEE_NOTE, termsReminder } from "@/lib/no-show-core";
+import { eventUsesTickets } from "@/lib/tickets";
 import { getTemplate, applyVariables, templateToPlainText } from "@/lib/message-templates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,9 @@ export default async function WelcomePage({
   const event = await getEventBySlugForRegistration(slug);
 
   const eventName = event ? event.name : "tym wydarzeniu";
+  // Po zamówieniu biletu (kasa też tu kieruje) nie ma opłaty za nieobecność, więc i przypomnienia.
+  const eventTerms = event ? getEventTerms(event) : null;
+  const terms = event && eventTerms && !(await eventUsesTickets(event.id)) ? eventTerms : null;
   const isPending = status === "pending";
 
   const templateType = isPending ? "welcome_pending" : "welcome_approved";
@@ -68,6 +73,28 @@ export default async function WelcomePage({
         </CardHeader>
         <CardContent className="space-y-6 text-center">
           <p className="whitespace-pre-line text-base leading-relaxed text-foreground">{body}</p>
+          {terms && (
+            <div className="space-y-1 rounded-lg border bg-muted/50 p-3 text-left text-sm">
+              <p className="font-medium">{termsReminder(terms)}</p>
+              {/* Oczekujący nie mają jeszcze sesji — odwołują przez link z maila. */}
+              {isPending ? (
+                <p className="text-muted-foreground">
+                  {PENDING_NO_FEE_NOTE} Rezerwację odwołasz przez link w e-mailu, który właśnie wysłaliśmy na podany adres.
+                </p>
+              ) : (
+                <p className="text-muted-foreground">
+                  Rezerwację odwołasz przez link w e-mailu z biletem albo na stronie{" "}
+                  <Link
+                    href={buildEventInternalPath(slug, "/odwolaj", origin)}
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
+                    Odwołaj rezerwację
+                  </Link>
+                  .
+                </p>
+              )}
+            </div>
+          )}
           <Button asChild variant="default" className="w-full">
             <Link href={buildEventInternalPath(slug, "", origin) || "/"}>Wróć do strony wydarzenia</Link>
           </Button>

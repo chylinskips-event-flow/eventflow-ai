@@ -53,6 +53,10 @@ export type Event = {
   program_released_at?: string | null;
   partners_hidden?: boolean | null;
   partners_released_at?: string | null;
+  /** Opłata za nieobecność i dane do faktury przy zapisie (no-show-core.ts); brak kolumn przed migracją = undefined = wyłączone. */
+  no_show_fee_net?: number | null;
+  free_cancel_days?: number | null;
+  registration_invoice?: string | null;
   created_at: string;
   updated_at: string;
 };

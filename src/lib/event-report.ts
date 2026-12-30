@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEventOrderStats, getTicketTypes } from "@/lib/tickets";
 import { getEventAccessLevels } from "@/lib/access-levels";
+import { hasNoShowColumns, type NoShowEventFields } from "@/lib/no-show-core";
 import { throwIfDbError } from "@/lib/db-errors";
 import { selectAllById } from "@/lib/paginate";
 import {
@@ -69,18 +70,22 @@ async function headCount(what: string, query: PromiseLike<{ count: number | null
 }
 
 /** Frekwencja z liczników po statusie (zamiast liczenia z wycinka 1000 uczestników). */
-async function attendanceCounts(db: Db, eventId: string): Promise<Attendance> {
+async function attendanceCounts(db: Db, eventId: string, withCancelled: boolean): Promise<Attendance> {
   const base = () => db.from("attendees").select("id", { count: "exact", head: true }).eq("event_id", eventId);
-  const [registered, pending, rejected, checkedIn] = await Promise.all([
+  const [registered, pending, inactive, checkedIn, cancelled] = await Promise.all([
     headCount("report attendees approved", base().eq("status", "approved")),
     headCount("report attendees pending", base().eq("status", "pending")),
     headCount("report attendees rejected", base().eq("status", "rejected")),
     headCount("report attendees checked in", base().eq("status", "approved").not("checked_in_at", "is", null)),
+    withCancelled
+      ? headCount("report attendees cancelled", base().eq("status", "rejected").not("cancelled_at", "is", null))
+      : undefined,
   ]);
   return {
     registered,
     pending,
-    rejected,
+    rejected: inactive - (cancelled ?? 0),
+    ...(cancelled !== undefined ? { cancelled } : {}),
     checkedIn,
     rate: registered > 0 ? Math.round((checkedIn / registered) * 100) : null,
   };
@@ -142,7 +147,9 @@ async function allForEvent<T extends { id: string }>(
   });
 }
 
-export async function getEventReport(event: { id: string; gamification_enabled: boolean }): Promise<EventReport> {
+export async function getEventReport(
+  event: { id: string; gamification_enabled: boolean } & NoShowEventFields,
+): Promise<EventReport> {
   const db = createAdminClient();
   const eventId = event.id;
 
@@ -159,7 +166,7 @@ export async function getEventReport(event: { id: string; gamification_enabled: 
     accessLevels,
     photos,
   ] = await Promise.all([
-    attendanceCounts(db, eventId),
+    attendanceCounts(db, eventId, hasNoShowColumns(event)),
     topAttendeesByPoints(db, eventId),
     getTicketTypes(eventId),
     getEventOrderStats(eventId),
@@ -277,6 +284,7 @@ export function reportCsvRows(report: EventReport, formatMoney: (grosze: number)
     ["Frekwencja", "Frekwencja %", a.rate ?? ""],
     ["Frekwencja", "Oczekujący na zatwierdzenie", a.pending],
     ["Frekwencja", "Odrzuceni", a.rejected],
+    ...(a.cancelled ? [["Frekwencja", "Odwołani przez uczestników", a.cancelled]] : []),
     ["Bilety", "Opłacone zamówienia", report.tickets.paidOrders],
     ["Bilety", "Przychód", formatMoney(report.tickets.revenue)],
     ...report.tickets.types.map((t) => ["Bilety", `Sprzedane: ${t.name}`, t.sold] as (string | number)[]),

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentAttendee } from "@/lib/attendee-session";
 import { getOrigin } from "@/lib/request-origin";
@@ -9,6 +10,7 @@ import {
 } from "@/lib/events";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { SectionHero } from "@/components/participant/section-hero";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ContactQr } from "../contact-qr";
@@ -18,6 +20,8 @@ import { AvatarUpload } from "./avatar-upload";
 import { DeleteAccount } from "./delete-account";
 import { PartnerConsents } from "./partner-consents";
 import { getAttendeeConsents } from "@/lib/partner-leads";
+import { canCancelRegistration, profileDeletionEffect } from "@/lib/cancel-session";
+import { CANCEL_PATH } from "@/lib/cancel-link";
 
 export default async function ProfilePage({
   params,
@@ -36,6 +40,9 @@ export default async function ProfilePage({
     getEventBySlugForRegistration(slug),
     getAttendeeConsents(attendee.id),
   ]);
+  const [canCancel, deletion] = event
+    ? await Promise.all([canCancelRegistration(event, attendee), profileDeletionEffect(event, attendee)])
+    : [false, "none" as const];
 
   const fullName = [attendee.first_name, attendee.last_name]
     .filter(Boolean)
@@ -180,12 +187,28 @@ export default async function ProfilePage({
         </Card>
       )}
 
+      {canCancel && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Rezerwacja</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              Nie możesz przyjść? Odwołaj rezerwację. Zanim potwierdzisz, pokażemy, co to oznacza.
+            </p>
+            <Button asChild variant="outline" className="min-h-11">
+              <Link href={buildEventInternalPath(slug, CANCEL_PATH, origin)}>Odwołaj rezerwację</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="border-destructive/30">
         <CardHeader>
           <CardTitle className="text-destructive">Usunięcie danych</CardTitle>
         </CardHeader>
         <CardContent>
-          <DeleteAccount slug={slug} />
+          <DeleteAccount slug={slug} effect={deletion} />
         </CardContent>
       </Card>
     </main>

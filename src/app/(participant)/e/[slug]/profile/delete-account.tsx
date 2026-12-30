@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { deleteMyAttendeeData } from "./actions";
+import type { DeletionEffect } from "@/lib/no-show-core";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -19,7 +20,7 @@ import {
  * Samoobsługowe usunięcie danych. Sukces akcji kończy się server-side
  * redirectem (?deleted=1), więc do klienta wraca tylko ewentualny błąd.
  */
-export function DeleteAccount({ slug }: { slug: string }) {
+export function DeleteAccount({ slug, effect = "none" }: { slug: string; effect?: DeletionEffect }) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -45,12 +46,23 @@ export function DeleteAccount({ slug }: { slug: string }) {
     });
   }
 
+  // To samo sprawdza akcja; tu tylko wyjaśnienie zamiast przycisku.
+  if (effect === "blocked") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Minął termin bezpłatnego odwołania rezerwacji, a organizator może potrzebować Twoich danych do rozliczenia
+        opłaty za nieobecność. W sprawie ich usunięcia napisz do organizatora.
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-muted-foreground">
         Usunięcie danych jest nieodwracalne. Skasujemy Twój profil, zdjęcie,
         agendę oraz wszystkie nawiązane kontakty. Aby ponownie uczestniczyć,
         będzie konieczna nowa rejestracja.
+        {effect === "cancels" && " Usunięcie danych oznacza też odwołanie rezerwacji, teraz bez opłaty."}
       </p>
       <AlertDialog>
         <AlertDialogTrigger asChild>
@@ -64,6 +76,7 @@ export function DeleteAccount({ slug }: { slug: string }) {
             <AlertDialogDescription>
               Tej operacji nie można cofnąć. Twój profil i wszystkie powiązane
               dane (agenda, kontakty, sugestie) zostaną trwale usunięte.
+              {effect === "cancels" && " Twoja rezerwacja zostanie odwołana bez opłaty."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

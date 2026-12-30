@@ -18,6 +18,7 @@ import {
   Info,
   CalendarDays,
   UserCheck,
+  Receipt,
   Target,
   type LucideIcon,
 } from "lucide-react";
@@ -45,6 +46,8 @@ import { BadgePreview } from "./badges/badge-preview";
 import { BrandPagePreview } from "./brand-preview";
 import { LogoRemoveButton } from "./logo-remove-button";
 import { BrandLivePreview } from "./brand-live-preview";
+import { NoShowSettings } from "./no-show-settings";
+import { hasNoShowColumns } from "@/lib/no-show-core";
 import { TIMEZONES } from "@/lib/timezones";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -789,6 +792,13 @@ export function EventEditForm({
                 />
               </div>
             </SectionCard>
+
+            {/* Bez migracji bazy sekcji nie ma, a zapis pozostałych ustawień działa jak dotąd. */}
+            {hasNoShowColumns(event) && (
+              <SectionCard icon={Receipt} title="Opłata za nieobecność i dane do faktury">
+                <NoShowSettings event={event} startsAt={startsAt} timezone={timezone} />
+              </SectionCard>
+            )}
 
             <SectionCard icon={Target} title="Grywalizacja">
               <div className={optionRow(gamificationEnabled)}>

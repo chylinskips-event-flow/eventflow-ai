@@ -10,11 +10,33 @@ import { getOrigin } from "@/lib/request-origin";
 import { headers } from "next/headers";
 import { isActiveEmailConflict } from "@/lib/duplicate-registration";
 import { normalizeEmail } from "@/lib/access-link-core";
+import { feeBinds, hasNoShowColumns } from "@/lib/no-show-core";
+import { readRegistrationTerms } from "@/lib/registration-terms";
 
 export type AttendeeModerationState = {
   status: "idle" | "error" | "success";
   message?: string;
+  /** Zapis się udał, ale organizator powinien o czymś wiedzieć. */
+  notice?: string;
 };
+
+// Lista w panelu mogła się otworzyć, zanim uczestnik sam odwołał rezerwację. Decyzja organizatora
+// nie zmienia wtedy zgłoszenia: zatwierdzenie przywróciłoby zobowiązanie do opłaty bez zgody tej osoby,
+// a odrzucenie wysłałoby zbędny mail. Kto chce wrócić, zapisuje się ponownie.
+const CANCELLED_MESSAGE = "Tego zgłoszenia nie ma już na liście albo uczestnik sam odwołał rezerwację. Odśwież stronę.";
+
+const APPROVED_LATE_NOTICE =
+  "Uczestnik zatwierdzony. Termin bezpłatnego odwołania już minął, więc tej osoby nie obejmie opłata za nieobecność.";
+
+/** Zatwierdzenie po terminie zwalnia z opłaty. Błąd odczytu nie cofa zatwierdzenia, tylko pomija informację. */
+async function approvedWithoutFee(event: { id: string; starts_at: string | null; ends_at: string | null }, attendeeId: string) {
+  try {
+    const terms = await readRegistrationTerms(attendeeId, event.id);
+    return Boolean(terms && terms.feeNet !== null && !feeBinds(terms, event));
+  } catch {
+    return false;
+  }
+}
 
 export async function approveAttendee(
   eventId: string,
@@ -26,13 +48,16 @@ export async function approveAttendee(
   }
 
   const supabase = await createClient();
-  const { data: attendee, error } = await supabase
+  const update = supabase
     .from("attendees")
     .update({ status: "approved" })
     .eq("id", attendeeId)
-    .eq("event_id", eventId)
+    .eq("event_id", eventId);
+  const guarded = hasNoShowColumns(event);
+  const { data: attendee, error } = await (guarded ? update.is("cancelled_at", null) : update)
     .select("email, first_name, qr_code_token, check_in_token")
     .single();
+  if (guarded && error?.code === "PGRST116") return { status: "error", message: CANCELLED_MESSAGE };
 
   // Zatwierdzenie (np. wcześniej odrzuconego) zgłoszenia, gdy ten sam adres ma już inne aktywne
   // zgłoszenie w wydarzeniu — blokuje to unikalny indeks. Nie logujemy error.details (zawiera e-mail).
@@ -64,7 +89,11 @@ export async function approveAttendee(
   }
 
   revalidatePath(`/admin/events/${eventId}/attendees`);
-  return { status: "success", message: "Uczestnik zatwierdzony." };
+  return {
+    status: "success",
+    message: "Uczestnik zatwierdzony.",
+    ...(guarded && (await approvedWithoutFee(event, attendeeId)) ? { notice: APPROVED_LATE_NOTICE } : {}),
+  };
 }
 
 export async function rejectAttendee(
@@ -77,13 +106,16 @@ export async function rejectAttendee(
   }
 
   const supabase = await createClient();
-  const { data: attendee, error } = await supabase
+  const update = supabase
     .from("attendees")
     .update({ status: "rejected" })
     .eq("id", attendeeId)
-    .eq("event_id", eventId)
+    .eq("event_id", eventId);
+  const guarded = hasNoShowColumns(event);
+  const { data: attendee, error } = await (guarded ? update.is("cancelled_at", null) : update)
     .select("email, first_name")
     .single();
+  if (guarded && error?.code === "PGRST116") return { status: "error", message: CANCELLED_MESSAGE };
 
   if (error || !attendee) {
     return {

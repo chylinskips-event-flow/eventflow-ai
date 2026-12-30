@@ -17,7 +17,10 @@ vi.mock("@/lib/attendee-session", () => ({
   setAttendeeSessionCookie: (...a: unknown[]) => setCookie(...a),
 }));
 vi.mock("@/lib/request-origin", () => ({ getOrigin: () => "https://eventro.pl" }));
-vi.mock("@/lib/events", () => ({ getEventBySlugForRegistration: (slug: string) => eventLookup(slug) }));
+vi.mock("@/lib/events", () => ({
+  getEventBySlugForRegistration: (slug: string) => eventLookup(slug),
+  getRegistrationUnavailableReason: (e: { registration_open?: boolean }) => (e.registration_open ? null : "zamknięta"),
+}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "eventro.pl" }) }));
 
 const { GET } = await import("../[token]/route");
@@ -26,8 +29,10 @@ const { default: StatusPage } = await import("../status/page");
 const TOKEN = "3f2b9c1e-8d4a-4f6b-9c2d-1a2b3c4d5e6f";
 const ORIGIN = "https://eventro.pl";
 
-async function hit(token: string) {
-  const req = new NextRequest(`https://eventro.pl/e/expo/a/${encodeURIComponent(token)}`);
+async function hit(token: string, query = "", cookie?: string) {
+  const req = new NextRequest(`https://eventro.pl/e/expo/a/${encodeURIComponent(token)}${query}`, {
+    headers: cookie ? { cookie } : {},
+  });
   return GET(req, { params: Promise.resolve({ slug: "expo", token }) });
 }
 
@@ -85,7 +90,73 @@ describe("GET /e/{slug}/a/{token}", () => {
   });
 });
 
+describe("GET /e/{slug}/a/{token}?next=odwolaj (link „Odwołaj rezerwację”)", () => {
+  const cancelPath = buildEventInternalPath("expo", "/odwolaj", ORIGIN);
+
+  it("zatwierdzony: sesja i krótkie cookie httpOnly, adres bez tokenu", async () => {
+    lookup.mockResolvedValue({ status: "approved", event_id: "ev1" });
+    const res = await hit(TOKEN, "?next=odwolaj");
+    const location = new URL(res.headers.get("location")!);
+    expect(location.origin).toBe(ORIGIN);
+    expect(location.pathname).toBe(cancelPath);
+    expect(location.href).not.toContain(TOKEN);
+    expect(setCookie).toHaveBeenCalledTimes(1);
+    const cookie = res.headers.get("set-cookie")!;
+    expect(cookie).toContain(`eventflow_cancel_ev1=${TOKEN}`);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Max-Age=1800/i);
+  });
+
+  it("oczekujący: strona odwołania bez sesji uczestnika", async () => {
+    lookup.mockResolvedValue({ status: "pending", event_id: "ev1" });
+    const res = await hit(TOKEN, "?next=odwolaj");
+    expect(new URL(res.headers.get("location")!).pathname).toBe(cancelPath);
+    expect(setCookie).not.toHaveBeenCalled();
+    expect(res.headers.get("set-cookie")).toContain("eventflow_cancel_ev1=");
+  });
+
+  it("już odwołany: strona z potwierdzeniem; odrzucony przez organizatora: status bez cookie", async () => {
+    lookup.mockResolvedValue({ status: "rejected", event_id: "ev1", cancelled_at: "2027-05-01T10:00:00Z" });
+    expect(new URL((await hit(TOKEN, "?next=odwolaj")).headers.get("location")!).pathname).toBe(cancelPath);
+    lookup.mockResolvedValue({ status: "rejected", event_id: "ev1", cancelled_at: null });
+    const res = await hit(TOKEN, "?next=odwolaj");
+    expect(new URL(res.headers.get("location")!).searchParams.get("reason")).toBe("rejected");
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each(["https://zly.example", "//zly.example", "/profile", "__proto__", "toString", ""])(
+    "next=%s spoza listy: zwykłe wejście do panelu",
+    async (next) => {
+      lookup.mockResolvedValue({ status: "approved", event_id: "ev1" });
+      const res = await hit(TOKEN, `?next=${encodeURIComponent(next)}`);
+      expect(res.headers.get("location")).toBe(`${ORIGIN}${buildEventInternalPath("expo", "", ORIGIN) || "/"}`);
+    },
+  );
+
+  it("zwykły link usuwa cookie z wcześniejszego linku odwołania", async () => {
+    lookup.mockResolvedValue({ status: "approved", event_id: "ev1" });
+    const res = await hit(TOKEN, "", "eventflow_cancel_ev1=inny");
+    expect(res.headers.get("set-cookie")).toMatch(/^eventflow_cancel_ev1=;/);
+  });
+
+  it("zwykły link osoby, która odwołała udział: reason=cancelled", async () => {
+    lookup.mockResolvedValue({ status: "rejected", event_id: "ev1", cancelled_at: "2027-05-01T10:00:00Z" });
+    expect(new URL((await hit(TOKEN)).headers.get("location")!).searchParams.get("reason")).toBe("cancelled");
+  });
+});
+
 describe("strona /e/{slug}/a/status", () => {
+  it("reason=cancelled: „Udział odwołany” zamiast „Brak dostępu”; ponowny zapis, gdy rejestracja otwarta", async () => {
+    let html = await renderStatus({ reason: "cancelled" });
+    expect(html).toContain("Udział odwołany");
+    expect(html).not.toContain("Brak dostępu");
+    expect(html).not.toContain("Zapisz się ponownie");
+    eventLookup.mockResolvedValue({ id: "ev1", name: "Expo", slug: "expo", registration_open: true });
+    html = await renderStatus({ reason: "cancelled" });
+    expect(html).toContain("Zapisz się ponownie");
+  });
+
+
   it("błąd bazy przy odczycie wydarzenia: strona statusu i tak się wyświetla", async () => {
     eventLookup.mockRejectedValue(new TransientDbError("event by slug", "57014"));
     const html = await renderStatus({ reason: "pending" });

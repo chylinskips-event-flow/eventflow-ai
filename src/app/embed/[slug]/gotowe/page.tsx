@@ -6,6 +6,7 @@ import { getEventBySlugForRegistration } from "@/lib/events";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { buildEventApexUrl } from "@/lib/event-url";
 import { getOrigin } from "@/lib/request-origin";
+import { getEventTerms, PENDING_NO_FEE_NOTE, termsReminder } from "@/lib/no-show-core";
 import { EmbedFrame } from "../embed-frame";
 
 export const metadata: Metadata = { title: "Rejestracja przyjęta", robots: { index: false, follow: false } };
@@ -23,6 +24,7 @@ export default async function EmbedThanksPage({
   if (!event) notFound();
   const pending = status === "pending";
   const firstName = typeof name === "string" ? name.slice(0, 80) : "";
+  const terms = getEventTerms(event);
   const Icon = pending ? Clock : CheckCircle2;
 
   return (
@@ -40,6 +42,15 @@ export default async function EmbedThanksPage({
               ? `Organizator wydarzenia ${event.name} sprawdzi zgłoszenie. Po akceptacji wyślemy e-mail z biletem i kodem QR.`
               : `Jesteś zapisany(-a) na wydarzenie ${event.name}. Na podany adres wysłaliśmy e-mail z biletem i kodem QR.`}
           </p>
+          {terms && (
+            <div className="rounded-lg border bg-muted/50 p-3 text-sm">
+              <p className="font-medium">{termsReminder(terms)}</p>
+              <p className="mt-1 text-muted-foreground">
+                {pending && `${PENDING_NO_FEE_NOTE} `}
+                Rezerwację odwołasz przez link w e-mailu, który właśnie wysłaliśmy na podany adres.
+              </p>
+            </div>
+          )}
           <a
             href={`${buildEventApexUrl(event.slug, origin)}`}
             target="_blank"

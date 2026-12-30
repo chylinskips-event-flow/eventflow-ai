@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ExternalLink, Ticket } from "lucide-react";
-import { DEFAULT_INTEREST_OPTIONS, getRegistrationUnavailableReason } from "@/lib/events";
+import { DEFAULT_INTEREST_OPTIONS } from "@/lib/events";
 import { eventUsesTickets } from "@/lib/tickets";
-import { parseRequiredFields } from "@/lib/attendee-fields";
+import { getFormUnavailableReason, toRegisterFormEvent } from "@/lib/register-form-event";
 import { getEventThemeStyle } from "@/lib/event-theme";
 import { pageStyleAttributes, parsePageStyle } from "@/lib/event-page-style";
 import { formatDateTimeRange } from "@/lib/format";
@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Rejestracja", robots: { index: false
 export default async function EmbedRegisterPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { event, eventUrl } = await loadEmbedEvent(slug);
-  const unavailable = getRegistrationUnavailableReason(event);
+  const unavailable = getFormUnavailableReason(event);
   const usesTickets = !unavailable && (await eventUsesTickets(event.id));
   const when = formatDateTimeRange(event.starts_at, event.ends_at, event.timezone);
 
@@ -59,12 +59,7 @@ export default async function EmbedRegisterPage({ params }: { params: Promise<{ 
             <RegisterForm
               embed
               title={`Rejestracja: ${event.name}`}
-              event={{
-                id: event.id,
-                slug: event.slug,
-                name: event.name,
-                requiredFields: parseRequiredFields(event.required_attendee_fields),
-              }}
+              event={toRegisterFormEvent(event)}
               interestOptions={event.interest_options ?? DEFAULT_INTEREST_OPTIONS}
             />
           )}
