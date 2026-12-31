@@ -226,7 +226,7 @@ export function RegisterForm({
       ref={noticeRef}
       tabIndex={-1}
       aria-labelledby="no-show-notice-title"
-      className="rounded-lg border-2 border-amber-600 bg-amber-50 p-4 text-sm text-amber-950 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-lg border-2 border-primary bg-accent p-4 text-sm text-accent-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {state.termsChanged && <p className="mb-2 font-semibold">{state.message}</p>}
       <h3 id="no-show-notice-title" className="text-base font-bold">
@@ -310,7 +310,7 @@ export function RegisterForm({
   );
 
   const termsConsent = terms && (
-    <div className="flex items-start gap-3 rounded-lg border-2 border-amber-600 p-3">
+    <div className="flex items-start gap-3 rounded-lg border-2 border-primary p-3">
       <input type="hidden" name={TERMS_FINGERPRINT_FIELD} value={terms.fingerprint} />
       <Checkbox
         id="no_show_terms"
